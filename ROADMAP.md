@@ -1,0 +1,642 @@
+# Librora — Android ebook and audiobook downloader
+
+## Steps
+- [ ] S0 — Scaffold the app, design system and e-ink foundation
+- [ ] S1 — Build the data layer: Room, DataStore, Keystore and the Work/Asset model
+- [ ] S2 — Build the source adapter framework and the open-slum.org mirror catalogue
+- [ ] S3 — Implement LibGen and AudiobookBay adapters (no bot gates)
+- [ ] S4 — Implement the TorBox pipeline and the foreground download service
+- [ ] S5 — Implement Anna's Archive, WeLib and Z-Library adapters plus the challenge solver
+- [ ] S6 — Build unified search: parallel fan-out, merge, provenance and pagination
+- [ ] S7 — Build the library: import, tags, sort/filter, open, export and delete
+- [ ] S8 — Build the full e-ink profile and device detection
+- [ ] S9 — Build settings, source health, backup and the in-app APK updater
+- [ ] S10 — Harden security, privacy, legal notices and failure handling
+- [ ] S11 — Test the device matrix, fixtures, TorBox contracts and e-ink screens
+- [ ] S12 — Add the release CI, latest.json and checksums; release on GitHub with Obtainium instructions
+
+## 1. What this app is
+
+A native Android client that searches five sources, downloads ebook and audiobook files, and keeps a local library. It does not read or play the files; it opens them in the user's chosen external app. It does not host content, run a server, or require an account.
+
+App name: Librora. Application id: com.goldrift.librora.
+
+Sources:
+
+| Source | Kind | Transport | Credentials |
+|---|---|---|---|
+| Anna's Archive | Ebooks | HTML scrape, DDoS-Guard | None (slow downloads only) |
+| Library Genesis | Ebooks | HTML scrape, direct get.php | None |
+| Z-Library | Ebooks | HTML scrape, DiamWall PoW | None (anonymous limits) |
+| WeLib | Ebooks | HTML scrape, Cloudflare | None |
+| AudiobookBay | Audiobooks | HTML scrape, magnet/info hash | None |
+
+TorBox is the only credentialed service. It is used only to turn an AudiobookBay magnet into a download. If no TorBox API key is set, the app copies the magnet or opens an external torrent client.
+
+## 2. Settled decisions
+
+| Decision | Choice |
+|---|---|
+| Identity | Librora, com.goldrift.librora |
+| Distribution | GitHub Releases plus Obtainium plus the in-app updater; no Play Store, no F-Droid |
+| Updates | latest.json manifest; one universal APK; SHA-256 and size checked in-app; PackageInstaller with system signer check |
+| Android floor | minSdk 26, targetSdk 36, no Google Play Services |
+| v1 scope | Download plus library only; no built-in reader or audio player |
+| Data model | Work to Asset to AssetSource; mediaType on Asset |
+| Storage | SAF library folder plus app-private staging |
+| TorBox | Port SignalBooks pipeline semantics |
+| E-ink | Full profile, manual plus automatic detection |
+| Secrets | Keystore-encrypted, redacted, excluded from backups |
+| AudiobookBay | Full search plus detail plus local magnet |
+| Sources | All five; gated sources marked experimental |
+| Challenges | WebView-assisted plus native DiamWall PoW |
+| Search | Unified All, parallel fan-out, merge by media type and hash |
+| Background work | Foreground dataSync service plus WorkManager reconciliation; no 30-second WorkManager polling |
+| Stack | Single module, package-by-feature, Hilt, Room, OkHttp, Jsoup, Coil, DataStore, Navigation Compose, Material3 1.5.0 |
+| Metadata | Source metadata plus optional cached OpenLibrary enrichment |
+| ABB host | Primary audiobookbay.lu, configurable base URL, host allowlist |
+| Backup | Local encrypted export and import |
+| Source health | Capability flags, health screen, fixture tests |
+| Credentials | None for Anna's Archive or Z-Library; TorBox API key only |
+| TorBox auth | Authorization Bearer for API calls; token query parameter for requestdl; API key stored encrypted |
+| TorBox multi-file | Show file list, pick one audio file; zip deferred to v2 |
+| Library | Tags plus sort/filter plus imported state |
+| Search cache | 10-minute in-memory only |
+| E-ink detection | Manufacturer/model allowlist plus manual override |
+| Localization | English strings externalized, ready for translation later |
+| Import | SAF import on first run and from Settings |
+
+## 3. Architecture
+
+### 3.1 Module and package shape
+
+Single Gradle module, package by feature, to keep solo iteration fast. Split into modules only after the source adapters and download engine stabilise.
+
+Packages:
+
+- core/model — Work, Asset, SourceRef, DownloadJob, enums
+- core/database — Room entities, DAOs, migrations
+- core/network — OkHttp client, host rate limiter, retry policy, user agent
+- core/security — Tink/Keystore token store, redaction, backup crypto
+- core/design — Material3 theme, e-ink theme, motion scheme, indication
+- core/updater — GitHub release check, APK verification, installer
+- data/sources — SourceAdapter, registry, mirror catalogue, health
+- data/sources/annas — Anna's Archive adapter and parser
+- data/sources/libgen — LibGen adapter and parser
+- data/sources/zlibrary — Z-Library adapter and parser
+- data/sources/welib — WeLib adapter and parser
+- data/sources/abb — AudiobookBay adapter and parser
+- data/torbox — TorBox client, job manager, file selection
+- data/download — download engine, SAF writer, resume, verification
+- domain/search — SearchOrchestrator, merge, dedupe, filters
+- domain/library — import, tags, sort, filter, export
+- ui/search, ui/library, ui/downloads, ui/settings, ui/sources, ui/onboarding
+- ui/eink — e-ink detection and components
+
+Dependency injection: Hilt. Coroutines and Flow throughout. No LiveData. No GMS.
+
+### 3.2 Data model
+
+Work is the bibliographic identity. Asset is a concrete file or torrent. Media types never merge.
+
+**Work**
+
+- id: TEXT PRIMARY KEY, UUID
+- title, sortTitle, author, narrator
+- description, coverUrl, language, year, publisher
+- metadataJson, metadataSource
+- createdAt, updatedAt
+
+**Asset**
+
+- id: TEXT PRIMARY KEY, UUID
+- workId: TEXT NOT NULL, foreign key
+- mediaType: TEXT, EBOOK or AUDIOBOOK
+- format: TEXT, EPUB, PDF, M4B, MP3, M4A, FLAC, OPUS, OGG, WAV, AAC; ZIP is deferred to v2
+- canonicalHashType: TEXT, MD5 or BTIH or NONE
+- canonicalHashValue: TEXT
+- contentKey: TEXT UNIQUE, mediaType plus canonical hash, or mediaType plus provisional source key; for a multi-file torrent also include the selected TorBox file id
+- fileMd5: TEXT, computed after download for integrity and reconciliation
+- fileSha256: TEXT, optional
+- sizeBytes, durationSeconds, bitrate
+- localUri: TEXT, SAF document URI
+- localState: TEXT, REMOTE, QUEUED, DOWNLOADING, READY, FAILED, MISSING
+- createdAt, updatedAt
+
+**AssetSource**
+
+One row per source occurrence of an Asset. This is what makes "merged by hash, with provenance" representable.
+
+- id: TEXT PRIMARY KEY, UUID
+- assetId: TEXT NOT NULL, foreign key, cascade delete
+- sourceId: TEXT, ANNAS, LIBGEN, ZLIBRARY, WELIB, ABB
+- sourceRef: TEXT, md5, Z-Library id, or info hash
+- sourceUrl: TEXT, the page URL, never a presigned download URL
+- hashType: TEXT, MD5 or BTIH or NONE
+- hashValue: TEXT
+- isPrimary: INTEGER, exactly one per asset
+- firstSeenAt, lastSeenAt
+- UNIQUE(assetId, sourceId, sourceRef)
+
+**DownloadJob**
+
+- id, assetId, kind (HTTP or TORBOX)
+- state: QUEUED, RESOLVING, TORBOX_CREATING, TORBOX_DOWNLOADING, READY, DEVICE_DOWNLOADING, VERIFYING, COMPLETE, PAUSED, FAILED, CANCELLED
+- progress, bytesDownloaded, bytesTotal
+- errorCode, errorMessage (redacted), attempts, nextAttemptAt
+- torboxTorrentId, torboxFileId (one file; zip is deferred to v2)
+- etag, lastModified, resumeByte
+- createdAt, updatedAt
+
+**Other tables**
+
+- Tag and WorkTag for collections
+- SourceState: sourceId, enabled, health, lastError, lastSuccess, parserVersion
+- SearchHistory: query, filters, lastUsedAt
+- Settings in DataStore, not Room
+
+**Dedup and merge rules**
+
+- contentKey is the Asset identity: mediaType:MD5:<md5>, or mediaType:BTIH:<infohash> for a single-file audiobook, or mediaType:BTIH:<infohash>:<fileId> when one file is selected from a multi-file torrent. A provisional key is mediaType:SOURCE:<source>:<ref> and exists only until a canonical hash is available.
+- One Asset per contentKey. Source occurrences live in AssetSource; the search and library UI merge by contentKey and show every AssetSource row as an "also on" chip.
+- Merge transaction: if a canonical contentKey already exists, insert the new AssetSource row onto that Asset with isPrimary=0, retain the existing primary, move tags, and delete the provisional Asset in one Room transaction. If both sides already have a DownloadJob, keep the more advanced one (READY or COMPLETE beats queued; otherwise the newer) and cancel the other. Never update a UNIQUE contentKey into a value that already exists.
+- Z-Library has no md5 on search pages, so it starts with a provisional key. After download, compute the file MD5, set fileMd5, and reconcile: if an Asset with the MD5 key exists, fold the AssetSource into it and delete the provisional Asset; otherwise promote the provisional Asset by writing the canonical contentKey.
+- Audiobook promotion: an ABB asset starts as mediaType:BTIH:<infohash> from search/detail. When TorBox lists the files and the user selects one, keep that key for a single-file torrent; for a multi-file torrent promote to mediaType:BTIH:<infohash>:<fileId>, folding into an existing key if present. S3 has no TorBox yet, so the asset stays on the torrent-level key until selection.
+- BTIH is not a file hash: it identifies the torrent metainfo. Audiobooks keep BTIH as the torrent-level canonical identity, with the selected file id when needed, and use the TorBox file size plus a format sniff plus the computed fileMd5 for integrity. Never claim the BTIH verifies the downloaded bytes.
+- Never merge an ebook and an audiobook. If title and author strongly match, show an explicit "also available as audiobook" link, never a silent merge.
+- Fuzzy matching only suggests; it never writes a merge.
+- Filename: Author - Title (Year) [hash8].ext. Sanitize, cap at 180 characters, add a numeric suffix on collision. The hash suffix is mandatory; this is the fix for OpenlibExtended's Title.format collision.
+
+### 3.3 Source adapter contract
+
+Each source implements one interface. Parsers live in one file per source so a DOM change is a one-file fix.
+
+Capabilities: SEARCH, DETAIL, DOWNLOAD, TORRENT, CHALLENGE_WEBVIEW.
+
+Result type is a sealed class: Success(items, page), Empty, Blocked(challenge), RateLimited(retryAfter), Refused(reason), Error(cause). The UI can then show "blocked, verify" instead of "no results".
+
+Every adapter returns provenance: source id, source URL, hash, format, size, cover, language, year. The orchestrator never invents metadata.
+
+### 3.4 Mirror catalogue
+
+Port the OpenlibExtended SLUM catalogue:
+
+- Fetch open-slum.org/annas.html, libgen.html, zlibrary.html and other.html.
+- Parse cards for URL, host, status, protection vendor, HTTP status and latency.
+- Cache 10 minutes; persist the last good list; throttle a failed fetch to 30 seconds; keep the previous list when one service fails.
+- Order by protection difficulty, then status, then latency. Never return a DOWN mirror.
+- Validate every URL before fetching: HTTPS only, no userinfo, standard port, and a DNS result that is not private, loopback or link-local. Revalidate every redirect with followRedirects(false).
+- User can enable/disable and reorder mirrors per service.
+- AudiobookBay is not on SLUM; it uses the configured base URL and a strict host allowlist.
+
+The only hardcoded monitor is open-slum.org. No source host is hardcoded except the ABB primary.
+
+### 3.5 Search pipeline
+
+SearchOrchestrator runs enabled sources in parallel with supervisorScope:
+
+- Per-source timeout 10 seconds.
+- Global concurrency 4; per-host concurrency 2.
+- Stream events: SourceStarted, SourceItems, SourceFailed, SourceDone.
+- Show partial results as they arrive; do not wait for the slowest source.
+- Merge by contentKey; build one in-memory AssetSource per source occurrence and keep exactly one primary source. Room rows are written only when the user adds a result to the library or starts a download.
+- Paginate per source; merge new pages into the same contentKey set so page boundaries do not duplicate.
+- Filters: media type, format, language, year, source. Map each filter to the source's own parameters.
+- Cache 10 minutes in memory, keyed by query plus filters plus source. No disk cache of search results.
+- A source that returns zero items from a non-empty page is marked degraded, not "no results".
+
+This deliberately replaces OpenlibExtended's first-hit waterfall, which made cross-source dedup mostly dead and hid results from later sources.
+
+### 3.6 Challenge handling
+
+A shared ResponseClassifier runs before any retry, for search and downloads, in this order:
+
+1. 403, 429 or 503 plus a ChallengeDetector match -> challenge path (solver or visible verification).
+2. Retry-After header -> host cooldown for exactly that time.
+3. 429, 5xx, timeout or truncated body -> jittered exponential backoff, base 500 ms, cap 60 seconds, five attempts.
+4. Any other 4xx -> permanent; move to the next mirror or fail with the source's own reason.
+5. 2xx -> success.
+
+No adapter or download path reclassifies a response on its own. The ChallengeDetector checks the cf-mitigated header, title markers, DDoS-Guard markers and DiamWall markers, and only treats 403, 429 and 503 as soft challenge candidates.
+
+Strategies by source:
+
+- Anna's Archive: DDoS-Guard. HTTPS only; never cleartext. If blocked, run a headless WebView, capture the rendered HTML, cache it for 10 minutes, and parse. If an interactive CAPTCHA appears, show the visible verification screen. Never replay cookies into OkHttp.
+- WeLib: Cloudflare. Same WebView path. Without a usable solver, report the source as blocked.
+- Z-Library: two distinct DiamWall tiers. The 503 tier is native: read the seed, brute-force the SHA1 answer, set c_token and c_time, reload, retry once. The v2/513 tier is browser-only (307 self-redirect plus iframe/chl): use the WebView fallback or mark that mirror blocked and experimental. Never mix the two recipes.
+- LibGen: no challenge path.
+
+WebView rules: one challenge at a time; per-host single-flight; 5-second queue wait; visible fallback on e-ink with a large high-contrast button; no cookie logging; clear the WebView cookie jar after a solve and disable third-party cookies; cache HTML only, never credentials or cookies.
+
+### 3.7 Download engine
+
+A foreground service of type dataSync owns active downloads. It is user-initiated. On targetSdk 35+ Android enforces a shared 6 h / 24 h dataSync quota, calls Service.onTimeout() at the limit, and can throw ForegroundServiceStartNotAllowedException for further starts; BOOT_COMPLETED cannot start it. The Downloads screen, not the notification, is the primary control surface. WorkManager is only for 15-minute-or-longer reconciliation, cleanup and retry scheduling; it is never used for 30-second TorBox polling. If the quota is exhausted, persist state and let the user resume from the Downloads screen. On Android 14+, consider a user-initiated data-transfer job for very large audiobooks.
+
+Manifest permissions: INTERNET, FOREGROUND_SERVICE, FOREGROUND_SERVICE_DATA_SYNC, POST_NOTIFICATIONS (runtime), WAKE_LOCK; REQUEST_INSTALL_PACKAGES for the updater. If notifications are denied, download controls still work from the Downloads screen.
+
+HTTP path:
+
+- Stream to an app-private .part file with OkHttp.
+- Resume with Range; handle 416 as complete; handle a 200 response by truncating and restarting.
+- Verification is per path. Ebooks: size plus MD5 or SHA-256 when the source provides one. Audiobooks/TorBox: size from the TorBox file list plus a magic-byte/format sniff; BTIH is never treated as a file hash. After any download, compute and store fileMd5 for integrity; run the 3.2 reconciliation only when the contentKey is still provisional.
+- Write order: write the SAF document, commit the Room asset and job in one transaction, on Room failure delete the just-written SAF document, and only then delete the .part file. If the SAF write fails, keep the .part file and retry. A startup reconciliation removes orphan SAF documents and phantom rows by contentKey.
+- If a file with the same contentKey already exists, link it instead of downloading again.
+
+Concurrency and retry:
+
+- Two device downloads at once; one per host.
+- Use the ResponseClassifier from 3.6. Challenge first, then Retry-After, then jittered backoff. A 403 or 404 is permanent only after the ChallengeDetector says it is not a challenge.
+- Signed links expire: Z-Library and WeLib re-resolve from the book page; TorBox requests a fresh link. Two refresh rounds maximum.
+- Single-flight per contentKey; no two jobs for the same asset.
+- Wi-Fi-only option; free-space check before starting; pause, cancel and retry from the Downloads screen and, when notifications are allowed, the notification.
+- On app restart, reconcile jobs; resume or mark failed; never leave an orphan .part file.
+- Handle Service.onTimeout() and the FGS quota explicitly: persist progress, stop the service, and offer Resume in the Downloads screen.
+
+SAF rules:
+
+- Persist the tree URI with takePersistableUriPermission.
+- Sanitize names, reject path traversal, enforce the extension.
+- If a file with the same contentKey exists, link it instead of downloading again.
+- If the user revokes the folder, mark assets missing and prompt to choose a new folder.
+
+### 3.8 TorBox pipeline
+
+This is a direct port of SignalBooks' proven semantics, with Android plumbing.
+
+Client:
+
+- Base URL: https://api.torbox.app/v1/api
+- Auth: Authorization Bearer for every API call; requestdl also needs the token query parameter.
+- Envelope: success, error, detail, data.
+
+Add: POST /torrents/createtorrent with a form-encoded magnet= body (application/x-www-form-urlencoded), matching SignalBooks; this is not multipart. Read torrent_id, hash, queued_id, current_active_downloads, active_limit. A queued_id means the account is at its slot limit; show "queued n/m" and poll, do not retry create.
+
+List: GET /torrents/mylist?limit=100&offset=N&bypass_cache=true&files=true. States include downloading, uploading, stalled, paused, completed, cached, metaDL and checkingResumeData. done means download_finished or cached. failed means state starts with error or stalled.
+
+Link: GET /torrents/requestdl?token=KEY&torrent_id=N&file_id=N, with Bearer too. The link opens for about 3 hours; request it only when the device download is about to start. Treat the returned presigned URL as a secret: never persist it, never log it, never put it in a backup. zip_link is deferred to v2.
+
+Cleanup: POST /torrents/controltorrent with torrent_id and operation delete for dead jobs. Failed torrents are deleted so they stop holding a slot.
+
+Dedupe: keep a persisted BTIH -> torrent_id/state cache so a create does not walk every mylist page. Use find_by_hash as the reconciliation path when the cache is cold. Reuse a completed or cached torrent; never reuse a failed one; delete a failed torrent before re-adding, and invalidate its cache entry on delete or failure.
+
+Polling: 30 seconds only while the foreground service is active, exponential backoff to 2 minutes, bypass_cache=true. WorkManager only performs 15-minute-or-longer reconciliation, never 30-second polling. A cached torrent is delivered on the first poll. Stop on done or failed. Update the notification with discrete percentage steps; e-ink shows text, not a spinner.
+
+File selection: read files, default to audio extensions (m4b, mp3, m4a, flac, opus, ogg, wav, aac), show name and size. v1 downloads exactly one selected audio file through one file_id. "Download all as zip" is deferred to v2 because a zip cannot be opened by an external reader/player and would require extraction semantics the v1 library does not have. Never silently pick a sample, cover or text file.
+
+Budget: createtorrent is limited to 60 per hour per token. A persisted local counter is best-effort and can be ahead of or behind the account because the limit is per token, not per install; 429 and 402 are authoritative. Queue the next create and handle both with a clear message.
+
+No token: hide the TorBox download action and offer copy magnet or open external torrent client. This must work without any credential.
+
+### 3.9 AudiobookBay
+
+Base: https://audiobookbay.lu. Allowlist: audiobookbay.lu and www.audiobookbay.lu. A configurable base URL may replace it, but the host allowlist still applies. Refuse cross-host redirects; do not send cookies.
+
+Search: fetch the search page and parse result cards; support pagination. The exact query path and selectors must be captured in fixtures before implementation. If the search page changes, the source health screen reports it.
+
+Detail: /abss/<slug>/ or the /audio-books/<slug>/ alias. Title from h1[itemprop=name] or div.postTitle h1. Authors from span.author. Info Hash from the td row whose label is "Info Hash". The hash is 40 hex characters and is public; no login is needed.
+
+Magnet: magnet:?xt=urn:btih:<hash>&dn=<url-encoded title>. Build it locally. This is the correction from SignalBooks: no account, no cookie, no magnet button.
+
+If a page has no info hash, report a source-specific error; do not invent one. If TorBox is not configured, copy the magnet or open an external client.
+
+### 3.10 E-ink mode
+
+Modes: Off, On, Auto. Auto uses a manufacturer/model allowlist (Onyx/Boox, Meebook, Hisense, Dasung) plus a manual override and an always-on switch. No refresh-rate probing.
+
+Theme:
+
+- Pure white background, pure black text, high-contrast 1 dp borders.
+- No dynamic color, no elevation, no shadows, no blur, no alpha fades.
+- One accent: black, or a single dark gray for secondary text.
+- Dark status bar icons on white (isAppearanceLightStatusBars = true); no transparency.
+
+Motion:
+
+- A zero-duration MotionScheme.
+- No animate*AsState, AnimatedVisibility, Crossfade or animated navigation.
+- Explicit None enter/exit transitions on the NavHost; Compose Navigation animations are not governed by the Material MotionScheme.
+- A no-op Indication instead of ripple.
+- Verify before S0 that Material3 1.5.0 actually exposes the MotionScheme, the no-ripple Indication replacement, and per-component elevation overrides the e-ink profile assumes.
+- Static progress: update on whole percentages, no indeterminate spinner. Use text such as "42 percent" when moving.
+- No pull-to-refresh; a visible Refresh button instead.
+- No bottom-sheet spring; use simple dialogs or full-screen pages.
+
+Content:
+
+- Grayscale covers through a ColorMatrix saturation filter in Coil.
+- High-contrast placeholders and icons; avoid thin line icons.
+- Larger body text, generous line height, 56 dp tap targets.
+- Batch UI updates; avoid continuous recomposition while downloading.
+- WebView verification screen in high contrast with a large button.
+
+Tests: screenshot tests for both themes; a device pass on Boox (Android 11 and 13 or 16), Meebook and a normal phone.
+
+### 3.11 Settings
+
+- TorBox API key: masked, test connection, clear; the only secret.
+- Sources: enable/disable, health, last error, mirror list with enable/order/refresh, ABB base URL.
+- Downloads: concurrency 1 to 3, Wi-Fi-only, notifications, storage folder, clear completed.
+- E-ink: auto/on/off, always-on switch, grayscale covers.
+- Appearance: light/dark/system, dynamic color (off in e-ink), accent.
+- Updates: check now, automatic daily check, download and install; latest.json is the stable channel.
+- Backup: export encrypted, import, include or exclude files.
+- About: version, licenses, source credits, legal notice.
+- Advanced: timeouts, retry counts, redacted logs, clear search cache.
+
+### 3.12 In-app updater
+
+Port the InstaDM updater pattern, simplified for one universal APK.
+
+Manifest:
+
+- Fixed URL: https://github.com/GoldRift/Librora/releases/latest/download/latest.json
+- Shape: version, versionCode, notes, apk {url, size, sha256}. A single apk object, because Librora ships one universal APK; no ABI split.
+- Reject anything except an https URL on github.com/GoldRift/Librora/releases/download/, a positive size, and a sha256 of exactly 64 hex characters. Drop a malformed entry; never repair it.
+- versionCode is MAJOR * 10000 + MINOR * 100 + PATCH, the same formula as InstaDM, with MINOR and PATCH each below 100. Reject a tag that would collide or move backwards.
+- latest.json and the GitHub release body use the same signature-stripped notes; never let the release page show base64 signature lines.
+- Use a dedicated OkHttp client for the updater, allowlisting github.com and the release-asset CDN. Do not reuse the scraper host allowlist, or the 302 to objects.githubusercontent.com breaks updates.
+
+State:
+
+- Check at most once a day in the foreground; a manual check bypasses the interval.
+- Persist the pending manifest so a restart inside the same day does not forget it.
+- Persist the badge-seen versionCode; hide the badge once the user has seen that update.
+- Only a release build with package com.goldrift.librora and the non-debuggable flag can self-update. Debug and demo builds show "updates are not supported".
+- Never offer a versionCode at or below the installed code. PackageInstaller would reject it, and a legitimately signed older APK is a downgrade vector.
+- A failed automatic check keeps the last known pending update; a manual check shows the failure.
+
+Install:
+
+- Stream the APK straight into a PackageInstaller session; the bytes are never a second copy on disk.
+- Check HTTP success, content length equal to the manifest size, and SHA-256 of the streamed bytes equal to the manifest digest. Abandon the session on any mismatch.
+- The system installer is the authority on package id and signer. It refuses an APK signed by a different key, so the manifest cannot substitute another app.
+- Request REQUEST_INSTALL_PACKAGES and open ACTION_MANAGE_UNKNOWN_APP_SOURCES when the permission is missing.
+- Use a mutable PendingIntent for the install result on API 31+. Handle STATUS_PENDING_USER_ACTION by launching the system confirmation; surface other statuses as a failure.
+- Never install silently; the system confirmation is always shown.
+- In e-ink mode, replace the animated progress with static percentage text.
+
+Update UI:
+
+- Dialog with version, size, notes (scrollable), progress, install, and cancel.
+- If install permission is missing, the primary action opens the settings page.
+- Keep Obtainium working as an alternative; document both.
+
+### 3.13 Security and privacy
+
+- Only the TorBox API key is stored; encrypt it with Tink or Android Keystore AES-GCM.
+- Set android:allowBackup="false" for every API level, not just dataExtractionRules on 31+. The independent in-app encrypted export is the only backup path.
+- Never log the API key, cookies, Authorization headers, presigned requestdl URLs or any URL containing token or key. Treat a presigned URL as a secret even when the literal word token is absent.
+- Apply the same redaction before persisting: AssetSource.sourceUrl holds only the page URL, DownloadJob.errorMessage is scrubbed, and backup/log export runs the same filter.
+- Clear the WebView cookie jar after a challenge solve; do not rely on the app's cookie store as storage. A test must prove a simulated failure leaves no token or presigned URL in Room or in an export.
+- No analytics, crash reporting, ads or telemetry.
+- TLS only; no cleartext. Standard TLS, no pinning for scraped sites.
+- SSRF guard: allowlist hosts for ABB and mirrors; refuse redirects to other hosts; never fetch an arbitrary user URL.
+- Sanitize filenames; when v2 adds zip extraction, guard it against zip-slip.
+- WebView only for challenge pages, never for arbitrary browsing.
+- Encrypted backup: AES-GCM with a user passphrase, PBKDF2-HMAC-SHA256 with at least 600,000 iterations, and a container carrying format version, salt, 12-byte IV, AAD and GCM tag. Restore by contentKey with explicit conflict rules; files are excluded by default, and the TorBox API key is never included.
+- Legal notice on first run: no content is hosted, sources are third-party, the user is responsible for what they download and for local law.
+
+### 3.14 Rate limiting
+
+- Per-host token bucket: 1 request per second with burst 2; SLUM 0.2 per second; TorBox API 1 per second; ABB 0.5 per second.
+- Global concurrency 4; per-host 2.
+- Precedence is the ResponseClassifier: challenge first, Retry-After second, 429/5xx jitter third, other 4xx last.
+- Retry-After (seconds or HTTP date) wins over the 60-second cooldown and the backoff cap.
+- 429 cools the host for 60 seconds when no Retry-After is present.
+- 403 goes to the ChallengeDetector first; only a non-challenge 403 is permanent.
+- 5xx retries with jitter; other 4xx fails.
+- TorBox createtorrent: the local 60/hour counter is best-effort; 429/402 is authoritative; the BTIH cache avoids a full mylist walk per create.
+- Downloads: 2 device downloads, 1 per host, 1 TorBox poll at a time.
+- Single-flight per URL and contentKey.
+
+### 3.15 Release pipeline
+
+Port InstaDM's release workflow, minus the ABI splits and Go/NDK steps. Librora builds one universal APK.
+
+Trigger:
+
+- Push a v* tag.
+- workflow_dispatch with a MAJOR.MINOR.PATCH version input and a publish boolean.
+
+Version:
+
+- Validate MAJOR.MINOR.PATCH and require minor < 100 and patch < 100 so versionCode cannot collide.
+- versionCode = major * 10000 + minor * 100 + patch; assert it is strictly greater than the previous release's versionCode.
+- Tag v<version>; the release body and latest.json notes both come from the annotated tag with the signature block stripped.
+
+Build:
+
+- JDK 21, Android SDK 36, build tools 36.
+- Restore the release keystore from secrets: LIBRORA_KEYSTORE_BASE64, LIBRORA_KEYSTORE_PASSWORD, LIBRORA_KEY_ALIAS, LIBRORA_KEY_PASSWORD.
+- Fail early if any secret is missing.
+- Build one universal release APK with the versionCode and versionName Gradle properties.
+- Run the JVM unit tests.
+
+Verify:
+
+- apksigner verify --min-sdk-version 26.
+- zipalign -c -P 16 4.
+- aapt2 dump badging must show the expected versionCode and versionName.
+- Skip native-code and ABI assertions; the APK is universal.
+
+Publish:
+
+- Generate SHA256SUMS for the APK.
+- Create or update the GitHub Release with the APK and SHA256SUMS.
+- Generate latest.json with version, versionCode, notes, and apk {url, size, sha256}.
+- Upload latest.json last, so the manifest never advertises an APK that is not there yet.
+- Dry-run builds upload artifacts without publishing.
+
+Checksum rules:
+
+- latest.json sha256 is the in-app authority.
+- SHA256SUMS is the manual authority.
+- The APK is uploaded before latest.json; never the reverse.
+
+## 4. UI map
+
+- Onboarding: legal notice, storage folder, TorBox API key (skippable), e-ink choice, source toggles.
+- Home/Search: search field, source chips, media type filter, results with provenance badges and "also on" chips.
+- Result detail: metadata, source links, available assets, size, format, "download" or "add to library".
+- Downloads: active, queued, paused, failed; progress, speed, pause/cancel/retry; TorBox phase text.
+- Library: grid/list, tags, filters, sort, imported state, open/export/delete.
+- Sources: health, mirrors, enable/order, test.
+- Settings: as above.
+- E-ink variants of every screen: static, high contrast, no motion.
+
+## 5. Testing
+
+Fixtures:
+
+- Anna's Archive search and detail pages
+- LibGen table layouts (li and legacy)
+- Z-Library search cards, book page, DiamWall 503 page and v2/513 page
+- WeLib cards and book page
+- AudiobookBay search and detail pages, including the /audio-books alias
+- SLUM service pages, including hostile private-IP and loopback hosts
+
+Contract tests:
+
+- TorBox create: normal, queued, cached, failed, malformed, 429, 402; assert application/x-www-form-urlencoded and the magnet form field
+- mylist pagination and bypass_cache; find_by_hash reuse for completed, cached and failed; BTIH cache hit and invalidation
+- requestdl single file; token and presigned URL never logged or persisted
+- controltorrent delete
+- latest.json parse: valid, malformed, non-https, foreign host, bad sha256 length, zero or negative versionCode, minor or patch at 100, downgrade
+- PackageInstaller statuses: pending user action, success, failure; size mismatch; sha256 mismatch; wrong signer or package id
+- ABB detail parser, magnet builder, /audio-books alias
+- SSRF: allowlist, redirect refusal, private, loopback and link-local rejection
+
+Engine tests:
+
+- Resume, 416, truncated body, 429 backoff, 403 challenge versus permanent, 503 challenge versus 5xx
+- SAF write succeeds then Room transaction fails; Room commit then SAF document deleted or revoked; startup orphan cleanup
+- Checksum mismatch, cancel and restart, revoked SAF permission
+- Dedup merge transaction: same md5 across sources, Z-Library provisional to md5 fold, audiobook BTIH to BTIH:fileId promotion, primary-source retention, job collision, ebook versus audiobook, filename collision
+- Backup export, wipe and import round-trip, including SAF URI semantics after reinstall
+- DiamWall 503 deterministic solve; v2/513 tier uses WebView or is marked blocked
+- Search merge and pagination dedup
+
+UI tests:
+
+- E-ink and normal screenshot tests
+- No-animation assertions in e-ink; static progress
+- Library filters, tags, import
+- Notification-denied downloads still controllable from the Downloads screen
+- FGS quota exhausted path shows Resume
+
+Manual matrix:
+
+- Boox Android 11, 13 and 16; Meebook; a normal phone; an API 26 emulator
+- No GMS, airplane mode, slow network, storage full, revoked SAF, expired TorBox link, invalid API key, TorBox at limit, ABB domain down, Cloudflare interactive challenge
+- FGS 6 h timeout, notifications denied, old System WebView on Boox Android 11
+
+## 6. Risks and mitigations
+
+| Risk | Mitigation |
+|---|---|
+| Source DOM changes | One parser file per source, fixtures, source health screen, fast releases |
+| Bot protection changes | WebView fallback, per-source experimental flag, visible verification |
+| Legal or DMCA pressure | No content hosted, legal notice, no server, respond to notices, GitHub release only |
+| TorBox API changes | Contract tests, pinned shapes, clear errors, no silent fallback |
+| Android background kills | Foreground service, WorkManager, OEM battery guidance for Boox |
+| dataSync FGS quota | 6 h / 24 h limit, onTimeout persistence, Downloads-screen controls, WorkManager only for 15-minute-or-longer reconciliation |
+| e-ink WebView is slow or old | Simple verification page, large controls, timeouts; treat gated sources as experimental when System WebView is too old |
+| Multi-file audiobook | v1 downloads one selected audio file; zip and chapter extraction deferred to v2 |
+| Mirror list SSRF | HTTPS only, reject private/loopback/link-local hosts, revalidate every redirect, separate updater client |
+| Version code collision | Reject minor or patch at 100 and assert versionCode increases |
+| In-app updater risk | SHA-256 and size checks while streaming, system signer/package enforcement, no silent install |
+| SAF performance on large audiobooks | Streaming, resume, free-space check, test 500 MB+ files |
+| No Anna's key | Slow downloads only; state this in the UI |
+| Z-Library anonymous limit | Show the mirror's refusal; no workaround |
+| Torrent legality | User responsibility notice; no bundled content |
+
+## 7. Milestones
+
+M0: skeleton, theme, e-ink toggle, navigation, legal notice.
+
+M1: Room, DataStore, Keystore, Work/Asset schema, source framework, SLUM catalogue.
+
+M2: LibGen and AudiobookBay adapters; ABB search, detail, magnet builder; no TorBox yet.
+
+M3: TorBox pipeline, foreground download service, SAF writer, resume and verification.
+
+M4: Anna's Archive, WeLib and Z-Library adapters; challenge solver; native DiamWall PoW.
+
+M5: unified search, merge, provenance, filters, pagination, in-memory cache.
+
+M6: library, import, tags, sort/filter, open/export/delete.
+
+M7: settings, source health, backup, in-app updater.
+
+M8: security hardening, redaction, device matrix, e-ink screenshots, release.
+
+## 8. Definition of done
+
+- A user can search all five sources, see partial results as they arrive, and open a result from any source.
+- A LibGen ebook downloads directly, resumes and verifies.
+- An Anna's Archive or WeLib ebook downloads through the WebView challenge path, or reports blocked with the visible verification screen.
+- A Z-Library ebook downloads after the native DiamWall 503 solve, or reports blocked for the v2/513 tier, or shows the mirror's refusal.
+- An AudiobookBay result on a fresh install with no TorBox API key offers copy magnet or open external client.
+- With a valid TorBox API key, the same result is created on TorBox with a form-encoded magnet, polled, linked, one selected audio file downloaded to the SAF folder, verified by size/format/fileMd5, and added to the library.
+- The same audiobook is not created twice on TorBox; a failed torrent is deleted and a cached one is reused; a cold BTIH cache falls back to find_by_hash.
+- The library merges by contentKey, folds the Z-Library provisional asset into an existing md5 asset when the hash is known, never merges ebook and audiobook, and files carry a hash suffix.
+- E-ink mode has no animation, no ripple, no elevation, grayscale covers, static progress and a high-contrast WebView.
+- The TorBox API key never appears in logs, backups or a stored URL.
+- The in-app updater reads latest.json, checks size and SHA-256 while streaming into PackageInstaller, and lets the system reject a wrong signer or package id.
+- The release workflow publishes the APK, SHA256SUMS and latest.json in that order, with latest.json last.
+- The app builds as com.goldrift.librora and works on a Boox device without Google Play Services.
+
+## 9. Lessons applied from OpenlibExtended, SignalBooks and InstaDM
+
+From OpenlibExtended:
+
+- A source adapter interface keeps five scrapers from turning into five copies of the same code.
+- Mirror discovery belongs in one catalogue, not in every adapter.
+- First-hit search hides results and makes cross-source dedup meaningless; this app fans out in parallel.
+- Dedup must key on the file hash, not the title. Z-Library's id is not an md5; treat it as provisional until a hash exists.
+- File names without a hash collide. This app always suffixes the hash.
+- A flat Book model cannot represent one work with EPUB, PDF and M4B assets.
+- Plaintext keys plus URL logging plus backups leak secrets. This app stores one API key in the Keystore and redacts everything.
+- Per-mirror retries without pacing can burst. This app has a per-host bucket, Retry-After and jitter.
+- Challenge cookies are not auth and cannot be replayed through a plain HTTP client. This app reuses the WebView-rendered HTML.
+
+From SignalBooks:
+
+- AudiobookBay's info hash is public; no account is needed.
+- Build the magnet locally with the title as dn.
+- Find by hash before creating a TorBox torrent; never reuse a failed one.
+- Poll mylist with bypass_cache and files; cached torrents deliver on the first poll.
+- Request the download link only when needed; it expires in about 3 hours.
+- Delete dead torrents so they stop holding a slot.
+- Handle queued_id and active limits explicitly.
+- Use saved HTML fixtures for the fragile ABB parser.
+- Refuse redirects and keep a host allowlist.
+
+From InstaDM:
+
+- A fixed latest.json asset is a simpler update channel than the GitHub API: no rate limit, no token, no ETag.
+- versionCode from MAJOR.MINOR.PATCH (major * 10000 + minor * 100 + patch) is predictable and easy to verify.
+- Stream the APK into PackageInstaller, hash the same bytes, and let the system enforce package id and signer.
+- Check content length against the manifest before trusting the stream.
+- Persist the pending manifest and the badge-seen versionCode so a restart does not lose the update.
+- Upload latest.json last, after the APK and SHA256SUMS, so the manifest never points at a missing file.
+- Restrict self-update to the release package and a non-debuggable build; debug builds cannot install over themselves.
+- Skip ABI splits for Librora; one universal APK keeps the manifest and installer simple.
+
+From the design review:
+
+- One Asset per contentKey needs a separate AssetSource table; a single sourceId on Asset cannot represent a merge.
+- BTIH identifies torrent metainfo, not file bytes; never call it a file checksum.
+- WorkManager's 15-minute floor cannot power 30-second TorBox polling; polling belongs to the foreground service.
+- 403 and 503 need one shared classification order, or challenge handling and retries disagree.
+- "Download all as zip" is not a v1 feature; one selected audio file keeps the library and external-player contract intact.
+- The SLUM list is untrusted input; validate it for SSRF instead of treating it as an allowlist.
+- versionCode arithmetic needs minor and patch below 100, or releases collide.
+- allowBackup=false is required on every API level, not only dataExtractionRules on 31+.
+
+## 10. Open items
+
+- Exact AudiobookBay search path and selectors: capture fixtures before coding.
+- TorBox requestdl behaviour with only Bearer auth: keep the token query parameter until verified.
+- Confirm Material3 1.5.0 exposes the MotionScheme, no-ripple Indication and elevation overrides the e-ink profile relies on.
+- Measure the 6 h dataSync quota on real devices and confirm the dataSync choice; consider the Android 14+ user-initiated transfer job only for very large audiobooks.
+- Enumerate the contentKey restore conflict rules for the encrypted backup; the container fields are defined in 3.13.
+- Zip of multi-file audiobooks and chapter extraction are deferred to v2.
+- Whether to ship a debug "source inspector" screen for parser development.
+- Generate the Librora signing keystore and add the four LIBRORA_* GitHub secrets before the first release.
+
+## 11. Review resolution
+
+An independent review found one blocker and seven high-severity issues. All are resolved in this revision:
+
+- Blocker: contentKey UNIQUE plus a single sourceId could not represent a merge. Fixed with the AssetSource table and the explicit merge/fold transaction in 3.2.
+- High: no expected file hash for Z-Library and BTIH mistaken for a file hash. Fixed with fileMd5 backfill and per-path verification in 3.2 and 3.7.
+- High: TorBox create described as multipart. Fixed to form-encoded in 3.8.
+- High: dataSync FGS quota and 30-second WorkManager polling. Fixed with permissions, onTimeout, Downloads-screen controls and 15-minute reconciliation in 3.7 and 3.8.
+- High: contradictory 403/503 handling. Fixed with one ResponseClassifier in 3.6, 3.7 and 3.14.
+- High: cleartext instruction and mixed DiamWall tiers. Fixed in 3.6.
+- High: secrets could reach persisted fields and backups. Fixed with allowBackup=false, persisted-field redaction, WebView cookie clearing and presigned-URL secrecy in 3.13.
+- High: zip multi-file delivery conflicted with the data model and v1 scope. Fixed by downloading one selected file in v1 and deferring zip to v2 in 3.2, 3.8 and 10.
+- Medium: SAF/Room atomicity, SLUM SSRF, versionCode collisions, updater manifest host and downgrade, test gaps, TorBox dedup cost and DoD over-commit are fixed in 3.4, 3.7, 3.12, 3.15, 5 and 8.
+
+Follow-up verification: **approve**. S0 and S1 are go. Six follow-up inconsistencies are fixed in place: fileMd5 scope for audiobooks, BTIH-to-BTIH:fileId promotion, primary-source and job collision rules, in-memory search rows, the dataSync open item, and the backup open item.
