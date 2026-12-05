@@ -1,3 +1,30 @@
 <resources>
     <string name="app_name">Librora</string>
+
+    <string name="legal_notice_title">Legal notice</string>
+    <string name="legal_notice_body">Librora does not host or serve any content. It helps you find files on third-party sources and downloads them at your request. Those sources are not affiliated with Librora. You are responsible for what you download and for following the law where you live.</string>
+
+    <string name="onboarding_title">Librora</string>
+    <string name="onboarding_accept">Accept and continue</string>
+
+    <string name="eink_toggle_label">E-ink mode</string>
+    <string name="eink_toggle_on">On</string>
+    <string name="eink_toggle_off">Off</string>
+    <string name="eink_toggle_description">Black and white, zero motion, flat borders.</string>
+
+    <string name="home_title">Librora</string>
+    <string name="home_search_placeholder">Search books and audiobooks</string>
+    <string name="home_clear_search">Clear search</string>
+    <string name="home_filter_all">All</string>
+    <string name="home_filter_ebooks">Ebooks</string>
+    <string name="home_filter_audiobooks">Audiobooks</string>
+    <string name="home_open_settings">Settings</string>
+
+    <string name="settings_title">Settings</string>
+    <string name="settings_display_section">Display</string>
+    <string name="settings_about_section">About</string>
+
+    <string name="back">Back</string>
+    <string name="loading_label">Loading</string>
+    <string name="progress_percent">%1$d percent</string>
 </resources>

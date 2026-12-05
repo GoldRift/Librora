@@ -1,7 +1,7 @@
 # Librora — Android ebook and audiobook downloader
 
 ## Steps
-- [ ] S0 — Scaffold the app, design system and e-ink foundation
+- [x] S0 — Scaffold the app, design system and e-ink foundation
 - [ ] S1 — Build the data layer: Room, DataStore, Keystore and the Work/Asset model
 - [ ] S2 — Build the source adapter framework and the open-slum.org mirror catalogue
 - [ ] S3 — Implement LibGen and AudiobookBay adapters (no bot gates)
