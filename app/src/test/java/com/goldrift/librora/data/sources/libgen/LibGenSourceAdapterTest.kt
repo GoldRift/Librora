@@ -279,6 +279,26 @@ class LibGenSourceAdapterTest {
     }
 
     @Test
+    fun aDisplayOnlyPageSizeIsNotPassedOnAsAnExactSize() = runBlocking {
+        val page = libGenFixture("detail_li.html").replace("26 MB (27585735 B)", "26 MB")
+        val transport = LibGenTransport { request -> libGenResponse(request.url, body = page) }
+        val adapter = adapter(listOf(LIBGEN_LI), transport)
+
+        val result = adapter.resolveDownload(
+            SourceResolutionTarget(MD5, "https://libgen.li/edition.php?id=317043"),
+        )
+
+        assertEquals(
+            SourceResult.Resolved(
+                SourceResolution.Download(
+                    "https://libgen.li/get.php?md5=e0d1e178d828288622b7ee6b8dc4dfbe",
+                ),
+            ),
+            result,
+        )
+    }
+
+    @Test
     fun aLegacyDetailResolvesThroughTheSameMirrorAdsPage() = runBlocking {
         val transport = LibGenTransport { request ->
             when (request.url) {

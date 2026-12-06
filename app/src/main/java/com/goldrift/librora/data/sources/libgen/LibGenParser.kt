@@ -23,6 +23,8 @@ sealed interface LibGenSearchPage {
 /**
  * The fields a LibGen detail page publishes. [downloadUrl] is the direct `get.php` link when the
  * page carries one; the legacy layout resolves it through an `ads.php` form step instead.
+ * [sizeBytes] may be a converted display figure, while [exactSizeBytes] is only the parenthesised
+ * byte count.
  */
 data class LibGenDetail(
     val md5: String,
@@ -32,6 +34,7 @@ data class LibGenDetail(
     val year: Int?,
     val language: String?,
     val sizeBytes: Long?,
+    val exactSizeBytes: Long?,
     val format: AssetFormat?,
     val fileName: String?,
     val downloadUrl: String?,
@@ -74,7 +77,9 @@ class LibGenParser {
         val document = parseDocument(html, baseUrl)
         val md5 = detailMd5(document, baseUrl) ?: return null
         val title = detailValue(document, "Title") ?: return null
-        val sizeBytes = detailValue(document, "Size")?.let(::parseSizeBytes)
+        val sizeText = detailValue(document, "Size")
+        val sizeBytes = sizeText?.let(::parseSizeBytes)
+        val exactSizeBytes = sizeText?.let(::parseExactSizeBytes)
         val format = detailValue(document, "Extension")?.let(::assetFormat)
 
         return LibGenDetail(
@@ -85,6 +90,7 @@ class LibGenParser {
             year = detailValue(document, "Year")?.let(::parseYear),
             language = detailValue(document, "Language"),
             sizeBytes = sizeBytes,
+            exactSizeBytes = exactSizeBytes,
             format = format,
             fileName = fileName(document),
             downloadUrl = parseDownloadLink(html, baseUrl, md5),
@@ -286,12 +292,9 @@ class LibGenParser {
 
     /** Handles the search page "26 MB", "781 kB" and the detail page "26 MB (27585735 B)". */
     private fun parseSizeBytes(text: String): Long? {
-        val normalized = normalize(text)
-        EXACT_BYTES_PATTERN.find(normalized)?.let { match ->
-            return match.groupValues[1].replace(" ", "").toLongOrNull()
-        }
+        parseExactSizeBytes(text)?.let { return it }
 
-        val match = SIZE_PATTERN.find(normalized) ?: return null
+        val match = SIZE_PATTERN.find(normalize(text)) ?: return null
         val amount = match.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return null
         val multiplier = when (match.groupValues[2].lowercase(Locale.ROOT)) {
             "b" -> BYTES
@@ -302,6 +305,12 @@ class LibGenParser {
             else -> return null
         }
         return (amount * multiplier).toLong()
+    }
+
+    /** The parenthesised byte count: the only size a page publishes exactly. */
+    private fun parseExactSizeBytes(text: String): Long? {
+        val match = EXACT_BYTES_PATTERN.find(normalize(text)) ?: return null
+        return match.groupValues[1].replace(" ", "").toLongOrNull()
     }
 
     private fun assetFormat(text: String): AssetFormat? = when (normalize(text).lowercase(Locale.ROOT)) {

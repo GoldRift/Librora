@@ -143,6 +143,7 @@ class LibGenParserTest {
         assertEquals(1984, page.year)
         assertEquals("English", page.language)
         assertEquals(27_585_735L, page.sizeBytes)
+        assertEquals(27_585_735L, page.exactSizeBytes)
         assertNull(page.format)
         assertNull(page.fileName)
         assertEquals(
@@ -166,9 +167,21 @@ class LibGenParserTest {
         assertEquals(1978, page.year)
         assertEquals("English", page.language)
         assertEquals(1_757_290L, page.sizeBytes)
+        assertEquals(1_757_290L, page.exactSizeBytes)
         assertEquals(AssetFormat.PDF, page.format)
         assertEquals("Edward W Said-Orientalism-Pantheon Books (1978).pdf", page.fileName)
         assertNull(page.downloadUrl)
+    }
+
+    @Test
+    fun aDisplayOnlyPageSizeIsNotAnExactSize() {
+        val html = libGenFixture("detail_li.html").replace("26 MB (27585735 B)", "26 MB")
+
+        val page = parser.parseDetail(html, "https://libgen.li/edition.php?id=317043")
+
+        val detail = checkNotNull(page)
+        assertNull(detail.exactSizeBytes)
+        assertEquals(27_262_976L, detail.sizeBytes)
     }
 
     @Test

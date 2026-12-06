@@ -159,7 +159,7 @@ class LibGenSourceAdapter @Inject constructor(
             ?: return SourceResult.Refused("download link is outside the current LibGen mirror selection")
 
         return SourceResult.Resolved(
-            SourceResolution.Download(downloadUrl, detail?.fileName, detail?.sizeBytes),
+            SourceResolution.Download(downloadUrl, detail?.fileName, detail?.exactSizeBytes),
         )
     }
 
