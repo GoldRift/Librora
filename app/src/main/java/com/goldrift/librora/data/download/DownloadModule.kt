@@ -3,6 +3,7 @@ package com.goldrift.librora.data.download
 import android.content.Context
 import com.goldrift.librora.core.database.LibroraDatabase
 import com.goldrift.librora.data.settings.LibroraSettings
+import com.goldrift.librora.data.sources.SourceRegistry
 import com.goldrift.librora.data.torbox.TorBoxClient
 import com.goldrift.librora.data.torbox.TorBoxJobManager
 import dagger.Module
@@ -59,8 +60,14 @@ object DownloadModule {
 
     @Provides
     @Singleton
-    fun provideDownloadLinkRefresher(client: TorBoxClient): DownloadLinkRefresher =
-        TorBoxDownloadLinkRefresher(client)
+    fun provideDownloadLinkRefresher(
+        client: TorBoxClient,
+        database: LibroraDatabase,
+        registry: SourceRegistry,
+    ): DownloadLinkRefresher = DispatchDownloadLinkRefresher(
+        torbox = TorBoxDownloadLinkRefresher(client),
+        http = SourceDownloadLinkRefresher(SourceDownloadResolver(database, registry)),
+    )
 
     @Provides
     @Singleton
@@ -107,7 +114,14 @@ object DownloadModule {
     fun provideDownloadRequestSource(
         client: TorBoxClient,
         database: LibroraDatabase,
-    ): DownloadRequestSource = TorBoxDownloadRequestSource(client, database)
+        registry: SourceRegistry,
+    ): DownloadRequestSource = DispatchDownloadRequestSource(
+        torbox = TorBoxDownloadRequestSource(client, database),
+        http = SourceDownloadRequestSource(
+            resolver = SourceDownloadResolver(database, registry),
+            database = database,
+        ),
+    )
 
     @Provides
     @Singleton
