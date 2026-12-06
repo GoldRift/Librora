@@ -1,5 +1,6 @@
 package com.goldrift.librora.domain.search
 
+import com.goldrift.librora.core.model.SourceId
 import com.goldrift.librora.data.sources.SourceAdapter
 import com.goldrift.librora.data.sources.SourceRegistry
 import com.goldrift.librora.data.sources.SourceResult
@@ -24,12 +25,18 @@ class SearchOrchestrator @Inject constructor(
     private val concurrencyGate: SearchConcurrencyGate,
     private val hostResolver: SearchHostResolver,
 ) {
-    fun search(request: SourceSearchRequest): Flow<SearchEvent> = channelFlow {
-        // Enabled sources are read inside the flow so nothing runs before collection starts.
+    fun search(
+        request: SourceSearchRequest,
+        only: Set<SourceId>? = null,
+    ): Flow<SearchEvent> = channelFlow {
+        // Enabled sources are read inside the flow so nothing runs before collection starts, and
+        // `only` narrows that list, so a disabled source stays unqueried even when it is listed.
         supervisorScope {
-            registry.enabled().forEach { adapter ->
-                launch { searchOne(adapter, request) }
-            }
+            registry.enabled()
+                .filter { only == null || it.sourceId in only }
+                .forEach { adapter ->
+                    launch { searchOne(adapter, request) }
+                }
         }
         send(SearchEvent.AllDone)
     }
