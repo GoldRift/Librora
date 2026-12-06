@@ -61,6 +61,7 @@ internal fun zLibraryHttpClientProvider(transport: HttpTransport): ZLibraryHttpC
         classifier = zLibraryClassifier(),
         transport = transport,
         sleep = {},
+        validationDispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
     )
 
 internal class ZLibraryTransport(

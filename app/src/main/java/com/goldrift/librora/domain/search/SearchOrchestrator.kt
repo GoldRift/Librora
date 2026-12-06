@@ -7,12 +7,15 @@ import com.goldrift.librora.data.sources.SourceResult
 import com.goldrift.librora.data.sources.SourceSearchRequest
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -20,10 +23,13 @@ import kotlinx.coroutines.withTimeoutOrNull
  * shows its page without waiting for the slowest one.
  */
 @Singleton
-class SearchOrchestrator @Inject constructor(
+class SearchOrchestrator(
     private val registry: SourceRegistry,
     private val concurrencyGate: SearchConcurrencyGate,
     private val hostResolver: SearchHostResolver,
+    // Production passes Dispatchers.IO via SearchModule so parsing and PoW solving stay off Main;
+    // unit tests keep EmptyCoroutineContext so runTest virtual time controls the 10-second timeout.
+    private val workContext: CoroutineContext = EmptyCoroutineContext,
 ) {
     fun search(
         request: SourceSearchRequest,
@@ -57,7 +63,11 @@ class SearchOrchestrator @Inject constructor(
             // peers can time out without its adapter being called.
             withTimeoutOrNull(SOURCE_TIMEOUT_MILLIS) {
                 concurrencyGate.withPermit(hostResolver.hostOf(adapter)) {
-                    adapter.search(requestForAdapter)
+                    if (workContext == EmptyCoroutineContext) {
+                        adapter.search(requestForAdapter)
+                    } else {
+                        withContext(workContext) { adapter.search(requestForAdapter) }
+                    }
                 }
             }
         } catch (cancellation: CancellationException) {

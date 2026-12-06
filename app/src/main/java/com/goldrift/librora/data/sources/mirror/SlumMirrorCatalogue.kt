@@ -3,11 +3,14 @@ package com.goldrift.librora.data.sources.mirror
 import com.goldrift.librora.core.network.HttpResult
 import com.goldrift.librora.core.network.SourceHttpClient
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 class SlumMirrorCatalogue(
     private val client: SourceHttpClient,
@@ -16,6 +19,7 @@ class SlumMirrorCatalogue(
     private val nowMillis: () -> Long = { System.currentTimeMillis() },
     private val cacheTtlMillis: Long = CACHE_TTL_MILLIS,
     private val failureThrottleMillis: Long = FAILURE_THROTTLE_MILLIS,
+    private val parseDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     init {
         require(cacheTtlMillis > 0L)
@@ -82,7 +86,9 @@ class SlumMirrorCatalogue(
     private suspend fun fetchService(service: MirrorService): List<SlumMirror> =
         try {
             when (val result = client.get(SLUM_BASE_URL + service.slumPage)) {
-                is HttpResult.Success -> parser.parse(service, result.response.body)
+                is HttpResult.Success -> withContext(parseDispatcher) {
+                    parser.parse(service, result.response.body)
+                }
                 else -> emptyList()
             }
         } catch (cancellation: CancellationException) {

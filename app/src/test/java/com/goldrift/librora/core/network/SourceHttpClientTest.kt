@@ -98,6 +98,48 @@ class SourceHttpClientTest {
     }
 
     @Test
+    fun dnsValidationAndRedirectPolicyRunOffCallerThread() = runTest {
+        val callerThread = Thread.currentThread()
+        val dnsThreads = java.util.Collections.synchronizedList(mutableListOf<Thread>())
+        val policyThreads = java.util.Collections.synchronizedList(mutableListOf<Thread>())
+        val trackingValidator = SourceUrlValidator(
+            DnsResolver { host ->
+                dnsThreads += Thread.currentThread()
+                when (host) {
+                    "first.example", "second.example" -> listOf(PUBLIC_ADDRESS)
+                    else -> throw UnknownHostException(host)
+                }
+            },
+        )
+        val transport = FakeTransport { request ->
+            when (request.url) {
+                "https://first.example/start" ->
+                    response(request.url, 302, headers = mapOf("Location" to "https://second.example/final"))
+                "https://second.example/final" -> response(request.url, 200, body = "ok")
+                else -> error("unexpected request ${request.url}")
+            }
+        }
+        val httpClient = SourceHttpClient(
+            validator = trackingValidator,
+            rateLimiter = HostRateLimiter(),
+            classifier = classifier,
+            transport = transport,
+            redirectPolicy = RedirectPolicy { _, _ ->
+                policyThreads += Thread.currentThread()
+                true
+            },
+        )
+
+        val result = httpClient.get("https://first.example/start")
+
+        assertTrue(result is HttpResult.Success)
+        assertEquals(2, dnsThreads.size)
+        assertTrue("DNS validation ran on caller thread", dnsThreads.none { it === callerThread })
+        assertEquals(1, policyThreads.size)
+        assertTrue("Redirect policy ran on caller thread", policyThreads.none { it === callerThread })
+    }
+
+    @Test
     fun sameHostRedirectKeepsSensitiveHeaders() = runTest {
         val transport = FakeTransport { request ->
             when (request.url) {

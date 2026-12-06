@@ -1,9 +1,12 @@
 package com.goldrift.librora.core.network
 
 import java.io.IOException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
@@ -57,6 +60,8 @@ class SourceHttpClient(
     private val initialRequestPolicy: InitialRequestPolicy = InitialRequestPolicy.AllowAll,
     private val redirectPolicy: RedirectPolicy = RedirectPolicy.AllowAll,
     private val sleep: suspend (Long) -> Unit = { delay(it) },
+    // DNS validation resolves hosts via InetAddress, which throws NetworkOnMainThreadException on Android's main thread.
+    private val validationDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     init {
         require(maxRedirects >= 0)
@@ -76,7 +81,7 @@ class SourceHttpClient(
                 )
             }
         }
-        var currentUrl = when (val validation = validator.validate(request.url)) {
+        var currentUrl = when (val validation = withContext(validationDispatcher) { validator.validate(request.url) }) {
             is UrlValidation.Valid -> validation.url
             is UrlValidation.Refused -> return HttpResult.Refused(
                 HttpRefusal(
@@ -135,7 +140,9 @@ class SourceHttpClient(
                         ),
                     )
                 val fromUrl = currentUrl
-                currentUrl = when (val validation = validator.validate(resolved.toString())) {
+                currentUrl = when (
+                    val validation = withContext(validationDispatcher) { validator.validate(resolved.toString()) }
+                ) {
                     is UrlValidation.Valid -> validation.url
                     is UrlValidation.Refused -> return HttpResult.Refused(
                         HttpRefusal(
@@ -146,7 +153,7 @@ class SourceHttpClient(
                         ),
                     )
                 }
-                if (!redirectPolicy.allows(fromUrl, currentUrl)) {
+                if (!withContext(validationDispatcher) { redirectPolicy.allows(fromUrl, currentUrl) }) {
                     return HttpResult.Refused(
                         HttpRefusal(
                             reason = HttpRefusalReason.REDIRECT_POLICY_REFUSED,

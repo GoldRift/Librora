@@ -370,6 +370,26 @@ class SearchOrchestratorTest {
         )
     }
 
+    @Test
+    fun workContextDispatchesAdapterSearchOffCallerThread() = kotlinx.coroutines.runBlocking {
+        val callerThread = Thread.currentThread()
+        var adapterThread: Thread? = null
+        val libgen = FakeSearchAdapter(SourceId.LIBGEN) {
+            adapterThread = Thread.currentThread()
+            SourceResult.Empty
+        }
+
+        val events = SearchOrchestrator(
+            registry = searchRegistry(libgen),
+            concurrencyGate = SearchConcurrencyGate(),
+            hostResolver = SourceIdHostResolver(),
+            workContext = kotlinx.coroutines.Dispatchers.IO,
+        ).search(request).toList()
+
+        assertTrue(SearchEvent.SourceDone(SourceId.LIBGEN) in events)
+        assertTrue(adapterThread != null && adapterThread !== callerThread)
+    }
+
     private val request = SourceSearchRequest(query = "dune", page = 2)
 
     private fun orchestrator(

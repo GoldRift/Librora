@@ -10,6 +10,8 @@ import com.goldrift.librora.core.network.SourceHttpClient
 import com.goldrift.librora.core.network.SourceUrlValidator
 import com.goldrift.librora.core.network.UrlValidation
 import java.util.Locale
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 
 /** A client scoped to the mirrors of one operation. Tests pass a lambda. */
@@ -27,6 +29,7 @@ class ZLibrarySourceHttpClientProvider(
     private val classifier: ResponseClassifier = ResponseClassifier(),
     private val transport: HttpTransport = OkHttpTransport(),
     private val sleep: suspend (Long) -> Unit = { delay(it) },
+    private val validationDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ZLibraryHttpClientProvider {
     override fun forHosts(allowedHosts: Set<String>): SourceHttpClient {
         val hosts = allowedHosts.mapTo(mutableSetOf()) { it.lowercase(Locale.ROOT) }
@@ -49,6 +52,7 @@ class ZLibrarySourceHttpClientProvider(
                     validator.validate(to.toString()) is UrlValidation.Valid
             },
             sleep = sleep,
+            validationDispatcher = validationDispatcher,
         )
     }
 

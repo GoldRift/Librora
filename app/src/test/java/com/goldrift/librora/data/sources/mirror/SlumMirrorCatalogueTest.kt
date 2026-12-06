@@ -234,6 +234,34 @@ class SlumMirrorCatalogueTest {
         assertEquals(emptyList<SlumMirror>(), catalogue.mirrors())
     }
 
+    @Test
+    fun mirrorParsingAndDnsValidationRunOffCallerThread() = runTest {
+        val callerThread = Thread.currentThread()
+        val dnsThreads = java.util.Collections.synchronizedList(mutableListOf<Thread>())
+        val validator = com.goldrift.librora.core.network.SourceUrlValidator(
+            com.goldrift.librora.core.network.DnsResolver {
+                dnsThreads += Thread.currentThread()
+                listOf(java.net.InetAddress.getByName("93.184.216.34"))
+            },
+        )
+        val transport = SlumTransport(fixturePages())
+        val client = com.goldrift.librora.core.network.SourceHttpClient(
+            validator = validator,
+            transport = transport,
+        )
+        val catalogue = SlumMirrorCatalogue(
+            client = client,
+            parser = SlumMirrorParser(validator),
+            store = MemorySlumMirrorStore(),
+        )
+
+        val mirrors = catalogue.mirrors()
+
+        assertTrue(mirrors.isNotEmpty())
+        assertTrue(dnsThreads.isNotEmpty())
+        assertTrue("Mirror DNS validation ran on caller thread", dnsThreads.none { it === callerThread })
+    }
+
     private fun persistedMirror(url: String, host: String) = SlumMirror(
         service = MirrorService.ANNAS,
         url = url,

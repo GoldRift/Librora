@@ -21,6 +21,7 @@ import java.io.RandomAccessFile
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -475,7 +476,7 @@ class DownloadEngine(
             val resolved = url.toHttpUrlOrNull()?.resolve(location)?.toString()
                 ?: throw DownloadHalt(REDIRECT, "The download link redirected to a bad target.")
             // Every hop is revalidated: a redirect must not reach a private host or drop TLS.
-            url = when (val validation = validator.validate(resolved)) {
+            url = when (val validation = withContext(Dispatchers.IO) { validator.validate(resolved) }) {
                 is UrlValidation.Valid -> validation.url.toString()
                 is UrlValidation.Refused -> throw DownloadHalt(UNSAFE_LINK, UNSAFE_LINK_MESSAGE)
             }

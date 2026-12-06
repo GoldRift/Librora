@@ -1,5 +1,6 @@
 package com.goldrift.librora.domain.search
 
+import com.goldrift.librora.data.sources.SourceRegistry
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -7,6 +8,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import java.time.Clock
 import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -28,5 +30,18 @@ abstract class SearchModule {
         @Provides
         @Singleton
         fun provideSearchCache(clock: Clock): SearchCache = SearchCache(clock)
+
+        @Provides
+        @Singleton
+        fun provideSearchOrchestrator(
+            registry: SourceRegistry,
+            concurrencyGate: SearchConcurrencyGate,
+            hostResolver: SearchHostResolver,
+        ): SearchOrchestrator = SearchOrchestrator(
+            registry = registry,
+            concurrencyGate = concurrencyGate,
+            hostResolver = hostResolver,
+            workContext = Dispatchers.IO,
+        )
     }
 }
