@@ -14,6 +14,7 @@
 
     <string name="search_title">Librora</string>
     <string name="search_placeholder">Search books and audiobooks</string>
+    <string name="search_submit">Search</string>
     <string name="search_clear">Clear search</string>
     <string name="search_filter_all">All</string>
     <string name="search_filter_ebooks">Ebooks</string>
@@ -23,7 +24,11 @@
     <string name="search_load_more">Load more</string>
     <string name="search_add">Add</string>
     <string name="search_also_on">Also on</string>
+    <string name="search_empty_title">Find books and audiobooks</string>
+    <string name="search_empty_body">Search by title or author across your enabled sources.</string>
+    <string name="search_searching_sources">Searching sources…</string>
     <string name="search_no_results">No results</string>
+    <string name="search_no_results_hint">Try a different title, author, or source filter.</string>
     <string name="search_sources_header">Sources</string>
     <string name="search_source_libgen">LibGen</string>
     <string name="search_source_zlibrary">Z-Library</string>

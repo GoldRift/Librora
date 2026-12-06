@@ -5,60 +5,76 @@ import android.content.ClipboardManager
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.goldrift.librora.R
+import com.goldrift.librora.core.design.LibroraBadgeShape
 import com.goldrift.librora.core.design.LibroraDimens
 import com.goldrift.librora.core.design.LibroraIcons
 import com.goldrift.librora.core.design.LibroraOutlinedButton
-import com.goldrift.librora.core.design.LibroraScreen
-import com.goldrift.librora.core.design.LibroraSectionHeader
-import com.goldrift.librora.core.design.LibroraSegmentedGroup
-import com.goldrift.librora.core.design.LibroraSegmentedRow
+import com.goldrift.librora.core.design.LibroraShapeBadge
 import com.goldrift.librora.core.design.LibroraShapes
 import com.goldrift.librora.core.design.LibroraTheme
-import com.goldrift.librora.core.design.LibroraTonalButton
 import com.goldrift.librora.core.design.LibroraTopBarIconButton
 import com.goldrift.librora.core.design.LocalEinkEnabled
 import com.goldrift.librora.core.model.AssetFormat
@@ -118,97 +134,312 @@ fun SearchScreen(
     modifier: Modifier = Modifier,
 ) {
     val eink = LocalEinkEnabled.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val submitAndHideKeyboard = {
+        keyboard?.hide()
+        onSubmit()
+    }
+    val canRefresh = !state.searching && (state.page > 0 || state.results.isNotEmpty())
 
-    LibroraScreen(
-        title = stringResource(R.string.search_title),
-        modifier = modifier,
-        topBarActions = {
-            LibroraTopBarIconButton(
-                icon = LibroraIcons.Settings,
-                contentDescription = stringResource(R.string.search_open_settings),
-                onClick = onOpenSettings,
+    if (eink) {
+        EinkSearchLayout(
+            state = state,
+            canRefresh = canRefresh,
+            onQueryChange = onQueryChange,
+            onSubmit = submitAndHideKeyboard,
+            onRefresh = onRefresh,
+            onLoadMore = onLoadMore,
+            onToggleSource = onToggleSource,
+            onSetMediaTypes = onSetMediaTypes,
+            onRetrySource = onRetrySource,
+            onAddResult = onAddResult,
+            onDismissNotice = onDismissNotice,
+            onOpenSettings = onOpenSettings,
+            modifier = modifier,
+        )
+        return
+    }
+
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+
+    Scaffold(
+        modifier = modifier
+            .fillMaxSize()
+            .nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentWindowInsets = WindowInsets.safeDrawing,
+        topBar = {
+            LargeFlexibleTopAppBar(
+                title = {
+                    Text(
+                        text = stringResource(R.string.search_title),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                actions = {
+                    if (canRefresh) {
+                        LibroraTopBarIconButton(
+                            icon = LibroraIcons.Refresh,
+                            contentDescription = stringResource(R.string.search_refresh),
+                            onClick = onRefresh,
+                        )
+                    }
+                    LibroraTopBarIconButton(
+                        icon = LibroraIcons.Settings,
+                        contentDescription = stringResource(R.string.search_open_settings),
+                        onClick = onOpenSettings,
+                    )
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+                    actionIconContentColor = MaterialTheme.colorScheme.onSurface,
+                ),
+                scrollBehavior = scrollBehavior,
             )
         },
-    ) {
-        SearchField(
-            query = state.query,
+    ) { innerPadding ->
+        SearchLazyContent(
+            state = state,
+            eink = false,
             onQueryChange = onQueryChange,
-            onSearch = onSubmit,
-            eink = eink,
+            onSubmit = submitAndHideKeyboard,
+            onLoadMore = onLoadMore,
+            onToggleSource = onToggleSource,
+            onSetMediaTypes = onSetMediaTypes,
+            onRetrySource = onRetrySource,
+            onAddResult = onAddResult,
+            onDismissNotice = onDismissNotice,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentPadding = PaddingValues(
+                horizontal = LibroraDimens.ScreenHorizontalPadding,
+                vertical = 12.dp,
+            ),
         )
+    }
+}
 
-        Spacer(Modifier.height(12.dp))
-        LibroraTonalButton(
-            text = stringResource(R.string.search_refresh),
-            onClick = onRefresh,
-        )
-
-        Spacer(Modifier.height(16.dp))
-        MediaScopeGroup(
-            eink = eink,
-            selectedIndex = mediaScopeIndex(state.mediaTypes),
-            onSelect = { index -> onSetMediaTypes(mediaTypesOf(index)) },
-        )
-
-        state.notice?.let { notice ->
-            Spacer(Modifier.height(LibroraDimens.SectionSpacing))
-            NoticeBlock(notice = notice, onDismiss = onDismissNotice, eink = eink)
-        }
-
-        if (state.availableSources.isNotEmpty()) {
-            Spacer(Modifier.height(LibroraDimens.SectionSpacing))
-            LibroraSectionHeader(title = stringResource(R.string.search_sources_header))
-            SourceChips(
-                sources = state.availableSources,
-                selected = state.selectedSources,
-                onToggle = onToggleSource,
-                eink = eink,
-            )
-        }
-
-        if (state.statuses.isNotEmpty()) {
-            Spacer(Modifier.height(LibroraDimens.SectionSpacing))
-            LibroraSectionHeader(title = stringResource(R.string.search_status_header))
-            SourceStatusList(statuses = state.statuses, onRetry = onRetrySource)
-        }
-
-        if (state.searching) {
-            Spacer(Modifier.height(16.dp))
-            LibroraLoadingIndicator()
-        }
-
-        if (state.results.isNotEmpty()) {
-            Spacer(Modifier.height(LibroraDimens.SectionSpacing))
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                state.results.forEach { result ->
-                    ResultEntry(
-                        result = result,
-                        eink = eink,
-                        onAdd = { onAddResult(result) },
+@Composable
+private fun EinkSearchLayout(
+    state: SearchUiState,
+    canRefresh: Boolean,
+    onQueryChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+    onRefresh: () -> Unit,
+    onLoadMore: () -> Unit,
+    onToggleSource: (SourceId) -> Unit,
+    onSetMediaTypes: (Set<MediaType>) -> Unit,
+    onRetrySource: (SourceId) -> Unit,
+    onAddResult: (SearchResult) -> Unit,
+    onDismissNotice: () -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.onBackground,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.search_title),
+                    style = MaterialTheme.typography.headlineMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (canRefresh) {
+                        LibroraTopBarIconButton(
+                            icon = LibroraIcons.Refresh,
+                            contentDescription = stringResource(R.string.search_refresh),
+                            onClick = onRefresh,
+                        )
+                    }
+                    LibroraTopBarIconButton(
+                        icon = LibroraIcons.Settings,
+                        contentDescription = stringResource(R.string.search_open_settings),
+                        onClick = onOpenSettings,
                     )
                 }
             }
-        }
-
-        if (!state.searching && state.results.isEmpty() && state.page > 0) {
-            Spacer(Modifier.height(LibroraDimens.SectionSpacing))
-            Text(
-                text = stringResource(R.string.search_no_results),
-                style = MaterialTheme.typography.bodyLarge,
-            )
-        }
-
-        // canLoadMore is already false while a search runs, so the button never shows mid-search.
-        if (state.canLoadMore && !state.searching) {
-            Spacer(Modifier.height(LibroraDimens.SectionSpacing))
-            LibroraOutlinedButton(
-                text = stringResource(R.string.search_load_more),
-                onClick = onLoadMore,
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.dp)
+            SearchLazyContent(
+                state = state,
+                eink = true,
+                onQueryChange = onQueryChange,
+                onSubmit = onSubmit,
+                onLoadMore = onLoadMore,
+                onToggleSource = onToggleSource,
+                onSetMediaTypes = onSetMediaTypes,
+                onRetrySource = onRetrySource,
+                onAddResult = onAddResult,
+                onDismissNotice = onDismissNotice,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
             )
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun SearchLazyContent(
+    state: SearchUiState,
+    eink: Boolean,
+    onQueryChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+    onLoadMore: () -> Unit,
+    onToggleSource: (SourceId) -> Unit,
+    onSetMediaTypes: (Set<MediaType>) -> Unit,
+    onRetrySource: (SourceId) -> Unit,
+    onAddResult: (SearchResult) -> Unit,
+    onDismissNotice: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(16.dp),
+) {
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = contentPadding,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item(key = "search_controls") {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SearchField(
+                    query = state.query,
+                    onQueryChange = onQueryChange,
+                    onSearch = onSubmit,
+                    eink = eink,
+                )
+                MediaScopeGroup(
+                    eink = eink,
+                    selectedIndex = mediaScopeIndex(state.mediaTypes),
+                    onSelect = { index -> onSetMediaTypes(mediaTypesOf(index)) },
+                )
+                if (state.availableSources.isNotEmpty()) {
+                    SourceChips(
+                        sources = state.availableSources,
+                        selected = state.selectedSources,
+                        onToggle = onToggleSource,
+                        eink = eink,
+                    )
+                }
+            }
+        }
+
+        state.notice?.let { notice ->
+            item(key = "notice") {
+                NoticeBlock(notice = notice, onDismiss = onDismissNotice, eink = eink)
+            }
+        }
+
+        if (state.statuses.isNotEmpty()) {
+            item(key = "statuses") {
+                SourceStatusStrip(
+                    statuses = state.statuses,
+                    onRetry = onRetrySource,
+                    eink = eink,
+                )
+            }
+        }
+
+        if (state.searching && state.results.isNotEmpty()) {
+            item(key = "streaming_progress") {
+                if (eink) {
+                    Text(
+                        text = stringResource(R.string.search_searching_sources),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                } else {
+                    LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+            }
+        }
+
+        if (state.searching && state.results.isEmpty()) {
+            item(key = "loading") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 40.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    LibroraLoadingIndicator()
+                    Text(
+                        text = stringResource(R.string.search_searching_sources),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        if (!state.searching && state.results.isEmpty() && state.page == 0) {
+            item(key = "empty_initial") {
+                EmptyStateBlock(
+                    icon = LibroraIcons.AutoStories,
+                    badgeShape = LibroraBadgeShape.Cookie,
+                    title = stringResource(R.string.search_empty_title),
+                    body = stringResource(R.string.search_empty_body),
+                )
+            }
+        }
+
+        if (!state.searching && state.results.isEmpty() && state.page > 0) {
+            item(key = "no_results") {
+                EmptyStateBlock(
+                    icon = LibroraIcons.Search,
+                    badgeShape = LibroraBadgeShape.SoftBurst,
+                    title = stringResource(R.string.search_no_results),
+                    body = stringResource(R.string.search_no_results_hint),
+                )
+            }
+        }
+
+        items(
+            items = state.results,
+            key = { it.contentKey.value },
+        ) { result ->
+            ResultEntry(
+                result = result,
+                eink = eink,
+                onAdd = { onAddResult(result) },
+            )
+        }
+
+        // canLoadMore is already false while a search runs, so the button never shows mid-search.
+        if (state.canLoadMore && !state.searching) {
+            item(key = "load_more") {
+                Spacer(Modifier.height(4.dp))
+                LibroraOutlinedButton(
+                    text = stringResource(R.string.search_load_more),
+                    onClick = onLoadMore,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SearchField(
     query: String,
@@ -232,7 +463,9 @@ private fun SearchField(
         TextField(
             value = query,
             onValueChange = onQueryChange,
-            modifier = Modifier.fillMaxWidth().heightIn(min = LibroraDimens.MinTapTarget),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = LibroraDimens.MinTapTarget),
             singleLine = true,
             textStyle = MaterialTheme.typography.bodyLarge,
             placeholder = {
@@ -249,17 +482,60 @@ private fun SearchField(
                     contentDescription = null,
                 )
             },
-            trailingIcon = if (query.isNotEmpty()) {
-                {
-                    IconButton(onClick = { onQueryChange("") }) {
-                        Icon(
-                            imageVector = LibroraIcons.Close,
-                            contentDescription = stringResource(R.string.search_clear),
-                        )
+            trailingIcon = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(end = 6.dp),
+                ) {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { onQueryChange("") }) {
+                            Icon(
+                                imageVector = LibroraIcons.Close,
+                                contentDescription = stringResource(R.string.search_clear),
+                            )
+                        }
+                    }
+                    if (eink) {
+                        Surface(
+                            onClick = onSearch,
+                            enabled = query.isNotBlank(),
+                            modifier = Modifier.size(44.dp),
+                            shape = MaterialTheme.shapes.small,
+                            color = if (query.isNotBlank()) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.background
+                            },
+                            contentColor = if (query.isNotBlank()) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            tonalElevation = 0.dp,
+                            shadowElevation = 0.dp,
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = LibroraIcons.ArrowForward,
+                                    contentDescription = stringResource(R.string.search_submit),
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    } else {
+                        FilledIconButton(
+                            onClick = onSearch,
+                            enabled = query.isNotBlank(),
+                            shapes = IconButtonDefaults.shapes(),
+                        ) {
+                            Icon(
+                                imageVector = LibroraIcons.ArrowForward,
+                                contentDescription = stringResource(R.string.search_submit),
+                            )
+                        }
                     }
                 }
-            } else {
-                null
             },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { onSearch() }),
@@ -389,7 +665,9 @@ private fun SourceChips(
     eink: Boolean,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         sources.forEach { sourceId ->
@@ -470,37 +748,147 @@ private fun SourceChip(
 }
 
 @Composable
-private fun SourceStatusList(
+private fun SourceStatusStrip(
     statuses: Map<SourceId, SourceSearchStatus>,
     onRetry: (SourceId) -> Unit,
+    eink: Boolean,
 ) {
-    val rows = statuses.entries.toList()
-    LibroraSegmentedGroup {
-        rows.forEachIndexed { index, row ->
-            val status = row.value
-            val failed = status is SourceSearchStatus.Failed
-            LibroraSegmentedRow(
-                index = index,
-                count = rows.size,
-                headline = sourceLabel(row.key),
-                supporting = statusLabel(status),
-                trailingContent = if (failed) {
-                    {
-                        Text(
-                            text = stringResource(R.string.search_retry),
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
-                } else {
-                    null
-                },
-                onClick = if (failed) {
-                    { onRetry(row.key) }
-                } else {
-                    null
-                },
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        statuses.forEach { (sourceId, status) ->
+            SourceStatusPill(
+                sourceId = sourceId,
+                status = status,
+                onRetry = { onRetry(sourceId) },
+                eink = eink,
             )
         }
+    }
+}
+
+@Composable
+private fun SourceStatusPill(
+    sourceId: SourceId,
+    status: SourceSearchStatus,
+    onRetry: () -> Unit,
+    eink: Boolean,
+) {
+    val failed = status is SourceSearchStatus.Failed
+    val containerColor = when {
+        eink -> MaterialTheme.colorScheme.background
+        failed -> MaterialTheme.colorScheme.errorContainer
+        status == SourceSearchStatus.Degraded -> MaterialTheme.colorScheme.tertiaryContainer
+        status == SourceSearchStatus.Searching -> MaterialTheme.colorScheme.surfaceContainerHigh
+        else -> MaterialTheme.colorScheme.surfaceContainerLow
+    }
+    val contentColor = when {
+        eink -> MaterialTheme.colorScheme.onBackground
+        failed -> MaterialTheme.colorScheme.onErrorContainer
+        status == SourceSearchStatus.Degraded -> MaterialTheme.colorScheme.onTertiaryContainer
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val label = if (failed) {
+        "${sourceLabel(sourceId)} · ${statusLabel(status)} · ${stringResource(R.string.search_retry)}"
+    } else if (status == SourceSearchStatus.Done) {
+        sourceLabel(sourceId)
+    } else {
+        "${sourceLabel(sourceId)} · ${statusLabel(status)}"
+    }
+
+    val content: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier.padding(
+                horizontal = 12.dp,
+                vertical = if (eink && failed) 14.dp else 6.dp,
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (status == SourceSearchStatus.Done) {
+                Icon(
+                    imageVector = LibroraIcons.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                )
+            } else if (failed) {
+                Icon(
+                    imageVector = LibroraIcons.Refresh,
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+            )
+        }
+    }
+
+    if (failed) {
+        Surface(
+            onClick = onRetry,
+            modifier = if (eink) Modifier.heightIn(min = LibroraDimens.MinTapTarget) else Modifier,
+            shape = LibroraShapes.pill(eink),
+            color = containerColor,
+            contentColor = contentColor,
+            border = if (eink) BorderStroke(1.dp, MaterialTheme.colorScheme.outline) else null,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+            content = content,
+        )
+    } else {
+        Surface(
+            shape = LibroraShapes.pill(eink),
+            color = containerColor,
+            contentColor = contentColor,
+            border = if (eink) BorderStroke(1.dp, MaterialTheme.colorScheme.outline) else null,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun EmptyStateBlock(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    badgeShape: LibroraBadgeShape,
+    title: String,
+    body: String,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 48.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        LibroraShapeBadge(
+            icon = icon,
+            badgeShape = badgeShape,
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            size = 64.dp,
+            iconSize = 28.dp,
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = body,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -542,6 +930,7 @@ private fun failureLabel(reason: SourceFailureReason): String = when (reason) {
     SourceFailureReason.Timeout -> stringResource(R.string.search_status_timeout)
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ResultEntry(
     result: SearchResult,
@@ -552,6 +941,8 @@ private fun ResultEntry(
     val alsoOn = result.occurrences
         .filterNot { it.isPrimary }
         .map { sourceLabel(it.item.sourceId) }
+    val isAudiobook = primary.mediaType == MediaType.AUDIOBOOK
+    val details = detailLine(primary)
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -568,26 +959,76 @@ private fun ResultEntry(
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(text = primary.title, style = MaterialTheme.typography.titleMedium)
-            Text(
-                text = metaLine(primary),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                LibroraShapeBadge(
+                    icon = if (isAudiobook) LibroraIcons.Headphones else LibroraIcons.AutoStories,
+                    badgeShape = if (isAudiobook) LibroraBadgeShape.Sunny else LibroraBadgeShape.Clover,
+                    containerColor = if (isAudiobook) {
+                        MaterialTheme.colorScheme.tertiaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.primaryContainer
+                    },
+                    contentColor = if (isAudiobook) {
+                        MaterialTheme.colorScheme.onTertiaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    },
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = primary.title,
+                        style = if (eink) {
+                            MaterialTheme.typography.titleMedium
+                        } else {
+                            MaterialTheme.typography.titleMediumEmphasized
+                        },
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (!primary.author.isNullOrBlank()) {
+                        Text(
+                            text = primary.author,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (details.isNotEmpty()) {
+                        Text(
+                            text = details,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ProvenanceBadge(text = sourceLabel(primary.sourceId), eink = eink)
-                if (alsoOn.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ProvenanceBadge(text = sourceLabel(primary.sourceId), eink = eink)
+                    if (alsoOn.isNotEmpty()) {
                         Text(
                             text = stringResource(R.string.search_also_on),
                             style = MaterialTheme.typography.bodySmall,
@@ -598,13 +1039,68 @@ private fun ResultEntry(
                         }
                     }
                 }
+                CompactAddButton(onClick = onAdd, eink = eink)
             }
-            Spacer(Modifier.height(2.dp))
-            LibroraTonalButton(
-                text = stringResource(R.string.search_add),
-                onClick = onAdd,
-            )
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun CompactAddButton(
+    onClick: () -> Unit,
+    eink: Boolean,
+) {
+    if (eink) {
+        Surface(
+            onClick = onClick,
+            modifier = Modifier.heightIn(min = LibroraDimens.MinTapTarget),
+            shape = MaterialTheme.shapes.small,
+            color = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = LibroraIcons.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = stringResource(R.string.search_add),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        }
+        return
+    }
+
+    val height = ButtonDefaults.MinHeight
+    FilledTonalButton(
+        onClick = onClick,
+        shapes = ButtonDefaults.shapesFor(height),
+        modifier = Modifier.heightIn(min = height),
+        contentPadding = ButtonDefaults.contentPaddingFor(
+            buttonHeight = height,
+            hasStartIcon = true,
+        ),
+    ) {
+        Icon(
+            imageVector = LibroraIcons.Add,
+            contentDescription = null,
+            modifier = Modifier.size(ButtonDefaults.iconSizeFor(height)),
+        )
+        Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(height)))
+        Text(
+            text = stringResource(R.string.search_add),
+            style = MaterialTheme.typography.labelLargeEmphasized,
+        )
     }
 }
 
@@ -634,6 +1130,7 @@ private fun ProvenanceBadge(text: String, eink: Boolean) {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun NoticeBlock(
     notice: SearchNotice,
@@ -643,7 +1140,7 @@ private fun NoticeBlock(
     val context = LocalContext.current
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = if (eink) MaterialTheme.shapes.small else MaterialTheme.shapes.medium,
+        shape = if (eink) MaterialTheme.shapes.small else MaterialTheme.shapes.large,
         color = if (eink) {
             MaterialTheme.colorScheme.background
         } else {
@@ -659,37 +1156,76 @@ private fun NoticeBlock(
         shadowElevation = 0.dp,
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 8.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(text = noticeText(notice), style = MaterialTheme.typography.bodyLarge)
-            if (notice is SearchNotice.Magnet) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Text(
-                    text = stringResource(R.string.search_copy_magnet),
-                    style = MaterialTheme.typography.labelLarge,
+                    text = noticeText(notice),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f),
                 )
-                LibroraOutlinedButton(
-                    text = stringResource(R.string.search_copy_magnet_action),
-                    onClick = {
-                        val clipboard = context.getSystemService(ClipboardManager::class.java)
-                        clipboard?.setPrimaryClip(
-                            ClipData.newPlainText(
-                                context.getString(R.string.search_copy_magnet),
-                                notice.magnet,
-                            ),
-                        )
-                    },
-                )
-                SelectionContainer {
-                    Text(text = notice.magnet, style = MaterialTheme.typography.bodyMedium)
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = if (eink) Modifier.size(LibroraDimens.MinTapTarget) else Modifier,
+                ) {
+                    Icon(
+                        imageVector = LibroraIcons.Close,
+                        contentDescription = stringResource(R.string.search_notice_dismiss),
+                    )
                 }
             }
-            LibroraOutlinedButton(
-                text = stringResource(R.string.search_notice_dismiss),
-                onClick = onDismiss,
-            )
+            if (notice is SearchNotice.Magnet) {
+                Row(
+                    modifier = Modifier.padding(end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (eink) {
+                        LibroraOutlinedButton(
+                            text = stringResource(R.string.search_copy_magnet_action),
+                            onClick = { copyMagnet(context, notice.magnet) },
+                        )
+                    } else {
+                        val height = ButtonDefaults.MinHeight
+                        FilledTonalButton(
+                            onClick = { copyMagnet(context, notice.magnet) },
+                            shapes = ButtonDefaults.shapesFor(height),
+                            modifier = Modifier.heightIn(min = height),
+                            contentPadding = ButtonDefaults.contentPaddingFor(height),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.search_copy_magnet_action),
+                                style = MaterialTheme.typography.labelLargeEmphasized,
+                            )
+                        }
+                    }
+                }
+                SelectionContainer(modifier = Modifier.padding(end = 8.dp)) {
+                    Text(
+                        text = notice.magnet,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
+}
+
+private fun copyMagnet(context: android.content.Context, magnet: String) {
+    val clipboard = context.getSystemService(ClipboardManager::class.java)
+    clipboard?.setPrimaryClip(
+        ClipData.newPlainText(
+            context.getString(R.string.search_copy_magnet),
+            magnet,
+        ),
+    )
 }
 
 @Composable
@@ -713,10 +1249,9 @@ private fun refusalText(reason: DownloadRefusal): String = when (reason) {
     -> stringResource(R.string.search_notice_not_queued_failed)
 }
 
-private fun metaLine(item: SourceItem): String = listOfNotNull(
-    item.author,
-    item.year?.toString(),
+private fun detailLine(item: SourceItem): String = listOfNotNull(
     item.format?.name,
+    item.year?.toString(),
     item.sizeBytes?.let(::sizeLabel),
 ).joinToString(separator = " · ")
 
@@ -744,8 +1279,8 @@ private fun previewItem(sourceId: SourceId): SourceItem = SourceItem(
 
 private val PreviewState = SearchUiState(
     query = "dune",
-    availableSources = listOf(SourceId.LIBGEN, SourceId.ZLIBRARY),
-    selectedSources = setOf(SourceId.LIBGEN),
+    availableSources = listOf(SourceId.LIBGEN, SourceId.ZLIBRARY, SourceId.ABB),
+    selectedSources = setOf(SourceId.LIBGEN, SourceId.ZLIBRARY, SourceId.ABB),
     results = listOf(
         SearchResult(
             contentKey = ContentKey.md5(MediaType.EBOOK, "0123456789abcdef0123456789abcdef"),
