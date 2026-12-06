@@ -26,10 +26,12 @@ data class TorBoxTorrent(
 
     /** A failed torrent holds a slot and is never reused; delete it before a fresh add. */
     val failed: Boolean
-        get() = state.lowercase(Locale.ROOT).let { state ->
-            state.startsWith("error") || state.startsWith("stalled")
-        }
+        get() = isFailedTorrentState(state)
 }
+
+/** The states that mean a torrent is dead. A cached state string has to be read the same way. */
+internal fun isFailedTorrentState(state: String): Boolean =
+    state.lowercase(Locale.ROOT).let { it.startsWith("error") || it.startsWith("stalled") }
 
 /**
  * A createtorrent reply. [queuedId] with no [torrentId] means the account is at its concurrent

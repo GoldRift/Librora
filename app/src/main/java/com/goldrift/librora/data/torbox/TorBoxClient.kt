@@ -38,6 +38,10 @@ class TorBoxClient(
     classifier: ResponseClassifier = ResponseClassifier(),
     sleep: suspend (Long) -> Unit = { delay(it) },
 ) {
+    /** With no key TorBox is not offered at all, so the caller offers the magnet instead. */
+    val hasApiKey: Boolean
+        get() = !apiKey().isNullOrBlank()
+
     private val http: SourceHttpClient = SourceHttpClient(
         validator = validator,
         rateLimiter = rateLimiter,
@@ -63,6 +67,15 @@ class TorBoxClient(
         infoHash: String,
         files: Boolean = false,
     ): TorBoxApiResult<TorBoxTorrent?> = call { api -> api.findByHash(infoHash, files) }
+
+    /** One mylist walk that stops at [torrentId]; a torrent TorBox no longer lists reads as absent. */
+    suspend fun findByTorrentId(
+        torrentId: Long,
+        files: Boolean = false,
+    ): TorBoxApiResult<TorBoxTorrent?> = call { api ->
+        api.listTorrents(files = files) { page -> page.any { it.id == torrentId } }
+            .firstOrNull { it.id == torrentId }
+    }
 
     suspend fun requestDownloadLink(
         torrentId: Long,
