@@ -37,6 +37,19 @@ object LibraryFilename {
         }
     }
 
+    /**
+     * Whether [name] is a name [create] produced: the stem ends with the `" [hash]"` fragment it
+     * always appends, plus an optional collision counter, and the extension is the lowercase one
+     * the library stores. Reconciliation keeps to documents that pass this check, so a file the
+     * user keeps in the same folder is never mistaken for an orphan this app wrote.
+     */
+    fun carriesHashSuffix(name: String): Boolean {
+        val extension = name.substringAfterLast('.', missingDelimiterValue = "")
+        if (!EXTENSION_PATTERN.matches(extension)) return false
+        val stem = name.substringBeforeLast('.', missingDelimiterValue = "")
+        return HASH_SUFFIX.containsMatchIn(stem)
+    }
+
     private fun assemble(stem: String, tail: String): String {
         val available = MAX_LENGTH - tail.length
         require(available >= 1) { "The extension is too long for the filename limit" }
@@ -54,3 +67,6 @@ object LibraryFilename {
 private val ILLEGAL_CHARACTERS = Regex("""[\\/:*?"<>|\u0000-\u001F\u007F]""")
 private val WHITESPACE = Regex("\\s+")
 private val EXTENSION_PATTERN = Regex("^[a-z0-9]+$")
+
+/** `" [01234567]"` or `" [zlib-123] (2)"`: the fragment is the sanitized hash, at most eight. */
+private val HASH_SUFFIX = Regex(""" \[[\w.-]{1,8}]( \(\d+\))?$""")

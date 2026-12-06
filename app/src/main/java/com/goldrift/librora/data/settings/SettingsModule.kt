@@ -17,4 +17,9 @@ object SettingsModule {
     @Singleton
     fun provideSettingsDataStore(@ApplicationContext context: Context): DataStore<Preferences> =
         context.libroraSettingsDataStore
+
+    @Provides
+    @Singleton
+    fun provideLibroraSettings(dataStore: DataStore<Preferences>): LibroraSettings =
+        LibroraSettings(dataStore)
 }

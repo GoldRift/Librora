@@ -36,6 +36,12 @@ interface DownloadJobDao {
     @Query("SELECT * FROM download_job WHERE state = :state ORDER BY createdAt ASC")
     suspend fun getByState(state: DownloadState): List<DownloadJob>
 
+    @Query("SELECT * FROM download_job ORDER BY createdAt DESC")
+    suspend fun getAll(): List<DownloadJob>
+
+    @Query("SELECT * FROM download_job ORDER BY createdAt DESC")
+    fun observeAll(): Flow<List<DownloadJob>>
+
     @Query("SELECT * FROM download_job WHERE state = :state ORDER BY createdAt ASC")
     fun observeByState(state: DownloadState): Flow<List<DownloadJob>>
 }

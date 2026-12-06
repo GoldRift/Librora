@@ -29,6 +29,9 @@ interface AssetDao {
     @Query("SELECT * FROM asset WHERE id = :assetId")
     suspend fun getById(assetId: String): Asset?
 
+    @Query("SELECT * FROM asset")
+    suspend fun getAll(): List<Asset>
+
     @Query("SELECT * FROM asset WHERE contentKey = :contentKey")
     suspend fun getByContentKey(contentKey: String): Asset?
 
