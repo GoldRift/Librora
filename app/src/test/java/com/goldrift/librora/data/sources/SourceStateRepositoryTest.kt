@@ -1,0 +1,148 @@
+package com.goldrift.librora.data.sources
+
+import android.app.Application
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.goldrift.librora.core.database.LibroraDatabase
+import com.goldrift.librora.core.database.SourceState
+import com.goldrift.librora.core.database.SourceStateDao
+import com.goldrift.librora.core.model.SourceId
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], application = Application::class)
+class SourceStateRepositoryTest {
+    private lateinit var database: LibroraDatabase
+    private lateinit var sourceStateDao: SourceStateDao
+    private lateinit var repository: SourceStateRepository
+
+    @Before
+    fun openDatabase() {
+        database = Room.inMemoryDatabaseBuilder(
+            ApplicationProvider.getApplicationContext(),
+            LibroraDatabase::class.java,
+        ).build()
+        sourceStateDao = database.sourceStateDao()
+        repository = SourceStateRepository(sourceStateDao)
+    }
+
+    @After
+    fun closeDatabase() {
+        database.close()
+    }
+
+    @Test
+    fun emptyDatabaseReturnsEverySourceEnabledAndUnknown() = runBlocking {
+        val all = repository.getAll()
+        val observed = repository.observeAll().first()
+
+        val expectedSources = SourceId.entries.toList()
+        assertEquals(expectedSources, all.map { it.sourceId })
+        assertEquals(expectedSources, observed.map { it.sourceId })
+        assertTrue(all.all { it.enabled })
+        assertTrue(all.all { it.health == SourceState.UNKNOWN_HEALTH })
+        assertEquals(all, observed)
+    }
+
+    @Test
+    fun setEnabledPersistsForEveryReadAndKeepsStoredHealth() = runBlocking {
+        sourceStateDao.insert(
+            SourceState(
+                sourceId = SourceId.ZLIBRARY,
+                enabled = true,
+                health = "DEGRADED",
+                lastError = "timeout",
+                lastSuccess = 42L,
+                parserVersion = "7",
+            ),
+        )
+
+        repository.setEnabled(SourceId.ZLIBRARY, false)
+
+        val stored = checkNotNull(sourceStateDao.getById(SourceId.ZLIBRARY))
+        assertEquals(
+            SourceState(
+                sourceId = SourceId.ZLIBRARY,
+                enabled = false,
+                health = "DEGRADED",
+                lastError = "timeout",
+                lastSuccess = 42L,
+                parserVersion = "7",
+            ),
+            stored,
+        )
+        val all = repository.getAll()
+        assertEquals(false, all.first { it.sourceId == SourceId.ZLIBRARY }.enabled)
+        assertEquals("DEGRADED", all.first { it.sourceId == SourceId.ZLIBRARY }.health)
+        assertEquals(
+            stored,
+            repository.observeAll().first().first { it.sourceId == SourceId.ZLIBRARY },
+        )
+    }
+
+    @Test
+    fun setEnabledCreatesADefaultRowForAMissingSource() = runBlocking {
+        repository.setEnabled(SourceId.ANNAS, false)
+
+        assertEquals(
+            SourceState(
+                sourceId = SourceId.ANNAS,
+                enabled = false,
+                health = SourceState.UNKNOWN_HEALTH,
+            ),
+            sourceStateDao.getById(SourceId.ANNAS),
+        )
+        assertEquals(false, repository.getAll().first { it.sourceId == SourceId.ANNAS }.enabled)
+    }
+
+    @Test
+    fun recordErrorStoresRedactedTextAndPreservesOtherFields() = runBlocking {
+        sourceStateDao.insert(
+            SourceState(
+                sourceId = SourceId.ANNAS,
+                enabled = false,
+                health = "DEGRADED",
+                lastSuccess = 99L,
+                parserVersion = "3",
+            ),
+        )
+        val rawMessage =
+            "request failed: https://api.example.com/v1/file?token=tbx_SECRET123&name=dune"
+
+        repository.recordError(SourceId.ANNAS, rawMessage)
+
+        val stored = checkNotNull(sourceStateDao.getById(SourceId.ANNAS))
+        assertEquals(
+            "request failed: https://api.example.com/v1/file?token=[redacted]&name=dune",
+            stored.lastError,
+        )
+        assertFalse(stored.toString().contains("tbx_SECRET123"))
+        assertEquals(false, stored.enabled)
+        assertEquals("DEGRADED", stored.health)
+        assertEquals(99L, stored.lastSuccess)
+        assertEquals("3", stored.parserVersion)
+    }
+
+    @Test
+    fun recordErrorCreatesARedactedDefaultRowForAMissingSource() = runBlocking {
+        repository.recordError(SourceId.WELIB, "https://api.example.com/file?api_key=tbx_SECRET456")
+
+        assertEquals(
+            SourceState(
+                sourceId = SourceId.WELIB,
+                lastError = "https://api.example.com/file?api_key=[redacted]",
+            ),
+            sourceStateDao.getById(SourceId.WELIB),
+        )
+    }
+}
