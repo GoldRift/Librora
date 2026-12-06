@@ -15,6 +15,7 @@ internal class TorBoxServer(
     var createStatus: Int = 200,
     var createHeaders: Map<String, String> = emptyMap(),
     var deleteReply: String = successEnvelope("{}"),
+    var linkReply: String = successEnvelope("\"https://dl.test/book.m4b\""),
 ) : HttpTransport {
     val requests: MutableList<HttpRequest> = mutableListOf()
 
@@ -29,6 +30,7 @@ internal class TorBoxServer(
                 headers = createHeaders,
             )
 
+            "requestdl" -> torBoxResponse(request, linkReply)
             "controltorrent" -> torBoxResponse(request, deleteReply)
             else -> torBoxResponse(request, failureEnvelope("unexpected TorBox call"), status = 500)
         }

@@ -570,6 +570,20 @@ class DownloadEngineTest {
         assertEquals(12L, job.resumeByte)
     }
 
+    @Test
+    fun eachPersistedChunkIsReportedToTheCaller() = runBlocking {
+        seedJob(database)
+        val reported = mutableListOf<Pair<Long, DownloadState>>()
+
+        val outcome = engine(FakeDownloadTransport { streamResponse(status = 200) })
+            .download(downloadRequest(expectedSize = 35L)) { job ->
+                reported += (job.bytesDownloaded ?: 0L) to job.state
+            }
+
+        assertTrue(outcome is DownloadOutcome.Completed)
+        assertEquals(listOf(35L to DownloadState.DEVICE_DOWNLOADING), reported)
+    }
+
     private fun engine(
         transport: DownloadTransport,
         writer: SafeDocumentWriter = FakeDocumentWriter(),

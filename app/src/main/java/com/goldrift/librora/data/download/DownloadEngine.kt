@@ -69,7 +69,14 @@ class DownloadEngine(
         control != null
     }
 
-    suspend fun download(request: DownloadRequest): DownloadOutcome {
+    /**
+     * Runs one download. [onProgress] is called after each chunk Room has counted, so the caller
+     * sees the offset a resume would use and can repaint on whole percentages only.
+     */
+    suspend fun download(
+        request: DownloadRequest,
+        onProgress: (DownloadJob) -> Unit = {},
+    ): DownloadOutcome {
         val job = jobDao.getById(request.jobId)
             ?: return DownloadOutcome.Refused(DownloadRefusal.JOB_NOT_FOUND)
         val asset = assetDao.getById(job.assetId)
@@ -83,7 +90,7 @@ class DownloadEngine(
             return DownloadOutcome.Refused(DownloadRefusal.ALREADY_RUNNING)
         }
         try {
-            return run(job, asset, request, control)
+            return run(job, asset, request, control, onProgress)
         } catch (cancelled: CancellationException) {
             // The caller stopped the coroutine. Drop the bytes Room does not count, keep the rest.
             withContext(NonCancellable) { parkAfterCancellation(job, control) }
@@ -99,6 +106,7 @@ class DownloadEngine(
         asset: Asset,
         request: DownloadRequest,
         control: RunControl,
+        onProgress: (DownloadJob) -> Unit,
     ): DownloadOutcome {
         // A content key that is already in the library is linked, never downloaded again.
         if (asset.localState == LocalState.READY && asset.localUri != null) {
@@ -204,6 +212,7 @@ class DownloadEngine(
                                 updatedAt = now(),
                             ),
                         )
+                        onProgress(current)
                     }) {
                         StreamStop.EOF -> return verifyAndStore(
                             current.copy(attempts = attempt),
