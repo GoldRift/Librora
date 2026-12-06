@@ -347,6 +347,29 @@ class SearchOrchestratorTest {
         assertFalse(events.contains(SearchEvent.AllDone))
     }
 
+    @Test
+    fun onlyRestrictsTheFanOutAndNeverRevivesADisabledSource() = runTest {
+        val annas = FakeSearchAdapter(SourceId.ANNAS) { SourceResult.Empty }
+        val libgen = FakeSearchAdapter(SourceId.LIBGEN) { SourceResult.Empty }
+        val zlibrary = FakeSearchAdapter(SourceId.ZLIBRARY) { SourceResult.Empty }
+
+        val events = orchestrator(searchRegistry(annas, libgen, zlibrary, disabled = setOf(SourceId.ZLIBRARY)))
+            .search(request, only = setOf(SourceId.LIBGEN, SourceId.ZLIBRARY))
+            .toList()
+
+        assertEquals(emptyList<SourceSearchRequest>(), annas.requests)
+        assertEquals(1, libgen.requests.size)
+        assertEquals(emptyList<SourceSearchRequest>(), zlibrary.requests)
+        assertEquals(
+            listOf(
+                SearchEvent.SourceStarted(SourceId.LIBGEN),
+                SearchEvent.SourceDone(SourceId.LIBGEN),
+                SearchEvent.AllDone,
+            ),
+            events,
+        )
+    }
+
     private val request = SourceSearchRequest(query = "dune", page = 2)
 
     private fun orchestrator(
