@@ -42,8 +42,8 @@ class SearchOrchestrator @Inject constructor(
         send(SearchEvent.SourceStarted(sourceId))
 
         val result = try {
-            // ROADMAP section 3.5: each source gets ten seconds for one search page, and the wait
-            // for a gate permit counts against it.
+            // The gate wait counts against the ten-second budget, so a source queued behind busy
+            // peers can time out without its adapter being called.
             withTimeoutOrNull(SOURCE_TIMEOUT_MILLIS) {
                 concurrencyGate.withPermit(hostResolver.hostOf(adapter)) {
                     adapter.search(request)
