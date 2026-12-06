@@ -6,7 +6,7 @@
 - [x] S1 — Build the data layer: Room, DataStore, Keystore and the Work/Asset model
 - [x] S2 — Build the source adapter framework and the open-slum.org mirror catalogue
 - [x] S3 — Implement LibGen and AudiobookBay adapters (no bot gates)
-- [ ] S4 — Implement the TorBox pipeline and the foreground download service
+- [x] S4 — Implement the TorBox pipeline and the foreground download service
 - [ ] S5 — Implement Anna's Archive, WeLib and Z-Library adapters plus the challenge solver
 - [ ] S6 — Build unified search: parallel fan-out, merge, provenance and pagination
 - [ ] S7 — Build the library: import, tags, sort/filter, open, export and delete
