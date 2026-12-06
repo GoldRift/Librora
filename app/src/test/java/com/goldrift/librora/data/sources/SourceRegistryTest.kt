@@ -98,7 +98,7 @@ class SourceRegistryTest {
 
         override suspend fun search(request: SourceSearchRequest): SourceResult = SourceResult.Empty
 
-        override suspend fun detail(sourceRef: String): SourceResult = SourceResult.Empty
+        override suspend fun detail(item: SourceItem): SourceResult = SourceResult.Empty
     }
 
     private class FakeSourceStateDao(initial: List<SourceState>) : SourceStateDao {
