@@ -41,12 +41,16 @@ class SearchOrchestrator @Inject constructor(
         val sourceId = adapter.sourceId
         send(SearchEvent.SourceStarted(sourceId))
 
+        // The adapter only sees the dimensions it declares, so it can never be credited with a
+        // filter it does not map.
+        val requestForAdapter = request.copy(filters = request.filters.only(adapter.searchFilterDimensions))
+
         val result = try {
             // The gate wait counts against the ten-second budget, so a source queued behind busy
             // peers can time out without its adapter being called.
             withTimeoutOrNull(SOURCE_TIMEOUT_MILLIS) {
                 concurrencyGate.withPermit(hostResolver.hostOf(adapter)) {
-                    adapter.search(request)
+                    adapter.search(requestForAdapter)
                 }
             }
         } catch (cancellation: CancellationException) {
@@ -63,8 +67,12 @@ class SearchOrchestrator @Inject constructor(
 
         when (result) {
             is SourceResult.Success -> {
-                if (result.items.isNotEmpty()) {
-                    send(SearchEvent.SourceItems(sourceId, result.items))
+                // Degraded is decided before any filtering, so a filter can never fake a silent source.
+                if (result.items.isEmpty()) send(SearchEvent.SourceDegraded(sourceId))
+                val remaining = request.filters.except(adapter.searchFilterDimensions)
+                val items = result.items.filter(remaining::matches)
+                if (items.isNotEmpty()) {
+                    send(SearchEvent.SourceItems(sourceId, items))
                 }
                 send(SearchEvent.SourceDone(sourceId))
             }
