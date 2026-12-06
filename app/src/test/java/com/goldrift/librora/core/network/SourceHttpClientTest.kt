@@ -74,6 +74,47 @@ class SourceHttpClientTest {
     }
 
     @Test
+    fun crossHostRedirectStripsSensitiveHeadersFromTheNextHop() = runTest {
+        val transport = FakeTransport { request ->
+            when (request.url) {
+                "https://first.example/start" ->
+                    response(request.url, 302, headers = mapOf("Location" to "https://second.example/final"))
+                "https://second.example/final" -> response(request.url, 200, body = "moved")
+                else -> error("unexpected request ${request.url}")
+            }
+        }
+        val headers = mapOf(
+            "Authorization" to "Bearer secret",
+            "Proxy-Authorization" to "Basic secret",
+            "Cookie" to "session=secret",
+            "X-Trace" to "keep",
+        )
+
+        val result = client(transport).get("https://first.example/start", headers)
+
+        assertTrue(result is HttpResult.Success)
+        assertEquals(headers, transport.requests.first().headers)
+        assertEquals(mapOf("X-Trace" to "keep"), transport.requests.last().headers)
+    }
+
+    @Test
+    fun sameHostRedirectKeepsSensitiveHeaders() = runTest {
+        val transport = FakeTransport { request ->
+            when (request.url) {
+                "https://first.example/start" ->
+                    response(request.url, 302, headers = mapOf("Location" to "/next"))
+                "https://first.example/next" -> response(request.url, 200, body = "ok")
+                else -> error("unexpected request ${request.url}")
+            }
+        }
+        val headers = mapOf("Authorization" to "Bearer secret", "Cookie" to "session=secret")
+
+        client(transport).get("https://first.example/start", headers)
+
+        assertEquals(headers, transport.requests.last().headers)
+    }
+
+    @Test
     fun redirectPolicyCanRefuseACrossHostRedirect() = runTest {
         val transport = FakeTransport { request ->
             when (request.url) {

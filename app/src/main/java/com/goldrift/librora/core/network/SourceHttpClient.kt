@@ -88,12 +88,18 @@ class SourceHttpClient(
         }
         var method = request.method
         var body = request.body
+        var headers = request.headers
         val visited = mutableSetOf(currentUrl.toString())
         var redirects = 0
         var attempt = 1
 
         follow@ while (true) {
-            val hopRequest = request.copy(url = currentUrl.toString(), method = method, body = body)
+            val hopRequest = request.copy(
+                url = currentUrl.toString(),
+                method = method,
+                headers = headers,
+                body = body,
+            )
             val response = try {
                 rateLimiter.withPermit(currentUrl.host) { transport.execute(hopRequest) }
             } catch (cause: IOException) {
@@ -154,6 +160,9 @@ class SourceHttpClient(
                         HttpRefusal(HttpRefusalReason.REDIRECT_LOOP, url = currentUrl.toString()),
                     )
                 }
+                if (!fromUrl.host.equals(currentUrl.host, ignoreCase = true)) {
+                    headers = withoutSensitiveHeaders(headers)
+                }
                 redirects++
                 if (response.status == HTTP_SEE_OTHER ||
                     (response.status in METHOD_CHANGING_REDIRECTS && method != "GET" && method != "HEAD")
@@ -207,9 +216,19 @@ class SourceHttpClient(
     private fun header(headers: Map<String, String>, name: String): String? =
         headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
 
+    private fun withoutSensitiveHeaders(headers: Map<String, String>): Map<String, String> =
+        headers.filterKeys { name ->
+            SENSITIVE_REDIRECT_HEADERS.none { it.equals(name, ignoreCase = true) }
+        }
+
     companion object {
         const val DEFAULT_MAX_REDIRECTS = 10
 
+        private val SENSITIVE_REDIRECT_HEADERS = setOf(
+            "Authorization",
+            "Proxy-Authorization",
+            "Cookie",
+        )
         private val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
         private val METHOD_CHANGING_REDIRECTS = setOf(301, 302)
         private const val HTTP_SEE_OTHER = 303
