@@ -14,7 +14,9 @@ data class SourceSearchRequest(
 
 /**
  * The one contract every source implements. Capabilities describe what the adapter declares;
- * the resolution methods carry the typed outcome of a download or torrent lookup.
+ * the resolution methods carry the typed outcome of a download or torrent lookup. Every failure
+ * stays in the existing [SourceResult] taxonomy, so search and resolution callers handle Blocked,
+ * RateLimited, Refused and Error the same way.
  */
 interface SourceAdapter {
     val sourceId: SourceId
@@ -35,14 +37,15 @@ interface SourceAdapter {
 
     /**
      * Resolves [target] to a direct file URL. The URL is a download handle, never a file download;
-     * the caller owns fetching and persistence. Adapters that do not support this refuse.
+     * the caller owns fetching and persistence. Failures use the [SourceResult] taxonomy and
+     * adapters that do not support this refuse.
      */
     suspend fun resolveDownload(target: SourceResolutionTarget): SourceResult =
         SourceResult.Refused("${sourceId.name} does not resolve downloads")
 
     /**
      * Resolves [target] to an info hash and a magnet URI. The caller builds the torrent with TorBox.
-     * Adapters that do not support this refuse.
+     * Failures use the [SourceResult] taxonomy and adapters that do not support this refuse.
      */
     suspend fun resolveTorrent(target: SourceResolutionTarget): SourceResult =
         SourceResult.Refused("${sourceId.name} does not resolve torrents")
