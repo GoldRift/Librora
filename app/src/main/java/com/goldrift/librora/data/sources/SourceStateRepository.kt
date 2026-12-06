@@ -26,9 +26,36 @@ class SourceStateRepository @Inject constructor(
         sourceStateDao.upsert(current.copy(enabled = enabled))
     }
 
-    suspend fun recordError(sourceId: SourceId, rawMessage: String) {
+    suspend fun recordError(sourceId: SourceId, rawMessage: String, health: SourceHealth? = null) {
         val current = sourceStateDao.getById(sourceId) ?: defaultState(sourceId)
-        sourceStateDao.upsert(current.copy(lastError = Redactor.redactText(rawMessage)))
+        sourceStateDao.upsert(
+            current.copy(
+                lastError = Redactor.redactText(rawMessage),
+                health = health?.storageValue ?: current.health,
+            ),
+        )
+    }
+
+    suspend fun recordSuccess(
+        sourceId: SourceId,
+        parserVersion: String,
+        now: Long = System.currentTimeMillis(),
+    ) {
+        require(parserVersion.isNotBlank()) { "A parser version must not be blank" }
+        val current = sourceStateDao.getById(sourceId) ?: defaultState(sourceId)
+        sourceStateDao.upsert(
+            current.copy(
+                health = SourceHealth.HEALTHY.storageValue,
+                lastError = null,
+                lastSuccess = now,
+                parserVersion = parserVersion,
+            ),
+        )
+    }
+
+    suspend fun setHealth(sourceId: SourceId, health: SourceHealth) {
+        val current = sourceStateDao.getById(sourceId) ?: defaultState(sourceId)
+        sourceStateDao.upsert(current.copy(health = health.storageValue))
     }
 
     private fun withDefaults(stored: List<SourceState>): List<SourceState> {

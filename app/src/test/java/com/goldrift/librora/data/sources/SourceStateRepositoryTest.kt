@@ -145,4 +145,115 @@ class SourceStateRepositoryTest {
             sourceStateDao.getById(SourceId.WELIB),
         )
     }
+
+    @Test
+    fun recordSuccessMarksHealthyClearsTheLastErrorAndRecordsParserVersion() = runBlocking {
+        sourceStateDao.insert(
+            SourceState(
+                sourceId = SourceId.LIBGEN,
+                enabled = false,
+                health = "DEGRADED",
+                lastError = "old timeout",
+                lastSuccess = 1L,
+                parserVersion = "1",
+            ),
+        )
+
+        repository.recordSuccess(SourceId.LIBGEN, parserVersion = "2", now = 1234L)
+
+        assertEquals(
+            SourceState(
+                sourceId = SourceId.LIBGEN,
+                enabled = false,
+                health = "HEALTHY",
+                lastError = null,
+                lastSuccess = 1234L,
+                parserVersion = "2",
+            ),
+            sourceStateDao.getById(SourceId.LIBGEN),
+        )
+        assertEquals(
+            SourceHealth.HEALTHY,
+            repository.getAll().first { it.sourceId == SourceId.LIBGEN }.healthStatus,
+        )
+    }
+
+    @Test
+    fun recordSuccessCreatesADefaultRowForAMissingSource() = runBlocking {
+        repository.recordSuccess(SourceId.WELIB, parserVersion = "9", now = 5L)
+
+        assertEquals(
+            SourceState(
+                sourceId = SourceId.WELIB,
+                health = "HEALTHY",
+                lastSuccess = 5L,
+                parserVersion = "9",
+            ),
+            sourceStateDao.getById(SourceId.WELIB),
+        )
+    }
+
+    @Test
+    fun recordErrorWithoutAHealthKeepsTheKnownHealth() = runBlocking {
+        sourceStateDao.insert(
+            SourceState(
+                sourceId = SourceId.LIBGEN,
+                enabled = false,
+                health = "DEGRADED",
+                lastError = "old timeout",
+                lastSuccess = 7L,
+                parserVersion = "4",
+            ),
+        )
+
+        repository.recordError(SourceId.LIBGEN, "still timing out")
+
+        val stored = checkNotNull(sourceStateDao.getById(SourceId.LIBGEN))
+        assertEquals("still timing out", stored.lastError)
+        assertEquals("DEGRADED", stored.health)
+        assertEquals(false, stored.enabled)
+        assertEquals(7L, stored.lastSuccess)
+        assertEquals("4", stored.parserVersion)
+    }
+
+    @Test
+    fun recordErrorWithAnExplicitHealthSetsIt() = runBlocking {
+        repository.recordError(
+            SourceId.ZLIBRARY,
+            "challenge page",
+            health = SourceHealth.BLOCKED,
+        )
+
+        val stored = checkNotNull(sourceStateDao.getById(SourceId.ZLIBRARY))
+        assertEquals("BLOCKED", stored.health)
+        assertEquals(SourceHealth.BLOCKED, stored.healthStatus)
+    }
+
+    @Test
+    fun setHealthChangesOnlyHealthAndPreservesEverythingElse() = runBlocking {
+        sourceStateDao.insert(
+            SourceState(
+                sourceId = SourceId.ANNAS,
+                enabled = false,
+                health = "DEGRADED",
+                lastError = "boom",
+                lastSuccess = 8L,
+                parserVersion = "5",
+            ),
+        )
+
+        repository.setHealth(SourceId.ANNAS, SourceHealth.BLOCKED)
+
+        assertEquals(
+            SourceState(
+                sourceId = SourceId.ANNAS,
+                enabled = false,
+                health = "BLOCKED",
+                lastError = "boom",
+                lastSuccess = 8L,
+                parserVersion = "5",
+            ),
+            sourceStateDao.getById(SourceId.ANNAS),
+        )
+    }
 }
