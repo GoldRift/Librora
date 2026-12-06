@@ -76,10 +76,9 @@ class ZLibrarySourceAdapter @Inject constructor(
 
                         ZLibrarySearchPage.Empty -> SourceResult.Empty
 
-                        ZLibrarySearchPage.Unparsed -> {
-                            sourceStateRepository.recordError(sourceId, UNREADABLE_PAGE, SourceHealth.DEGRADED)
-                            SourceResult.Empty
-                        }
+                        // A page that arrived and yielded nothing stays a success with no items, so
+                        // SearchOrchestrator emits SourceDegraded and one place records the verdict.
+                        ZLibrarySearchPage.Unparsed -> SourceResult.Success(emptyList(), request.page)
                     }
                 }
 
@@ -256,7 +255,6 @@ class ZLibrarySourceAdapter @Inject constructor(
         const val PAGE_OUTSIDE = "detail page is outside the current Z-Library mirror selection"
         const val LINK_OUTSIDE = "download link is outside the current Z-Library mirror selection"
         const val NOT_A_BOOK_PAGE = "page is not a Z-Library book page"
-        const val UNREADABLE_PAGE = "Z-Library search page carried no readable cards"
         const val CHALLENGE_NEEDS_BROWSER = "Z-Library challenge needs a browser"
     }
 }

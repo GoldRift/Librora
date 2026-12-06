@@ -89,8 +89,6 @@ class SearchPipeline @Inject constructor(
                 )
 
                 is SearchEvent.SourceDegraded -> {
-                    // Z-Library records the same state from its own parser, and both writes are
-                    // idempotent upserts to the same row.
                     sourceStateRepository.recordError(event.sourceId, EMPTY_PAGE, SourceHealth.DEGRADED)
                     emit(SearchUpdate.SourceStatus(event.sourceId, SourceSearchStatus.Degraded))
                 }
