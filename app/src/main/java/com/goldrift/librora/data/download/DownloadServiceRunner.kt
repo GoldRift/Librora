@@ -49,6 +49,12 @@ class DownloadServiceRunner(
     /** One drain at a time, so two start intents cannot both hand out the same slot. */
     private val drainLock = Mutex()
 
+    /**
+     * Guards the host check and the slot it publishes, so two runs cannot both claim one host. A
+     * run's host is only known once its link is resolved, which happens after the drain decided.
+     */
+    private val slotLock = Mutex()
+
     /** One entry per running job: the holder of a device slot. */
     private val runs = ConcurrentHashMap<String, Run>()
 
@@ -254,19 +260,28 @@ class DownloadServiceRunner(
         }
         val snapshot = settings.snapshot.first()
         // A TorBox link is resolved per run, so its host is only known now: the one-per-host rule
-        // is re-checked here, and a job whose host is busy parks until the next start.
+        // is re-checked under the same lock that publishes the slot, and a job whose host is busy
+        // parks until the next start.
         val slot = DownloadSlot(
             jobId = job.id,
             contentKey = contentKey,
             host = DownloadConcurrencyPolicy.hostOf(request.link),
         )
-        val busy = DownloadConcurrencyPolicy.refusalFor(slot, activeSlots(), snapshot.downloadConcurrency)
-        if (busy != null) {
+        val reserved = slotLock.withLock {
+            val busy = DownloadConcurrencyPolicy.refusalFor(
+                candidate = slot,
+                active = activeSlots(),
+                limit = snapshot.downloadConcurrency,
+            )
+            if (busy != null) return@withLock false
+            runs[job.id]?.slot = slot
+            controller.occupy(slot)
+            true
+        }
+        if (!reserved) {
             blocked += job.id
             return
         }
-        runs[job.id]?.slot = slot
-        controller.occupy(slot)
         val outcome = engine.download(request.copy(wifiOnly = snapshot.downloadWifiOnly)) { updated ->
             // The engine persists every chunk; only a whole percentage may touch the notification.
             runCatching { repaint(updated, eink) }

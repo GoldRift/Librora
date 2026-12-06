@@ -32,6 +32,7 @@ import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -488,6 +489,38 @@ class DownloadServiceRunnerTest {
     }
 
     @Test
+    fun twoJobsThatResolveOneHostTogetherStreamOneAtATime() = runBlocking {
+        settings.setDownloadConcurrency(2)
+        seedReadyTorBoxJob(jobId = TORBOX_JOB_A, workId = "work-torbox-a", file = "a")
+        seedReadyTorBoxJob(jobId = TORBOX_JOB_B, workId = "work-torbox-b", file = "b")
+        val links = mapOf(TORBOX_JOB_A to LINK_TORBOX_A, TORBOX_JOB_B to LINK_TORBOX_B)
+        val transport = ServiceTransport { audioResponse() }
+        links.values.forEach { transport.hold(it) }
+        // Both runs must stand at the host check at the same moment, or the race cannot happen at
+        // all: spin instead of suspending, so neither run waits for the other.
+        val resolved = AtomicInteger()
+        val runner = runner(transport) { job, _ ->
+            resolved.incrementAndGet()
+            val deadline = System.nanoTime() + SPIN_MILLIS * 1_000_000L
+            while (resolved.get() < links.size && System.nanoTime() < deadline) Thread.onSpinWait()
+            audioRequest(job, links.getValue(job.id))
+        }
+        runner.attach(foreground)
+
+        val drain = launch { runner.handle(DownloadServiceAction.Start()) }
+        val streamed = withTimeout(5_000) { transport.arrivals.receive() }
+        links.values.forEach { transport.release(it) }
+        drain.join()
+
+        assertEquals(CDN_HOST, DownloadConcurrencyPolicy.hostOf(streamed.url))
+        assertEquals(listOf(streamed.url), transport.requests.map { it.url })
+        val streamedJob = links.entries.single { it.value == streamed.url }.key
+        val parkedJob = if (streamedJob == TORBOX_JOB_A) TORBOX_JOB_B else TORBOX_JOB_A
+        assertEquals(DownloadState.COMPLETE, job(streamedJob).state)
+        assertEquals(DownloadState.READY, job(parkedJob).state)
+    }
+
+    @Test
     fun twoTorBoxJobsOnDifferentResolvedHostsStreamAtOnce() = runBlocking {
         settings.setDownloadConcurrency(2)
         seedReadyTorBoxJob(jobId = TORBOX_JOB_A, workId = "work-torbox-a", file = "a")
@@ -603,7 +636,7 @@ class DownloadServiceRunnerTest {
         transport: ServiceTransport,
         server: TorBoxServer = TorBoxServer(),
         sleep: (suspend (Long) -> Unit)? = null,
-        requests: ((DownloadJob, Long?) -> DownloadRequest?)? = null,
+        requests: (suspend (DownloadJob, Long?) -> DownloadRequest?)? = null,
     ): DownloadServiceRunner {
         val engine = DownloadEngine(
             database = database,
@@ -810,6 +843,9 @@ class DownloadServiceRunnerTest {
         const val LINK_TORBOX_A = "https://$CDN_HOST/Dune.m4b"
         const val LINK_TORBOX_B = "https://$CDN_HOST/Other.m4b"
         const val LINK_TORBOX_C = "https://$STORE_HOST/Other.m4b"
+
+        /** A spin long enough for a second run to arrive, short enough to never hang a test. */
+        const val SPIN_MILLIS = 2_000L
 
         fun hash(index: Int): String = "%032x".format(index)
     }
