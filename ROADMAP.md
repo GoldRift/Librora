@@ -156,7 +156,7 @@ LibGen already resolves a download link but nothing carries it to the engine (§
   - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.domain.search.*'`
   - `./gradlew :app:testDebugUnitTest`
 
-### - [ ] Step S6.3: Cache, filters and degraded detection (`step-s6-3-search-cache`)
+### - [x] Step S6.3: Cache, filters and degraded detection (`step-s6-3-search-cache`)
 
 - **Goal:** Repeated searches cost nothing for ten minutes, filters reach the sources that support them, and a silent source is reported as degraded.
 - **In Scope:**
