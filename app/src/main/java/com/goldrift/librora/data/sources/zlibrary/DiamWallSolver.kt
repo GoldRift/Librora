@@ -16,8 +16,9 @@ class DiamWallSolver {
     ): DiamWallAnswer? {
         val index = challenge.comparisonByteIndex
         val digest = MessageDigest.getInstance(SHA_1)
-        // The parser clamps the index to 0..15, but a caller can build the challenge directly, so an
-        // index that cannot address two digest bytes would read past the end of the SHA-1 hash.
+        // The parser only ever derives a single hex digit, so its index already sits in 0..15, but a
+        // caller can build the challenge directly, and an index that cannot address two digest
+        // bytes would read past the end of the SHA-1 hash.
         if (index !in 0..SHA_1_DIGEST_BYTES - 2) return null
         val startedAt = System.nanoTime()
 

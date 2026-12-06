@@ -113,6 +113,37 @@ class ChallengeDetectorTest {
     }
 
     @Test
+    fun aFiveHundredTwoBodyThatOnlyMentionsDiamwallIsNotAChallenge() {
+        val signal = detector.detect(
+            status = 502,
+            headers = emptyMap(),
+            body = "<html><body><a href=\"https://cdn.diamwall.com/cdn-cgi/static/img/favicon.ico\">" +
+                "icon</a><h1>Bad gateway</h1></body></html>",
+        )
+
+        assertNull(signal)
+    }
+
+    @Test
+    fun aDiamwallTitleOnAny5xxIsABrowserOnlyChallenge() {
+        val titled = detector.detect(
+            status = 517,
+            headers = emptyMap(),
+            body = "<html><head><title>Access Denied | DiamWall</title></head></html>",
+        )
+        val bareTitle = detector.detect(
+            status = 500,
+            headers = emptyMap(),
+            body = "<html><head><title>DiamWall</title><body>Blocked</body></html>",
+        )
+
+        assertEquals(ChallengeProvider.DIAMWALL, titled?.provider)
+        assertEquals(false, titled?.solvable)
+        assertEquals(ChallengeProvider.DIAMWALL, bareTitle?.provider)
+        assertEquals(false, bareTitle?.solvable)
+    }
+
+    @Test
     fun proofOfWorkTierIsRestrictedToTheChallengeStatuses() {
         assertNull(detector.detect(status = 500, headers = emptyMap(), body = diamWall503))
         assertNull(detector.detect(status = 200, headers = emptyMap(), body = diamWall503))

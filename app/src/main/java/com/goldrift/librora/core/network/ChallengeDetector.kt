@@ -29,14 +29,18 @@ class ChallengeDetector {
 
         // DiamWall answers its browser-only tier with a non-standard 517, so a 5xx body that is not
         // 503 can be that tier. Cloudflare and DDoS-Guard never appear here: they stay on 403, 429
-        // and 503. The bare `diamwall` marker is deliberately accepted on any non-challenge 5xx
-        // because the captured page links cdn.diamwall.com and ships no other reliable 5xx marker.
+        // and 503.
+        // The 5xx branch skips the broad `diamwall` body marker: a transient error page that only
+        // links cdn.diamwall.com is retryable and must not become a permanent block.
         if (isServerError && !isChallengeStatus) {
             if (server.contains(DIAMWALL_SERVER_MARKER)) {
                 return ChallengeSignal(ChallengeProvider.DIAMWALL, DIAMWALL_SERVER_MARKER)
             }
-            findMarker(loweredBody, DIAMWALL_MARKERS)?.let { marker ->
+            findMarker(loweredBody, DIAMWALL_5XX_MARKERS)?.let { marker ->
                 return ChallengeSignal(ChallengeProvider.DIAMWALL, marker)
+            }
+            if (titleText(loweredBody)?.contains(DIAMWALL_SERVER_MARKER) == true) {
+                return ChallengeSignal(ChallengeProvider.DIAMWALL, DIAMWALL_TITLE_MARKER)
             }
             // Without a DiamWall marker a 5xx stays a plain server error, so the classifier's
             // jittered 5xx retry still applies.
@@ -69,6 +73,9 @@ class ChallengeDetector {
 
     private fun findMarker(body: String, markers: List<String>): String? =
         markers.firstOrNull(body::contains)
+
+    private fun titleText(loweredBody: String): String? =
+        TITLE_ELEMENT.find(loweredBody)?.groupValues?.getOrNull(1)
 
     private fun isProofOfWorkPage(loweredBody: String): Boolean =
         PROOF_OF_WORK_SHA1_MARKERS.any(loweredBody::contains) &&
@@ -112,5 +119,12 @@ class ChallengeDetector {
             "diamwall",
             "protected by diamwall",
         )
+        val DIAMWALL_5XX_MARKERS = listOf(
+            "access denied | diamwall",
+            "/.well-known/diamwall/",
+            "protected by diamwall",
+        )
+        const val DIAMWALL_TITLE_MARKER = "title:diamwall"
+        val TITLE_ELEMENT = Regex("<title[^>]*>([^<]*)</title>")
     }
 }
