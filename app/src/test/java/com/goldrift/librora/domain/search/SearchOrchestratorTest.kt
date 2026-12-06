@@ -30,29 +30,31 @@ import org.junit.Test
 class SearchOrchestratorTest {
     @Test
     fun fastSourceItemsReachTheCollectorWhileASlowSourceRuns() = runTest {
-        val fastItems = listOf(searchItem(SourceId.ANNAS, "Dune"))
-        val fast = FakeSearchAdapter(SourceId.ANNAS) { SourceResult.Success(fastItems, 1) }
-        val slow = FakeSearchAdapter(SourceId.LIBGEN) {
+        // ANNAS comes first in SourceId.entries, which is the order the fan-out starts sources in,
+        // so a serialised fan-out would run the slow source to completion before the fast one.
+        val slowItems = listOf(searchItem(SourceId.ANNAS, "Dune Messiah"))
+        val slow = FakeSearchAdapter(SourceId.ANNAS) {
             delay(5_000)
-            SourceResult.Success(listOf(searchItem(SourceId.LIBGEN, "Dune Messiah")), 1)
+            SourceResult.Success(slowItems, 1)
         }
+        val fastItems = listOf(searchItem(SourceId.LIBGEN, "Dune"))
+        val fast = FakeSearchAdapter(SourceId.LIBGEN) { SourceResult.Success(fastItems, 1) }
 
         val events = mutableListOf<SearchEvent>()
         var slowWasStillRunningWhenFastItemsArrived = false
-        orchestrator(searchRegistry(fast, slow)).search(request).collect { event ->
+        orchestrator(searchRegistry(slow, fast)).search(request).collect { event ->
             events += event
-            if (event == SearchEvent.SourceItems(SourceId.ANNAS, fastItems)) {
+            if (event == SearchEvent.SourceItems(SourceId.LIBGEN, fastItems)) {
                 slowWasStillRunningWhenFastItemsArrived = !slow.completed
             }
         }
 
         assertTrue(slowWasStillRunningWhenFastItemsArrived)
         assertTrue(
-            events.indexOf(SearchEvent.SourceItems(SourceId.ANNAS, fastItems)) <
-                events.indexOf(SearchEvent.SourceDone(SourceId.LIBGEN)),
+            events.indexOf(SearchEvent.SourceItems(SourceId.LIBGEN, fastItems)) <
+                events.indexOf(SearchEvent.SourceDone(SourceId.ANNAS)),
         )
-        val slowItems = listOf(searchItem(SourceId.LIBGEN, "Dune Messiah"))
-        assertTrue(SearchEvent.SourceItems(SourceId.LIBGEN, slowItems) in events)
+        assertTrue(SearchEvent.SourceItems(SourceId.ANNAS, slowItems) in events)
         assertEquals(SearchEvent.AllDone, events.last())
     }
 
@@ -71,11 +73,37 @@ class SearchOrchestratorTest {
             1,
             events.count { it == SearchEvent.SourceFailed(SourceId.ANNAS, SourceFailureReason.Timeout) },
         )
+        assertTrue(slow.cancelled)
+        assertFalse(slow.completed)
         assertFalse(events.contains(SearchEvent.SourceDone(SourceId.ANNAS)))
         assertTrue(SearchEvent.SourceItems(SourceId.LIBGEN, quickItems) in events)
         assertTrue(SearchEvent.SourceDone(SourceId.LIBGEN) in events)
         assertEquals(SearchEvent.AllDone, events.last())
         assertEquals(1, events.count { it == SearchEvent.AllDone })
+    }
+
+    @Test
+    fun theTenSecondBudgetIsTheBoundaryBetweenAnsweringAndTimingOut() = runTest {
+        val insideItems = listOf(searchItem(SourceId.LIBGEN, "Dune"))
+        val inside = FakeSearchAdapter(SourceId.LIBGEN) {
+            delay(9_999)
+            SourceResult.Success(insideItems, 1)
+        }
+        val outside = FakeSearchAdapter(SourceId.ANNAS) {
+            delay(10_001)
+            SourceResult.Success(listOf(searchItem(SourceId.ANNAS, "Dune")), 1)
+        }
+
+        val events = orchestrator(searchRegistry(outside, inside)).search(request).toList()
+
+        assertTrue(SearchEvent.SourceItems(SourceId.LIBGEN, insideItems) in events)
+        assertTrue(SearchEvent.SourceDone(SourceId.LIBGEN) in events)
+        assertEquals(
+            1,
+            events.count { it == SearchEvent.SourceFailed(SourceId.ANNAS, SourceFailureReason.Timeout) },
+        )
+        assertTrue(outside.cancelled)
+        assertEquals(SearchEvent.AllDone, events.last())
     }
 
     @Test

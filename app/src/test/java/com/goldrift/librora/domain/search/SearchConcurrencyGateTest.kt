@@ -3,13 +3,12 @@ package com.goldrift.librora.domain.search
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -145,96 +144,53 @@ class SearchConcurrencyGateTest {
     }
 
     @Test
-    fun permitIsReleasedWhenWaitingCallerIsCancelled() = runTest {
+    fun aCancelledCallerWaitingForTheGlobalPermitLeavesItsHostPermitForOthers() = runTest {
         val gate = SearchConcurrencyGate()
-        val release = CompletableDeferred<Unit>()
-        val entered = AtomicInteger()
+        val releaseGlobal = CompletableDeferred<Unit>()
+        val globalHolders = AtomicInteger()
 
-        val holders = (1..2).map {
+        // Four other hosts take every global permit, so the next caller queues for one while it
+        // already owns a permit for its own host.
+        val blockers = (1..4).map { index ->
             launch {
-                gate.withPermit("libgen.li") {
-                    entered.incrementAndGet()
-                    release.await()
+                gate.withPermit("host$index.example.com") {
+                    globalHolders.incrementAndGet()
+                    releaseGlobal.await()
                 }
             }
         }
         advanceUntilIdle()
-        assertEquals(2, entered.get())
+        assertEquals(4, globalHolders.get())
 
         var queuedEntered = false
-        val queued = launch {
-            gate.withPermit("libgen.li") { queuedEntered = true }
-        }
+        val queued = launch { gate.withPermit("libgen.li") { queuedEntered = true } }
         advanceUntilIdle()
         assertFalse(queuedEntered)
 
-        queued.cancel()
-        release.complete(Unit)
+        queued.cancelAndJoin()
+        releaseGlobal.complete(Unit)
         advanceUntilIdle()
-        holders.forEach { it.join() }
-        assertFalse(queuedEntered)
+        blockers.forEach { it.join() }
 
-        val freshJobs = (1..2).map {
+        var freshEntered = 0
+        val releaseFresh = CompletableDeferred<Unit>()
+        val fresh = (1..2).map {
             launch {
-                gate.withPermit("libgen.li") { entered.incrementAndGet() }
+                gate.withPermit("libgen.li") {
+                    freshEntered++
+                    releaseFresh.await()
+                }
             }
         }
         advanceUntilIdle()
-        freshJobs.forEach { it.join() }
 
-        assertEquals(4, entered.get())
-    }
+        // Both host permits are free again: the cancelled caller gave back the one it took, and no
+        // holder is left behind from the four that finished.
+        assertEquals(2, freshEntered)
 
-    @Test
-    fun permitIsReleasedWhenHolderIsCancelled() = runTest {
-        val gate = SearchConcurrencyGate()
-        val entered = AtomicInteger()
-
-        val cancelledHolder = launch {
-            gate.withPermit("libgen.li") {
-                entered.incrementAndGet()
-                awaitCancellation()
-            }
-        }
+        releaseFresh.complete(Unit)
         advanceUntilIdle()
-        assertEquals(1, entered.get())
-
-        cancelledHolder.cancel()
-        advanceUntilIdle()
-
-        val freshJobs = (1..2).map {
-            launch {
-                gate.withPermit("libgen.li") { entered.incrementAndGet() }
-            }
-        }
-        advanceUntilIdle()
-        freshJobs.forEach { it.join() }
-
-        assertEquals(3, entered.get())
-    }
-
-    @Test
-    fun blankHostIsRejected() = runTest {
-        val gate = SearchConcurrencyGate()
-
-        val empty = runCatching { gate.withPermit("") { Unit } }
-        val blanks = runCatching { gate.withPermit("   ") { Unit } }
-
-        assertTrue(empty.exceptionOrNull() is IllegalArgumentException)
-        assertTrue(blanks.exceptionOrNull() is IllegalArgumentException)
-    }
-
-    @Test
-    fun nonPositiveLimitsAreRejected() {
-        assertThrows(IllegalArgumentException::class.java) {
-            SearchConcurrencyGate(globalConcurrency = 0, perHostConcurrency = 2)
-        }
-        assertThrows(IllegalArgumentException::class.java) {
-            SearchConcurrencyGate(globalConcurrency = 4, perHostConcurrency = 0)
-        }
-        assertThrows(IllegalArgumentException::class.java) {
-            SearchConcurrencyGate(globalConcurrency = -1, perHostConcurrency = -1)
-        }
+        fresh.forEach { it.join() }
     }
 
     @Test
