@@ -72,6 +72,27 @@ class SourceHttpClientTest {
     }
 
     @Test
+    fun redirectPolicyCanRefuseACrossHostRedirect() = runTest {
+        val transport = FakeTransport { request ->
+            when (request.url) {
+                "https://first.example/start" ->
+                    response(request.url, 302, headers = mapOf("Location" to "https://second.example/final"))
+                else -> error("unexpected request ${request.url}")
+            }
+        }
+
+        val result = client(
+            transport,
+            redirectPolicy = RedirectPolicy { from, to -> from.host == to.host },
+        ).get("https://first.example/start")
+
+        assertEquals(1, transport.requests.size)
+        val refusal = (result as HttpResult.Refused).refusal
+        assertEquals(HttpRefusalReason.REDIRECT_POLICY_REFUSED, refusal.reason)
+        assertEquals("https://second.example/final", refusal.url)
+    }
+
+    @Test
     fun redirectToPrivateHostIsRefused() = runTest {
         val transport = FakeTransport {
             response(it.url, 302, headers = mapOf("Location" to "https://10.0.0.5/secret"))
@@ -298,6 +319,7 @@ class SourceHttpClientTest {
         delays: MutableList<Long> = mutableListOf(),
         maxRedirects: Int = 3,
         maxAttempts: Int = 3,
+        redirectPolicy: RedirectPolicy = RedirectPolicy.AllowAll,
     ): SourceHttpClient {
         val limiter = HostRateLimiter(
             rateForHost = { HostRateLimit(permitsPerSecond = 1_000.0, burst = 10) },
@@ -323,6 +345,7 @@ class SourceHttpClientTest {
             classifier = testClassifier,
             transport = transport,
             maxRedirects = maxRedirects,
+            redirectPolicy = redirectPolicy,
             sleep = { millis ->
                 delays += millis
                 delay(millis)

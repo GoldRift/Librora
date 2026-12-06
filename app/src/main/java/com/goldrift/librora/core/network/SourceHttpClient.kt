@@ -8,6 +8,7 @@ enum class HttpRefusalReason {
     INVALID_URL,
     REDIRECT_MISSING_LOCATION,
     REDIRECT_INVALID_LOCATION,
+    REDIRECT_POLICY_REFUSED,
     REDIRECT_LOOP,
     REDIRECT_LIMIT,
 }
@@ -49,6 +50,7 @@ class SourceHttpClient(
     private val classifier: ResponseClassifier = ResponseClassifier(),
     private val transport: HttpTransport = OkHttpTransport(),
     private val maxRedirects: Int = DEFAULT_MAX_REDIRECTS,
+    private val redirectPolicy: RedirectPolicy = RedirectPolicy.AllowAll,
     private val sleep: suspend (Long) -> Unit = { delay(it) },
 ) {
     init {
@@ -103,6 +105,7 @@ class SourceHttpClient(
                             location = location,
                         ),
                     )
+                val fromUrl = currentUrl
                 currentUrl = when (val validation = validator.validate(resolved.toString())) {
                     is UrlValidation.Valid -> validation.url
                     is UrlValidation.Refused -> return HttpResult.Refused(
@@ -111,6 +114,15 @@ class SourceHttpClient(
                             url = resolved.toString(),
                             location = location,
                             urlRefusal = validation.reason,
+                        ),
+                    )
+                }
+                if (!redirectPolicy.allows(fromUrl, currentUrl)) {
+                    return HttpResult.Refused(
+                        HttpRefusal(
+                            reason = HttpRefusalReason.REDIRECT_POLICY_REFUSED,
+                            url = currentUrl.toString(),
+                            location = location,
                         ),
                     )
                 }
