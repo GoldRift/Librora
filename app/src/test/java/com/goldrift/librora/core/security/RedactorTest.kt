@@ -95,6 +95,42 @@ class RedactorTest {
     }
 
     @Test
+    fun masksDiamWallCookiesInAFreeTextMessage() {
+        val message =
+            "DiamWall replay failed: Cookie: c_token=AD6778374B6B57852650BB5783467A6652CF4C9497965; c_time=3"
+
+        assertEquals(
+            "DiamWall replay failed: Cookie: c_token=[redacted]; c_time=[redacted]",
+            Redactor.redactText(message),
+        )
+    }
+
+    @Test
+    fun masksDiamWallCookiesInAUrlQuery() {
+        assertEquals(
+            "https://z-lib.gd/book/123?c_token=[redacted]&c_time=[redacted]&page=2",
+            Redactor.redactUrl(
+                "https://z-lib.gd/book/123?c_token=AD6778374B6B57852650BB5783467A6652CF4C9497965&c_time=3&page=2",
+            ),
+        )
+    }
+
+    @Test
+    fun harmlessParametersThatMerelyContainTimeSurvive() {
+        val url = "https://z-lib.gd/book/123?time=3&runtime=9"
+
+        assertEquals(url, Redactor.redactUrl(url))
+    }
+
+    @Test
+    fun caseInsensitiveDiamWallCookieNamesAreMaskedInText() {
+        assertEquals(
+            "Cookie: C_TOKEN=[redacted]; C_Time=[redacted]",
+            Redactor.redactText("Cookie: C_TOKEN=AD6778374B6B57852650BB5783467A6652CF4C9497965; C_Time=3"),
+        )
+    }
+
+    @Test
     fun textRedactionLeavesHarmlessTextIntact() {
         assertEquals("connection timed out after 30 seconds", Redactor.redactText("connection timed out after 30 seconds"))
     }
