@@ -35,7 +35,7 @@ Anna's Archive and WeLib are deferred. See §12.
 
 LibGen already resolves a download link but nothing carries it to the engine (§3.7). This phase finishes one gated source and the shared ebook path, so S6 can fan out to sources that all reach a file.
 
-### - [ ] Step S5.1: DiamWall tiers and the native 503 solver (`step-s5-1-diamwall-solver`)
+### - [x] Step S5.1: DiamWall tiers and the native 503 solver (`step-s5-1-diamwall-solver`)
 
 - **Goal:** A Z-Library 503 proof-of-work page is solved natively, and the browser-only DiamWall tier is reported as blocked instead of retried.
 - **In Scope:**
