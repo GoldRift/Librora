@@ -118,6 +118,7 @@ class AddToLibrary @Inject constructor(
             is MergeOutcome.Kept -> merge.assetId
             is MergeOutcome.Refused -> {
                 // The merge rolled back its own transaction, so the Work row would be an orphan.
+                // This call passes no provisionalAssetId, so it guards the provisional-add path.
                 if (heldWorkId == null) database.workDao().deleteById(createdWorkId)
                 return AddOutcome.Refused(AddRefusal.MERGE_REFUSED)
             }
