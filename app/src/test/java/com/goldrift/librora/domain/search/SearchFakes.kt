@@ -6,6 +6,7 @@ import com.goldrift.librora.core.model.AssetFormat
 import com.goldrift.librora.core.model.HashType
 import com.goldrift.librora.core.model.MediaType
 import com.goldrift.librora.core.model.SourceId
+import com.goldrift.librora.data.sources.FilterDimension
 import com.goldrift.librora.data.sources.SourceAdapter
 import com.goldrift.librora.data.sources.SourceCapability
 import com.goldrift.librora.data.sources.SourceItem
@@ -64,6 +65,7 @@ internal fun md5Item(
 
 internal class FakeSearchAdapter(
     override val sourceId: SourceId,
+    override val searchFilterDimensions: Set<FilterDimension> = emptySet(),
     private val respond: suspend (SourceSearchRequest) -> SourceResult,
 ) : SourceAdapter {
     override val capabilities: Set<SourceCapability> =
