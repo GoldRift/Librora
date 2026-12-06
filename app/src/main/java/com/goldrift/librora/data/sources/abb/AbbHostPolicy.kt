@@ -1,5 +1,6 @@
 package com.goldrift.librora.data.sources.abb
 
+import com.goldrift.librora.core.network.InitialRequestPolicy
 import com.goldrift.librora.core.network.RedirectPolicy
 import java.util.Locale
 import okhttp3.HttpUrl
@@ -51,6 +52,14 @@ object AbbHostPolicy {
     }
 
     fun isAllowedHost(host: String): Boolean = host.lowercase(Locale.ROOT) in ALLOWED_HOSTS
+
+    fun initialRequestPolicy(): InitialRequestPolicy = InitialRequestPolicy { url ->
+        url.isHttps &&
+            url.username.isEmpty() &&
+            url.password.isEmpty() &&
+            url.port == HTTPS_PORT &&
+            isAllowedHost(url.host)
+    }
 
     fun redirectPolicy(): RedirectPolicy = RedirectPolicy { from, to ->
         from.host == to.host && isAllowedHost(from.host) && isAllowedHost(to.host)

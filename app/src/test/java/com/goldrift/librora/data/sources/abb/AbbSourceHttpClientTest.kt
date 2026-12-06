@@ -43,6 +43,29 @@ class AbbSourceHttpClientTest {
     )
 
     @Test
+    fun aForeignInitialHostIsRefusedBeforeTransport() = runTest {
+        val transport = FakeTransport { error("transport must not run") }
+
+        val result = abbClient(transport).get("https://foreign-initial.example/start")
+
+        assertEquals(0, transport.requests.size)
+        assertEquals(
+            HttpRefusalReason.INITIAL_REQUEST_REFUSED,
+            (result as HttpResult.Refused).refusal.reason,
+        )
+    }
+
+    @Test
+    fun anAllowlistedWwwInitialHostStillWorks() = runTest {
+        val transport = FakeTransport { request -> response(request.url, 200, body = "ok") }
+
+        val result = abbClient(transport).get("https://www.audiobookbay.lu/search")
+
+        assertTrue(result is HttpResult.Success)
+        assertEquals(listOf("https://www.audiobookbay.lu/search"), transport.requests.map { it.url })
+    }
+
+    @Test
     fun sameHostRedirectIsAllowed() = runTest {
         val transport = FakeTransport { request ->
             when (request.url) {

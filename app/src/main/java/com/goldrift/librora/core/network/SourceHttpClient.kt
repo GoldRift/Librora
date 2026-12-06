@@ -5,9 +5,11 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 enum class HttpRefusalReason {
     INVALID_URL,
+    INITIAL_REQUEST_REFUSED,
     REDIRECT_MISSING_LOCATION,
     REDIRECT_INVALID_LOCATION,
     REDIRECT_POLICY_REFUSED,
@@ -52,6 +54,7 @@ class SourceHttpClient(
     private val classifier: ResponseClassifier = ResponseClassifier(),
     private val transport: HttpTransport = OkHttpTransport(),
     private val maxRedirects: Int = DEFAULT_MAX_REDIRECTS,
+    private val initialRequestPolicy: InitialRequestPolicy = InitialRequestPolicy.AllowAll,
     private val redirectPolicy: RedirectPolicy = RedirectPolicy.AllowAll,
     private val sleep: suspend (Long) -> Unit = { delay(it) },
 ) {
@@ -63,6 +66,16 @@ class SourceHttpClient(
         execute(HttpRequest(url = url, headers = headers))
 
     suspend fun execute(request: HttpRequest): HttpResult {
+        request.url.toHttpUrlOrNull()?.let { candidate ->
+            if (!initialRequestPolicy.allows(candidate)) {
+                return HttpResult.Refused(
+                    HttpRefusal(
+                        reason = HttpRefusalReason.INITIAL_REQUEST_REFUSED,
+                        url = request.url,
+                    ),
+                )
+            }
+        }
         var currentUrl = when (val validation = validator.validate(request.url)) {
             is UrlValidation.Valid -> validation.url
             is UrlValidation.Refused -> return HttpResult.Refused(

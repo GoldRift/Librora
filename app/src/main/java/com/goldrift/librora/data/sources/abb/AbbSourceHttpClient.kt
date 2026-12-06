@@ -22,6 +22,7 @@ object AbbSourceHttpClient {
         classifier = classifier,
         transport = transport,
         maxRedirects = maxRedirects,
+        initialRequestPolicy = AbbHostPolicy.initialRequestPolicy(),
         redirectPolicy = AbbHostPolicy.redirectPolicy(),
         sleep = sleep,
     )
