@@ -59,7 +59,7 @@ class SlumMirrorParser(
     private fun protection(card: Element, status: SlumStatus): Protection {
         val marker = card.select("strong")
             .firstOrNull { it.text().trim().equals("Protected Site", ignoreCase = true) }
-            ?: return if (status == SlumStatus.PROTECTED) Protection.UNKNOWN else Protection.NONE
+            ?: return if (status == SlumStatus.UP) Protection.NONE else Protection.UNKNOWN
 
         val vendor = marker.nextElementSibling()
             ?.takeIf { it.tagName() == "span" }

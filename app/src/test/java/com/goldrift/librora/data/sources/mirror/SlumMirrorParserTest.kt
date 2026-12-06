@@ -134,7 +134,10 @@ class SlumMirrorParserTest {
         val mirrors = parser.parse(MirrorService.ANNAS, fixture("hostile.html"))
 
         assertEquals(1, mirrors.size)
-        assertEquals("annas-safe.example", mirrors.single().host)
+        val safe = mirrors.single()
+        assertEquals("annas-safe.example", safe.host)
+        assertEquals(SlumStatus.PROTECTED, safe.status)
+        assertEquals(Protection.DDOS_GUARD, safe.protection)
     }
 
     @Test
@@ -153,6 +156,7 @@ class SlumMirrorParserTest {
         val mirror = parser.parse(MirrorService.ANNAS, html).single()
 
         assertEquals(SlumStatus.DEGRADED, mirror.status)
+        assertEquals(Protection.UNKNOWN, mirror.protection)
         assertEquals(204, mirror.httpStatus)
         assertEquals(222L, mirror.latencyMs)
     }
