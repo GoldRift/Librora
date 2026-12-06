@@ -1,0 +1,124 @@
+package com.goldrift.librora.data.download
+
+import android.content.Context
+import com.goldrift.librora.core.database.LibroraDatabase
+import com.goldrift.librora.data.settings.LibroraSettings
+import com.goldrift.librora.data.torbox.TorBoxClient
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import java.io.File
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+object DownloadModule {
+    @Provides
+    @Singleton
+    fun provideDownloadFiles(@ApplicationContext context: Context): DownloadFiles =
+        FileSystemDownloadFiles(partDirectory(context))
+
+    @Provides
+    @Singleton
+    fun provideFreeSpaceProbe(@ApplicationContext context: Context): FreeSpaceProbe =
+        FileSystemFreeSpaceProbe(partDirectory(context))
+
+    @Provides
+    @Singleton
+    fun provideNetworkPolicy(@ApplicationContext context: Context): NetworkPolicy =
+        AndroidNetworkPolicy(context)
+
+    @Provides
+    @Singleton
+    fun provideStorageFolder(
+        @ApplicationContext context: Context,
+        settings: LibroraSettings,
+    ): StorageFolder = AndroidStorageFolder(context.contentResolver, settings)
+
+    @Provides
+    @Singleton
+    fun provideAndroidSafeDocumentWriter(
+        @ApplicationContext context: Context,
+        folder: StorageFolder,
+    ): AndroidSafeDocumentWriter = AndroidSafeDocumentWriter(context.contentResolver, folder)
+
+    @Provides
+    @Singleton
+    fun provideSafeDocumentWriter(writer: AndroidSafeDocumentWriter): SafeDocumentWriter = writer
+
+    @Provides
+    @Singleton
+    fun provideDocumentProbe(writer: AndroidSafeDocumentWriter): DocumentProbe = writer
+
+    @Provides
+    @Singleton
+    fun provideDownloadTransport(): DownloadTransport = OkHttpDownloadTransport()
+
+    @Provides
+    @Singleton
+    fun provideDownloadLinkRefresher(client: TorBoxClient): DownloadLinkRefresher =
+        TorBoxDownloadLinkRefresher(client)
+
+    @Provides
+    @Singleton
+    fun provideDownloadEngine(
+        database: LibroraDatabase,
+        transport: DownloadTransport,
+        files: DownloadFiles,
+        writer: SafeDocumentWriter,
+        refresher: DownloadLinkRefresher,
+        freeSpace: FreeSpaceProbe,
+        network: NetworkPolicy,
+    ): DownloadEngine = DownloadEngine(
+        database = database,
+        transport = transport,
+        files = files,
+        writer = writer,
+        refresher = refresher,
+        freeSpace = freeSpace,
+        network = network,
+    )
+
+    /**
+     * The service that runs the downloads adapts these intents when it lands; until then the
+     * notification carries its text and no button, and every action still works from the screen.
+     */
+    @Provides
+    @Singleton
+    fun provideDownloadActionIntents(): DownloadActionIntents =
+        DownloadActionIntents { _, _ -> null }
+
+    @Provides
+    @Singleton
+    fun provideDownloadController(
+        database: LibroraDatabase,
+        settings: LibroraSettings,
+        engine: DownloadEngine,
+        files: DownloadFiles,
+        notifications: DownloadNotifications,
+    ): DownloadController = DownloadController(
+        database = database,
+        settings = settings,
+        engine = engine,
+        files = files,
+        notifications = notifications,
+    )
+
+    @Provides
+    @Singleton
+    fun provideDownloadReconciler(
+        database: LibroraDatabase,
+        files: DownloadFiles,
+        folder: StorageFolder,
+        documents: DocumentProbe,
+    ): DownloadReconciler = DownloadReconciler(
+        database = database,
+        files = files,
+        folder = folder,
+        documents = documents,
+    )
+
+    private fun partDirectory(context: Context): File = File(context.filesDir, "downloads/parts")
+}

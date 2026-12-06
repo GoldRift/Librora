@@ -22,6 +22,15 @@ enum class DownloadRefusal {
     JOB_NOT_FOUND,
     ASSET_NOT_FOUND,
     ALREADY_RUNNING,
+
+    /** The library already holds this content key, so a second job would write the same file. */
+    DUPLICATE_CONTENT_KEY,
+
+    /** One download per host: the device is already taking a file from it. */
+    HOST_BUSY,
+
+    /** Every device download slot the user allows is in use. */
+    NO_SLOT,
 }
 
 sealed interface DownloadOutcome {

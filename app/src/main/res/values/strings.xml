@@ -27,4 +27,7 @@
     <string name="back">Back</string>
     <string name="loading_label">Loading</string>
     <string name="progress_percent">%1$d percent</string>
+
+    <string name="download_channel_name">Downloads</string>
+    <string name="download_channel_description">Progress of the files you download.</string>
 </resources>
