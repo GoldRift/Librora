@@ -13,8 +13,8 @@ data class SourceSearchRequest(
 }
 
 /**
- * The one contract every source implements. Download, torrent and challenge resolution are
- * declared as capabilities here; their APIs arrive with the adapters that support them.
+ * The one contract every source implements. Capabilities describe what the adapter declares;
+ * the resolution methods carry the typed outcome of a download or torrent lookup.
  */
 interface SourceAdapter {
     val sourceId: SourceId
@@ -24,5 +24,26 @@ interface SourceAdapter {
 
     suspend fun search(request: SourceSearchRequest): SourceResult
 
-    suspend fun detail(sourceRef: String): SourceResult
+    /**
+     * Fetches the detail document for [item] and returns one canonical [SourceItem].
+     *
+     * The item is the handle because only its page URL identifies a fetchable detail document: an
+     * ABB info hash or a LibGen MD5 alone is not a URL. Adapters that cannot re-fetch a detail page
+     * refuse instead of inventing metadata.
+     */
+    suspend fun detail(item: SourceItem): SourceResult
+
+    /**
+     * Resolves [target] to a direct file URL. The URL is a download handle, never a file download;
+     * the caller owns fetching and persistence. Adapters that do not support this refuse.
+     */
+    suspend fun resolveDownload(target: SourceResolutionTarget): SourceResult =
+        SourceResult.Refused("${sourceId.name} does not resolve downloads")
+
+    /**
+     * Resolves [target] to an info hash and a magnet URI. The caller builds the torrent with TorBox.
+     * Adapters that do not support this refuse.
+     */
+    suspend fun resolveTorrent(target: SourceResolutionTarget): SourceResult =
+        SourceResult.Refused("${sourceId.name} does not resolve torrents")
 }

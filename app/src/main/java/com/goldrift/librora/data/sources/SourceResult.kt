@@ -22,4 +22,6 @@ sealed interface SourceResult {
     data class Refused(val reason: String) : SourceResult
 
     data class Error(val cause: Throwable) : SourceResult
+
+    data class Resolved(val resolution: SourceResolution) : SourceResult
 }
