@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -318,6 +319,8 @@ class SearchOrchestratorTest {
 
         collector.cancelAndJoin()
 
+        // The timeout path would have advanced virtual time to 10 000 ms before cancelling.
+        assertEquals(0L, currentTime)
         assertEquals(3, adapters.count { it.cancelled })
         assertFalse(events.contains(SearchEvent.AllDone))
     }
