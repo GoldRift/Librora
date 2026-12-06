@@ -517,6 +517,35 @@ class DownloadServiceRunnerTest {
         assertEquals(DownloadState.COMPLETE, job(TORBOX_JOB_B).state)
     }
 
+    @Test
+    fun aReadyTorBoxJobChecksTheBodyAgainstTheFileListSize() = runBlocking {
+        seedTorBoxAsset(database)
+        seedTorBoxJob(database, state = DownloadState.READY)
+        val server = TorBoxServer(
+            torrents = torrentArray(
+                torrentJson(
+                    id = TORBOX_TORRENT_ID,
+                    hash = BOOK_HASH,
+                    state = "completed",
+                    downloadFinished = true,
+                    progress = "1",
+                    files = filesJson(fileJson(TORBOX_FILE_ID, "Dune.m4b", FILE_LIST_SIZE)),
+                ),
+            ),
+        )
+        // The body carries the MP4 box an M4B starts with, so only the file-list size can reject it.
+        val transport = ServiceTransport { audioResponse() }
+        val runner = runner(transport, server)
+        runner.attach(foreground)
+
+        runner.handle(DownloadServiceAction.Start())
+
+        val failed = job(TORBOX_JOB_ID)
+        assertEquals(DownloadState.FAILED, failed.state)
+        assertEquals("DOWNLOAD_SIZE_MISMATCH", failed.errorCode)
+        assertEquals(1, server.calls("requestdl"))
+    }
+
     private suspend fun seedReadyTorBoxJob(jobId: String, workId: String, file: String) {
         seedTorBoxAsset(
             database = database,
@@ -574,7 +603,7 @@ class DownloadServiceRunnerTest {
         transport: ServiceTransport,
         server: TorBoxServer = TorBoxServer(),
         sleep: (suspend (Long) -> Unit)? = null,
-        requests: (DownloadJob, Long?) -> DownloadRequest?,
+        requests: ((DownloadJob, Long?) -> DownloadRequest?)? = null,
     ): DownloadServiceRunner {
         val engine = DownloadEngine(
             database = database,
@@ -589,7 +618,10 @@ class DownloadServiceRunnerTest {
             now = { NOW },
             sleep = { millis -> sleeps += millis },
         )
-        val source = DownloadRequestSource { job, size -> requests(job, size) }
+        // No lambda means the real TorBox request source, sizes and links included.
+        val source = requests
+            ?.let { given -> DownloadRequestSource { job, size -> given(job, size) } }
+            ?: TorBoxDownloadRequestSource(torBoxClient(server), database)
         return DownloadServiceRunner(
             database = database,
             controller = controller,
@@ -770,6 +802,9 @@ class DownloadServiceRunnerTest {
 
         const val TORBOX_JOB_A = "job-torbox-a"
         const val TORBOX_JOB_B = "job-torbox-b"
+
+        /** Above the twelve-byte body and below the free-space probe, so only size verification fails. */
+        const val FILE_LIST_SIZE = 500_000L
         const val CDN_HOST = "cdn.test"
         const val STORE_HOST = "store.test"
         const val LINK_TORBOX_A = "https://$CDN_HOST/Dune.m4b"

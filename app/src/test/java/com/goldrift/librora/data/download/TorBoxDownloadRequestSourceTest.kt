@@ -8,11 +8,16 @@ import com.goldrift.librora.core.database.LibroraDatabase
 import com.goldrift.librora.core.model.DownloadKind
 import com.goldrift.librora.core.model.DownloadState
 import com.goldrift.librora.data.torbox.TORBOX_KEY
+import com.goldrift.librora.data.torbox.BOOK_HASH
 import com.goldrift.librora.data.torbox.TorBoxServer
 import com.goldrift.librora.data.torbox.failureEnvelope
+import com.goldrift.librora.data.torbox.fileJson
+import com.goldrift.librora.data.torbox.filesJson
 import com.goldrift.librora.data.torbox.query
 import com.goldrift.librora.data.torbox.successEnvelope
 import com.goldrift.librora.data.torbox.torBoxClient
+import com.goldrift.librora.data.torbox.torrentArray
+import com.goldrift.librora.data.torbox.torrentJson
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -58,6 +63,29 @@ class TorBoxDownloadRequestSourceTest {
         assertEquals(1_234L, request.expectedSize)
         assertEquals(TORBOX_TORRENT_ID.toString(), server.call("requestdl").query("torrent_id"))
         assertEquals(TORBOX_FILE_ID.toString(), server.call("requestdl").query("file_id"))
+    }
+
+    @Test
+    fun aMissingSizeIsReadFromTheTorrentFileList() = runBlocking {
+        val job = seedTorBoxJob(database)
+        val server = TorBoxServer(
+            torrents = torrentArray(
+                torrentJson(
+                    id = TORBOX_TORRENT_ID,
+                    hash = BOOK_HASH,
+                    state = "completed",
+                    downloadFinished = true,
+                    progress = "1",
+                    files = filesJson(fileJson(TORBOX_FILE_ID, "Dune.m4b", 1_234L)),
+                ),
+            ),
+        )
+
+        val request = source(server).request(job, size = null)
+
+        assertNotNull(request)
+        assertEquals(1_234L, request!!.expectedSize)
+        assertEquals("true", server.call("mylist").query("files"))
     }
 
     @Test

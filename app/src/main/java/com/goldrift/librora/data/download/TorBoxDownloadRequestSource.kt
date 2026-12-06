@@ -8,6 +8,7 @@ import com.goldrift.librora.core.model.LibraryFilename
 import com.goldrift.librora.core.security.Redactor
 import com.goldrift.librora.data.torbox.TorBoxApiResult
 import com.goldrift.librora.data.torbox.TorBoxClient
+import com.goldrift.librora.data.torbox.TorBoxFileSelection
 
 /**
  * Turns a TorBox job whose torrent is done into one device request. `requestdl` is called here, at
@@ -54,8 +55,21 @@ class TorBoxDownloadRequestSource(
             jobId = job.id,
             link = link,
             fileName = fileName,
-            expectedSize = size,
+            expectedSize = size ?: selectedFileSize(job),
         )
+    }
+
+    /**
+     * A job that is already READY starts without a poll, so the file-list size that verification
+     * needs is not in hand: read it from the torrent again. A walk that fails leaves it null, and
+     * the format sniff alone then checks the bytes.
+     */
+    private suspend fun selectedFileSize(job: DownloadJob): Long? {
+        val torrentId = job.torboxTorrentId ?: return null
+        val fileId = job.torboxFileId ?: return null
+        val torrent = (client.findByTorrentId(torrentId, files = true) as? TorBoxApiResult.Ok)?.value
+            ?: return null
+        return TorBoxFileSelection.of(torrent.files).candidate(fileId)?.size
     }
 
     /** A link that cannot be had is a job the user can retry, so it is recorded, not swallowed. */
