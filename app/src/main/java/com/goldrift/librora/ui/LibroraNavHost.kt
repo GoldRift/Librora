@@ -6,7 +6,8 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import com.goldrift.librora.core.design.libroraNavTransitions
-import com.goldrift.librora.ui.home.HomeScreen
+import com.goldrift.librora.ui.search.SearchRoute
+import com.goldrift.librora.ui.search.SearchViewModel
 import com.goldrift.librora.ui.settings.SettingsScreen
 
 private object LibroraRoutes {
@@ -17,6 +18,7 @@ private object LibroraRoutes {
 @Composable
 fun LibroraNavHost(
     navController: NavHostController,
+    searchViewModel: SearchViewModel,
     einkEnabled: Boolean,
     onEinkChange: (Boolean) -> Unit,
 ) {
@@ -31,7 +33,8 @@ fun LibroraNavHost(
         popExitTransition = { transitions.popExit },
     ) {
         composable(LibroraRoutes.Home) {
-            HomeScreen(
+            SearchRoute(
+                viewModel = searchViewModel,
                 onOpenSettings = {
                     navController.navigate(LibroraRoutes.Settings) { launchSingleTop = true }
                 },

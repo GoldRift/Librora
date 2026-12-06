@@ -1,0 +1,175 @@
+package com.goldrift.librora.ui.search
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.goldrift.librora.core.model.MediaType
+import com.goldrift.librora.core.model.SourceId
+import com.goldrift.librora.data.sources.SearchFilters
+import com.goldrift.librora.data.sources.SourceRegistry
+import com.goldrift.librora.domain.library.AddOutcome
+import com.goldrift.librora.domain.library.LibraryAdd
+import com.goldrift.librora.domain.search.SearchPipeline
+import com.goldrift.librora.domain.search.SearchRequest
+import com.goldrift.librora.domain.search.SearchResult
+import com.goldrift.librora.domain.search.SearchUpdate
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/**
+ * Drives one search screen. Every intent that reaches the pipeline cancels the search in flight, so
+ * a page that answers late can never overwrite a newer one.
+ *
+ * The source chips only narrow this screen's [SearchFilters]: a disabled source stays governed by
+ * the settings screen, and no chip writes [com.goldrift.librora.data.sources.SourceStateRepository].
+ */
+@HiltViewModel
+class SearchViewModel @Inject constructor(
+    private val pipeline: SearchPipeline,
+    private val library: LibraryAdd,
+    registry: SourceRegistry,
+) : ViewModel() {
+
+    private val _state = MutableStateFlow(
+        SearchUiState(availableSources = registry.all().map { it.sourceId }),
+    )
+    val state: StateFlow<SearchUiState> = _state.asStateFlow()
+
+    private var searchJob: Job? = null
+
+    fun onQueryChange(query: String) {
+        _state.update { it.copy(query = query) }
+    }
+
+    fun submit() {
+        val request = requestOrNull() ?: return
+        launchSearch(request = request, page = 1, resetResults = true)
+    }
+
+    fun refresh() {
+        val request = requestOrNull() ?: return
+        launchSearch(request = request.copy(refresh = true), page = 1, resetResults = true)
+    }
+
+    fun loadMore() {
+        val current = _state.value
+        if (current.searching || !current.canLoadMore) return
+        val request = requestOrNull() ?: return
+        launchSearch(request = request, page = current.page + 1, seed = current.results)
+    }
+
+    fun toggleSource(sourceId: SourceId) {
+        _state.update { current ->
+            val selected = current.selectedSources
+            current.copy(
+                selectedSources = if (sourceId in selected) selected - sourceId else selected + sourceId,
+            )
+        }
+    }
+
+    fun setMediaTypes(mediaTypes: Set<MediaType>) {
+        _state.update { it.copy(mediaTypes = mediaTypes) }
+    }
+
+    /** The retry a failed or blocked source offers: only that source runs, the seed keeps the rest. */
+    fun retrySource(sourceId: SourceId) {
+        val request = requestOrNull() ?: return
+        launchSearch(
+            request = request,
+            page = 1,
+            seed = _state.value.results,
+            only = sourceId,
+            completedPage = null,
+        )
+    }
+
+    fun addResult(result: SearchResult) {
+        viewModelScope.launch {
+            val notice = library.add(result).toNotice()
+            _state.update { it.copy(notice = notice) }
+        }
+    }
+
+    fun dismissNotice() {
+        _state.update { it.copy(notice = null) }
+    }
+
+    /**
+     * Runs one search and cancels the one in flight, so a cancelled page can never write a Results
+     * update over a newer one. [completedPage] is the page the search owns the pagination cursor for;
+     * a retry passes null because rerunning one source must not move that cursor.
+     */
+    private fun launchSearch(
+        request: SearchRequest,
+        page: Int,
+        seed: List<SearchResult> = emptyList(),
+        only: SourceId? = null,
+        resetResults: Boolean = false,
+        completedPage: Int? = page,
+    ) {
+        searchJob?.cancel()
+        // A first page replaces the result set, so the previous query never bleeds into this one. A
+        // later page or a retry keeps the list, because its seed carries the results to merge into.
+        _state.update { current ->
+            current.copy(
+                results = if (resetResults) emptyList() else current.results,
+                statuses = if (resetResults) emptyMap() else current.statuses,
+                searching = true,
+                page = if (resetResults) 0 else current.page,
+                canLoadMore = false,
+            )
+        }
+        val grownFrom = if (resetResults) 0 else seed.size
+        searchJob = viewModelScope.launch {
+            pipeline.search(request, page = page, only = only, seed = seed).collect { update ->
+                when (update) {
+                    is SearchUpdate.Results -> _state.update { it.copy(results = update.results) }
+                    is SearchUpdate.SourceStatus -> _state.update {
+                        it.copy(statuses = it.statuses + (update.sourceId to update.status))
+                    }
+
+                    SearchUpdate.Complete -> _state.update {
+                        it.copy(
+                            searching = false,
+                            page = completedPage ?: it.page,
+                            // A page that added nothing cannot be followed by a fuller one, so paging stops.
+                            canLoadMore = it.results.isNotEmpty() && it.results.size > grownFrom,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun requestOrNull(): SearchRequest? {
+        val current = _state.value
+        val query = current.query.trim()
+        if (query.isEmpty()) return null
+        return SearchRequest(
+            query = query,
+            filters = SearchFilters(
+                mediaTypes = current.mediaTypes,
+                sourceIds = current.selectedSources,
+            ),
+        )
+    }
+
+    private fun AddOutcome.toNotice(): SearchNotice = when (this) {
+        is AddOutcome.Queued -> SearchNotice.Added
+        is AddOutcome.Refused -> SearchNotice.Refused
+        is AddOutcome.Remote -> {
+            val magnet = magnet
+            val refusal = refusal
+            when {
+                magnet != null -> SearchNotice.Magnet(magnet)
+                refusal != null -> SearchNotice.NotQueued(refusal)
+                else -> SearchNotice.AddedRemote
+            }
+        }
+    }
+}

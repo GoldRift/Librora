@@ -41,6 +41,14 @@ sealed interface AddOutcome {
 enum class AddRefusal { NO_OCCURRENCE, SOURCE_UNAVAILABLE, MISSING_FORMAT, MERGE_REFUSED }
 
 /**
+ * The narrow add seam a screen depends on. The one production implementation is [AddToLibrary]; a
+ * caller that only adds a search result needs no database, download or TorBox dependency for it.
+ */
+fun interface LibraryAdd {
+    suspend fun add(result: SearchResult): AddOutcome
+}
+
+/**
  * The one seam between a search result and the library. It writes through
  * [AssetMergeRepository.insertOrMerge] so a hash that is already held merges instead of
  * duplicating, then hands the asset to the download path that its source can serve.
@@ -55,8 +63,8 @@ class AddToLibrary @Inject constructor(
     private val downloads: DownloadController,
     private val torbox: TorBoxJobManager,
     private val now: () -> Long = { System.currentTimeMillis() },
-) {
-    suspend fun add(result: SearchResult): AddOutcome {
+) : LibraryAdd {
+    override suspend fun add(result: SearchResult): AddOutcome {
         val occurrence = result.occurrences.firstOrNull { it.isPrimary }
             ?: return AddOutcome.Refused(AddRefusal.NO_OCCURRENCE)
         val item = occurrence.item
