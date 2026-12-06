@@ -137,7 +137,7 @@ LibGen already resolves a download link but nothing carries it to the engine (§
   - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.domain.search.*'`
   - `./gradlew :app:testDebugUnitTest`
 
-### - [ ] Step S6.2: Merge, provenance and pagination (`step-s6-2-search-merge`)
+### - [x] Step S6.2: Merge, provenance and pagination (`step-s6-2-search-merge`)
 
 - **Goal:** One result per contentKey, with every source occurrence kept and exactly one primary.
 - **In Scope:**
