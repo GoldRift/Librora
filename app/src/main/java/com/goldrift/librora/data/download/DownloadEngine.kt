@@ -368,7 +368,11 @@ class DownloadEngine(
         }
         val document = writer.write(
             part,
-            SafeDocumentRequest(fileName = fileName, sizeBytes = verified.sizeBytes),
+            SafeDocumentRequest(
+                fileName = fileName,
+                sizeBytes = verified.sizeBytes,
+                mimeType = DownloadMimeTypes.of(asset.format),
+            ),
         )
         val uri = when (document) {
             is SafeDocumentResult.Failed -> return fail(
@@ -377,6 +381,9 @@ class DownloadEngine(
                 document.message,
                 nextAttemptAt = now() + SAF_RETRY_MILLIS,
             )
+
+            // A revoked folder is not a retry: the user has to grant a folder again.
+            is SafeDocumentResult.Revoked -> return fail(current, SAF_FOLDER_REVOKED, document.message)
 
             is SafeDocumentResult.Written -> document.uri
         }
@@ -666,6 +673,7 @@ class DownloadEngine(
         const val CHECKSUM_MISMATCH = "DOWNLOAD_CHECKSUM_MISMATCH"
         const val UNREADABLE = "DOWNLOAD_UNREADABLE"
         const val SAF_WRITE_FAILED = "DOWNLOAD_SAF_WRITE_FAILED"
+        const val SAF_FOLDER_REVOKED = "DOWNLOAD_SAF_FOLDER_REVOKED"
         const val COMMIT_FAILED = "DOWNLOAD_COMMIT_FAILED"
 
         const val UNSAFE_LINK_MESSAGE = "The download link is not safe to open."

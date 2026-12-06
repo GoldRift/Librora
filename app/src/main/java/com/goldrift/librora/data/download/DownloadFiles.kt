@@ -9,13 +9,26 @@ import java.io.File
 interface DownloadFiles {
     fun partFile(jobId: String): File
 
+    /** The jobs that still hold bytes on disk, so a reconciler can spot the ones nobody owns. */
+    fun partFileIds(): List<String>
+
     fun delete(jobId: String)
 }
 
 class FileSystemDownloadFiles(private val directory: File) : DownloadFiles {
     override fun partFile(jobId: String): File = File(directory, "$jobId.part")
 
+    override fun partFileIds(): List<String> =
+        directory.listFiles { file -> file.isFile && file.name.endsWith(PART_SUFFIX) }
+            .orEmpty()
+            .map { it.name.removeSuffix(PART_SUFFIX) }
+            .filter { it.isNotEmpty() }
+
     override fun delete(jobId: String) {
         partFile(jobId).delete()
+    }
+
+    private companion object {
+        const val PART_SUFFIX = ".part"
     }
 }

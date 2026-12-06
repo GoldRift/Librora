@@ -5,12 +5,19 @@ import java.io.File
 data class SafeDocumentRequest(
     val fileName: String,
     val sizeBytes: Long,
+    val mimeType: String,
 )
 
 sealed interface SafeDocumentResult {
     data class Written(val uri: String) : SafeDocumentResult
 
     data class Failed(val message: String) : SafeDocumentResult
+
+    /**
+     * The library folder is gone or its grant was revoked, so no document can be written. It is a
+     * separate result because a retry cannot help: the assets it holds are missing, not failed.
+     */
+    data class Revoked(val message: String) : SafeDocumentResult
 }
 
 /**
@@ -22,6 +29,11 @@ interface SafeDocumentWriter {
 
     /** Removes a document the library never learned about. */
     suspend fun delete(uri: String): Boolean
+}
+
+/** Whether a document the library already recorded still exists in the user's folder. */
+fun interface DocumentProbe {
+    fun exists(uri: String): Boolean
 }
 
 /** Free bytes on the volume behind the app-private `.part` files. */

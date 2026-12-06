@@ -391,6 +391,24 @@ class DownloadEngineTest {
     }
 
     @Test
+    fun aRevokedLibraryFolderFailsTheJobAndKeepsThePart() = runBlocking {
+        seedJob(database)
+        val transport = FakeDownloadTransport { streamResponse(status = 200) }
+        val writer = FakeDocumentWriter {
+            SafeDocumentResult.Revoked("The library folder is not available. Choose it again in Settings.")
+        }
+
+        val outcome = engine(transport, writer).download(downloadRequest(expectedSize = 35L))
+
+        val failed = outcome as DownloadOutcome.Failed
+        assertEquals("DOWNLOAD_SAF_FOLDER_REVOKED", failed.job.errorCode)
+        assertFalse(failed.retryable)
+        assertTrue(partFile().exists())
+        assertEquals(DownloadState.FAILED, job(JOB_ID).state)
+        assertNull(database.assetDao().getById(ASSET_ID)!!.localUri)
+    }
+
+    @Test
     fun alreadyReadyContentIsLinkedWithoutTheNetwork() = runBlocking {
         seedJob(database, localUri = DOC_URI, localState = LocalState.READY)
         val transport = FakeDownloadTransport { error("no network expected") }
