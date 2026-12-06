@@ -1,0 +1,331 @@
+﻿<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Library Genesis</title>
+</head>
+<body>
+<form class="card p-2 needs-validation" novalidate id="formlibgen" action="index.php" enctype="multipart/form-data" METHOD="GET">
+<div class="input-group mb-3" >
+	<input autofocus type="text" class="form-control" placeholder="Input value" name="req" aria-label="input text" aria-describedby="button-addon2" value="dune" required>
+	<div class="input-group-append">
+	<button class="btn btn-outline-secondary"  id="button-addon2" type="submit">&nbsp;&nbsp;&nbsp;&nbsp;&#128269;&nbsp;&nbsp;&nbsp;&nbsp;</button>
+	</div>
+
+	<div class="invalid-feedback">Input value</div>
+</div>
+
+<div class="container-fluid">
+	<div class="row">
+		<div class="col-8">	
+			<div class="d-block" id="topic">
+				<strong>Search in fields:</strong>
+				<input type="checkbox" checked class="column-input" id="colt" name="columns[]" value="t">
+				<label class="column-label" for="coltitle">Title</label>
+				<input type="checkbox" checked class="column-input" id="cola" name="columns[]" value="a">
+				<label class="column-label" for="colauthor">Author(s)</label>
+				<input type="checkbox" checked class="column-input" id="cols" name="columns[]" value="s">
+				<label class="column-label" for="colseries">Series</label>
+				<input type="checkbox" checked class="column-input" id="coly" name="columns[]" value="y">
+				<label class="column-label" for="colyear">Year</label>
+				<input type="checkbox" checked class="column-input" id="colp" name="columns[]" value="p">
+				<label class="column-label" for="colpublisher">Publisher</label>
+				<input type="checkbox" checked class="column-input" id="coli" name="columns[]" value="i">
+				<label class="column-label" for="colisbn">ISBN</label>
+	  		</div>
+	
+	  		<div class="d-block" id="object">
+				<strong>Search in objects:</strong>
+				<input type="checkbox" checked class="column-input" id="objf" name="objects[]" value="f">
+				<label class="column-label" for="objf">Files</label>
+				<input type="checkbox" checked class="column-input" id="obje" name="objects[]" value="e">
+				<label class="column-label" for="obje">Editions</label>
+				<input type="checkbox" checked class="column-input" id="objs" name="objects[]" value="s">
+				<label class="column-label" for="objs">Series</label>
+				<input type="checkbox" checked class="column-input" id="obja" name="objects[]" value="a">
+				<label class="column-label" for="obja">Authors</label>
+				<input type="checkbox" checked class="column-input" id="objp" name="objects[]" value="p">
+				<label class="column-label" for="objp">Publishers</label>
+				<input type="checkbox" checked class="column-input" id="objw" name="objects[]" value="w">
+				<label class="column-label" for="objw">Works</label>
+			</div>
+			<div class="d-block" id="column">
+				<strong>Search in topics :</strong>
+				<input type="checkbox" checked class="column-input" id="topl" name="topics[]" value="l" >
+				<label class="column-label" for="topl">Libgen</label>
+				<input type="checkbox" checked class="column-input" id="topc" name="topics[]" value="c" >
+				<label class="column-label" for="topc">Comics</label>
+				<input type="checkbox" checked class="column-input" id="topf" name="topics[]" value="f" >
+				<label class="column-label" for="topf">Fiction</label>
+				<input type="checkbox" checked class="column-input" id="topa" name="topics[]" value="a" >
+				<label class="column-label" for="topa">Scientific Articles</label>
+				<input type="checkbox" checked class="column-input" id="topm" name="topics[]" value="m" >
+				<label class="column-label" for="topm">Magazines</label>
+				<input type="checkbox" checked class="column-input" id="topr" name="topics[]" value="r" >
+				<label class="column-label" for="topr">Fiction RUS</label>
+				<input type="checkbox" checked class="column-input" id="tops" name="topics[]" value="s" >
+				<label class="column-label" for="tops">Standards</label>
+			</div>
+ 		</div>
+		<div class="col-4">
+
+			<!--<div >
+				<strong>Results per page:</strong>
+
+				<div class="custom-control custom-radio custom-control-inline">
+				<input type="radio" id="res25" name="res" class="custom-control-input" value="25" checked>
+				<label class="custom-control-label" for="res25">25</label>
+				</div>
+				<div class="custom-control custom-radio custom-control-inline">
+				<input type="radio" id="res50" name="res" class="custom-control-input" value="50" >
+				<label class="custom-control-label" for="res50">50</label>
+				</div>
+				<div class="custom-control custom-radio custom-control-inline">
+				<input type="radio" id="res100" name="res" class="custom-control-input" value="100" >
+				<label class="custom-control-label" for="res100">100</label>
+
+				</div>
+ 			</div>
+			-->
+			<div class="d-block">
+				<table><tr><td>
+					<div class="custom-control custom-switch">
+						<input type="checkbox" class="custom-control-input" id="covers" name="covers" >
+						<label class="custom-control-label" for="covers"><strong>Show Covers</strong></label>
+						<script type="text/javascript">
+						$("input[id=covers]").change(function(){
+							if($(this).is(":checked")==false)
+							{
+								document.cookie = "covers=; expires=Thu 01-Jan-70 00:00:01 GMT;";
+							}
+						});				
+						</script>
+					</div>
+					</td><td> 
+					<div class="custom-control custom-switch">
+						<input type="checkbox" class="custom-control-input" id="showch" name="showch" >
+						<label class="custom-control-label" for="showch"><strong>Show chapters</strong></label>
+						<script type="text/javascript">
+						$("input[id=showch]").change(function(){
+							if($(this).is(":checked")==false)
+							{
+								document.cookie = "showch=; expires=Thu 01-Jan-70 00:00:01 GMT;";
+							}
+						});				
+						</script>
+					</div>
+				</td></tr></table>
+
+ 			</div>
+
+			<div class="d-block">
+
+				<div class="custom-control custom-switch">
+					<input type="checkbox" class="custom-control-input" id="gmode" name="gmode" >
+					<label class="custom-control-label" for="gmode" ><strong>Google mode <a href="#" data-toggle="modal" data-target="#googlemodemodal">?</a></strong></label>
+					<script type="text/javascript">
+					$("input[id=gmode]").change(function(){
+						if($(this).is(":checked")==false)
+						{
+							document.cookie = "gmode=; expires=Thu 01-Jan-70 00:00:01 GMT;";
+						}
+					});
+					</script>
+					
+				</div>
+ 			</div>
+
+			<div >
+
+
+				<strong>Seach in files:</strong>
+
+				<div class="custom-control custom-radio custom-control-inline">
+				<input type="radio" id="all" name="filesuns" class="custom-control-input" value="all" checked>
+				<label class="custom-control-label" for="all">All</label>
+				</div>
+				<div class="custom-control custom-radio custom-control-inline">
+				<input type="radio" id="sort" name="filesuns" class="custom-control-input" value="sort" >
+				<label class="custom-control-label" for="sort">Only sorted</label>
+				</div>
+				<div class="custom-control custom-radio custom-control-inline">
+				<input type="radio" id="unsort" name="filesuns" class="custom-control-input" value="unsort" >
+				<label class="custom-control-label" for="unsort">Only uns.</label>
+				</div>
+
+
+
+ 			</div>
+
+ 		</div>
+	</div>
+</div>
+</form>
+<table class="table  table-striped" id="tablelibgen"><thead><tr>
+
+<th scope="col" class="first_col"><nobr>
+ID <a href="/index.php?req=dune&curtab=f&order=f_id&ordermode=asc">&#8597</a> 
+Time add. <a href="/index.php?req=dune&curtab=f&order=time_added&ordermode=asc">&#8597</a> 
+Title <a href="/index.php?req=dune&curtab=f&order=title&ordermode=asc">&#8597</a> 
+Series <a href="/index.php?req=dune&curtab=f&order=series&ordermode=asc">&#8597</a></nobr></th>
+<th scope="col"><nobr>Author(s) <a href="/index.php?req=dune&curtab=f&order=author&ordermode=asc">&#8597</a></nobr></th>
+<th scope="col"><nobr>Publisher <a href="/index.php?req=dune&curtab=f&order=publisher&ordermode=asc">&#8597</a></nobr></th>
+<th scope="col"><nobr>Year <a href="/index.php?req=dune&curtab=f&order=year&ordermode=asc">&#8597</a></nobr></th>
+<th scope="col">Language</th>
+<th scope="col">Pages</th>
+<th scope="col"><nobr>Size  <a href="/index.php?req=dune&curtab=f&order=filesize&ordermode=asc">&#8597</a></nobr></th>
+<th scope="col"><nobr>Ext. <a href="/index.php?req=dune&curtab=f&order=extension&ordermode=asc">&#8597</a></nobr></th>
+<th scope="col">Mirrors</th>
+</tr></thead><tbody><tr>
+
+<td><b><a href="series.php?id=164150">Dune   </a><a data-toggle="tooltip" data-placement="right" data-html="true" title="Add/Edit : 2019-01-20/2021-06-18; ID: 2127185<br>Dune The Official Comic Book" href="edition.php?id=317043"><i> 1984-jan</i></a></b><br><a data-toggle="tooltip" data-placement="right" data-html="true" title="Add/Edit : 2019-01-20/2021-06-18; ID: 2127185<br>Dune The Official Comic Book" href="edition.php?id=317043">Dune - The official Marvel Comics adaptation <i></i></a><br><a data-toggle="tooltip" data-placement="right" data-html="true" title="Add/Edit : 2019-01-20/2021-06-18; ID: 2127185<br>Dune The Official Comic Book" href="edition.php?id=317043"><i><font color="green"> 0425076326</font></a></i> 
+<nobr><span class="badge badge-primary"><a data-toggle="tooltip" data-placement="bottom" data-html="true" title="Comics issue">c</a></span> 
+<span class="badge badge-secondary"">c 913537</span></nobr>
+<font size=1 color="gray"><br>Dune The Official Comic Book <br><b>1097x1596px 150dpi</b></font>
+</td>
+<td>Macchio, Ralph (sc.);Sienkiewicz, Bill (des.);Scheele, Christie (col.);</td>
+<td><a href="publisher.php?id=17868">Marvel</a></td>
+<td><nobr>1984 January</nobr></td>
+<td>English</td>
+<td>68</td>
+<td><nobr><a href="/file.php?id=2127185">26 MB</a></nobr></td>
+<td>cbz</td>
+<td><a data-toggle="tooltip" data-placement="bottom" data-html="true" title="libgen" href="/get.php?md5=e0d1e178d828288622b7ee6b8dc4dfbe"><span class="badge badge-primary">Libgen</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="anna's archive" href="https://en.annas-archive.gl/md5/e0d1e178d828288622b7ee6b8dc4dfbe?r=Ax2w6jC"><span class="badge badge-primary">Anna's arch</span></a> </td>
+</tr><tr>
+
+<td><b>Le cycle de Dune 1</b><br><a data-toggle="tooltip" data-placement="right" data-html="true" title="Add/Edit : 2023-07-11/2023-07-15; ID: 99923650<br>Frank Herbert - Dune 1(Presses Pocket)" href="edition.php?id=143673667">Dune 1 <i></i></a> 
+<nobr><span class="badge badge-primary"><a data-toggle="tooltip" data-placement="bottom" data-html="true" title="Book">b</a></span> 
+<span class="badge badge-secondary"">f 4572086</span></nobr>
+
+</td>
+<td>Frank Herbert - Le cycle de Dune - 1</td>
+<td>Presses Pocket</td>
+<td><nobr></nobr></td>
+<td>French</td>
+<td>97</td>
+<td><nobr><a href="/file.php?id=99923650">781 kB</a></nobr></td>
+<td>epub</td>
+<td><a data-toggle="tooltip" data-placement="bottom" data-html="true" title="libgen" href="/ads.php?md5=e7c75dc2964ce80c19cb69140aae8614"><span class="badge badge-primary">1</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="Randombook" href="https://randombook.org/book/e7c75dc2964ce80c19cb69140aae8614?utm_source=libgen.li"><span class="badge badge-primary">2</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="anna's archive" href="https://en.annas-archive.gl/md5/e7c75dc2964ce80c19cb69140aae8614?r=Ax2w6jC"><span class="badge badge-primary">3</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="libgen.pw" href="https://libgen.pw/book/e7c75dc2964ce80c19cb69140aae8614?utm_source=libgen.li"><span class="badge badge-primary">4</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="libgen.me" href="https://libgen.me/book/e7c75dc2964ce80c19cb69140aae8614?utm_source=libgen.li"><span class="badge badge-primary">5</span></a> </td>
+</tr><tr>
+
+<td><b>Great Schools Of Dune 1</b><br><a data-toggle="tooltip" data-placement="right" data-html="true" title="Add/Edit : 2026-05-30/2026-05-30; ID: 115953625<br>Brian Herbert &amp; Kevin J Anderson - [Great Schools of Dune 01] - Sisterhood Of Dune (epub)" href="edition.php?id=208527594">Sisterhood of Dune: Dune novels. Schools of Dune bk. 1 <i>1st ed</i></a><br><a data-toggle="tooltip" data-placement="right" data-html="true" title="Add/Edit : 2026-05-30/2026-05-30; ID: 115953625<br>Brian Herbert &amp; Kevin J Anderson - [Great Schools of Dune 01] - Sisterhood Of Dune (epub)" href="edition.php?id=208527594"><i><font color="green"> 0765322730; 9780765322739</font></a></i> 
+<nobr><span class="badge badge-primary"><a data-toggle="tooltip" data-placement="bottom" data-html="true" title="Book">b</a></span> 
+<span class="badge badge-secondary"">f 10109280</span></nobr>
+
+</td>
+<td>Brian Herbert; Kevin J Anderson</td>
+<td>Tor;Scribner</td>
+<td><nobr>2012;2013</nobr></td>
+<td>English</td>
+<td>0 / 496 pages; 25 cm.</td>
+<td><nobr><a href="/file.php?id=115953625">1000 kB</a></nobr></td>
+<td>epub</td>
+<td><a data-toggle="tooltip" data-placement="bottom" data-html="true" title="libgen" href="/ads.php?md5=66b244325fe051ef2fada274a45ebde8"><span class="badge badge-primary">1</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="Randombook" href="https://randombook.org/book/66b244325fe051ef2fada274a45ebde8?utm_source=libgen.li"><span class="badge badge-primary">2</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="anna's archive" href="https://en.annas-archive.gl/md5/66b244325fe051ef2fada274a45ebde8?r=Ax2w6jC"><span class="badge badge-primary">3</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="libgen.pw" href="https://libgen.pw/book/66b244325fe051ef2fada274a45ebde8?utm_source=libgen.li"><span class="badge badge-primary">4</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="libgen.me" href="https://libgen.me/book/66b244325fe051ef2fada274a45ebde8?utm_source=libgen.li"><span class="badge badge-primary">5</span></a> </td>
+</tr><tr>
+
+<td><b>Great Schools Of Dune 3</b><br><a data-toggle="tooltip" data-placement="right" data-html="true" title="Add/Edit : 2026-05-30/2026-05-30; ID: 115953629<br>Brian Herbert &amp; Kevin J Anderson - [Great Schools of Dune 03] - Navigators Of Dune (epub)" href="edition.php?id=208527598">Navigators of Dune: Dune novels. Schools of Dune bk. 3 <i>First edition</i></a><br><a data-toggle="tooltip" data-placement="right" data-html="true" title="Add/Edit : 2026-05-30/2026-05-30; ID: 115953629<br>Brian Herbert &amp; Kevin J Anderson - [Great Schools of Dune 03] - Navigators Of Dune (epub)" href="edition.php?id=208527598"><i><font color="green"> 0765381257; 1466878800; 9780765381255; 9781466878808</font></a></i> 
+<nobr><span class="badge badge-primary"><a data-toggle="tooltip" data-placement="bottom" data-html="true" title="Book">b</a></span> 
+<span class="badge badge-secondary"">f 10109284</span></nobr>
+
+</td>
+<td>Herbert, Brian(aut); Anderson, Kevin J.(aut) [1962-]</td>
+<td>Tor;Scribner</td>
+<td><nobr>2016</nobr></td>
+<td>English;Undetermined</td>
+<td>0 / 412 pages; 25 cm.</td>
+<td><nobr><a href="/file.php?id=115953629">1 MB</a></nobr></td>
+<td>epub</td>
+<td><a data-toggle="tooltip" data-placement="bottom" data-html="true" title="libgen" href="/ads.php?md5=1bd14c576dfcbcdf015a85c27b8e4c9a"><span class="badge badge-primary">1</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="Randombook" href="https://randombook.org/book/1bd14c576dfcbcdf015a85c27b8e4c9a?utm_source=libgen.li"><span class="badge badge-primary">2</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="anna's archive" href="https://en.annas-archive.gl/md5/1bd14c576dfcbcdf015a85c27b8e4c9a?r=Ax2w6jC"><span class="badge badge-primary">3</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="libgen.pw" href="https://libgen.pw/book/1bd14c576dfcbcdf015a85c27b8e4c9a?utm_source=libgen.li"><span class="badge badge-primary">4</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="libgen.me" href="https://libgen.me/book/1bd14c576dfcbcdf015a85c27b8e4c9a?utm_source=libgen.li"><span class="badge badge-primary">5</span></a> </td>
+</tr><tr>
+
+<td><b>Heroes Of Dune 2</b><br><a data-toggle="tooltip" data-placement="right" data-html="true" title="Add/Edit : 2026-05-30/2026-05-30; ID: 115953635<br>Brian Herbert &amp; Kevin J Anderson - [Heroes of Dune 02] - Winds Of Dune, (epub)" href="edition.php?id=208527604">The winds of dune: Dune novels. Heroes of Dune bk. 2 <i>1st ed</i></a><br><a data-toggle="tooltip" data-placement="right" data-html="true" title="Add/Edit : 2026-05-30/2026-05-30; ID: 115953635<br>Brian Herbert &amp; Kevin J Anderson - [Heroes of Dune 02] - Winds Of Dune, (epub)" href="edition.php?id=208527604"><i><font color="green"> 0765322722; 9780765322722</font></a></i> 
+<nobr><span class="badge badge-primary"><a data-toggle="tooltip" data-placement="bottom" data-html="true" title="Book">b</a></span> 
+<span class="badge badge-secondary"">f 10109290</span></nobr>
+
+</td>
+<td>Brian Herbert; Kevin J Anderson</td>
+<td>Tor;Scribner</td>
+<td><nobr>2009</nobr></td>
+<td>English</td>
+<td>0 / 448 pages; 25 cm.</td>
+<td><nobr><a href="/file.php?id=115953635">802 kB</a></nobr></td>
+<td>epub</td>
+<td><a data-toggle="tooltip" data-placement="bottom" data-html="true" title="libgen" href="/ads.php?md5=cf67795e5484f0c20a5ea8b36c60025b"><span class="badge badge-primary">1</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="Randombook" href="https://randombook.org/book/cf67795e5484f0c20a5ea8b36c60025b?utm_source=libgen.li"><span class="badge badge-primary">2</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="anna's archive" href="https://en.annas-archive.gl/md5/cf67795e5484f0c20a5ea8b36c60025b?r=Ax2w6jC"><span class="badge badge-primary">3</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="libgen.pw" href="https://libgen.pw/book/cf67795e5484f0c20a5ea8b36c60025b?utm_source=libgen.li"><span class="badge badge-primary">4</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="libgen.me" href="https://libgen.me/book/cf67795e5484f0c20a5ea8b36c60025b?utm_source=libgen.li"><span class="badge badge-primary">5</span></a> </td>
+</tr><tr>
+
+<td><b>Great Schools Of Dune 2</b><br><a data-toggle="tooltip" data-placement="right" data-html="true" title="Add/Edit : 2026-05-30/2026-05-30; ID: 115953628<br>Brian Herbert &amp; Kevin J Anderson - [Great Schools of Dune 02] - Mentats Of Dune (epub)" href="edition.php?id=208527597">Mentats of dune: Great Schools of Dune Series, Book 2 <i></i></a><br><a data-toggle="tooltip" data-placement="right" data-html="true" title="Add/Edit : 2026-05-30/2026-05-30; ID: 115953628<br>Brian Herbert &amp; Kevin J Anderson - [Great Schools of Dune 02] - Mentats Of Dune (epub)" href="edition.php?id=208527597"><i><font color="green"> 1429949767; 9781429949767</font></a></i> 
+<nobr><span class="badge badge-primary"><a data-toggle="tooltip" data-placement="bottom" data-html="true" title="Book">b</a></span> 
+<span class="badge badge-secondary"">f 10109283</span></nobr>
+
+</td>
+<td>Brian Herbert; Kevin J Anderson</td>
+<td>Tor;Scribner</td>
+<td><nobr>2015;2014</nobr></td>
+<td>English</td>
+<td>0 / 1 online resource</td>
+<td><nobr><a href="/file.php?id=115953628">895 kB</a></nobr></td>
+<td>epub</td>
+<td><a data-toggle="tooltip" data-placement="bottom" data-html="true" title="libgen" href="/ads.php?md5=9be669eeddc5737cb752d7aff3e41b28"><span class="badge badge-primary">1</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="Randombook" href="https://randombook.org/book/9be669eeddc5737cb752d7aff3e41b28?utm_source=libgen.li"><span class="badge badge-primary">2</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="anna's archive" href="https://en.annas-archive.gl/md5/9be669eeddc5737cb752d7aff3e41b28?r=Ax2w6jC"><span class="badge badge-primary">3</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="libgen.pw" href="https://libgen.pw/book/9be669eeddc5737cb752d7aff3e41b28?utm_source=libgen.li"><span class="badge badge-primary">4</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="libgen.me" href="https://libgen.me/book/9be669eeddc5737cb752d7aff3e41b28?utm_source=libgen.li"><span class="badge badge-primary">5</span></a> </td>
+</tr><tr>
+
+<td><b>Dune: house trilogy 2;Dune: Prelude to Dune Trilogy</b><br><a data-toggle="tooltip" data-placement="right" data-html="true" title="Add/Edit : 2022-03-07/2022-03-07; ID: 96894727<br>House harkonnen - Brian Herbert" href="edition.php?id=140863397">Dune. House Harkonnen <i></i></a><br><a data-toggle="tooltip" data-placement="right" data-html="true" title="Add/Edit : 2022-03-07/2022-03-07; ID: 96894727<br>House harkonnen - Brian Herbert" href="edition.php?id=140863397"><i><font color="green"> 0553897837; 9780553897838</font></a></i> 
+<nobr><span class="badge badge-primary"><a data-toggle="tooltip" data-placement="bottom" data-html="true" title="Book">b</a></span> 
+<span class="badge badge-secondary"">f 2892223</span></nobr>
+
+</td>
+<td>OverDrive Media.;Anderson, Kevin J.;Herbert, Brian;Herbert, Frank</td>
+<td>Spectra</td>
+<td><nobr>2003</nobr></td>
+<td>English</td>
+<td>0</td>
+<td><nobr><a href="/file.php?id=96894727">934 kB</a></nobr></td>
+<td>epub</td>
+<td><a data-toggle="tooltip" data-placement="bottom" data-html="true" title="libgen" href="/ads.php?md5=bcac3ba33c9046d639ba20e3c3d1bfa4"><span class="badge badge-primary">1</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="Randombook" href="https://randombook.org/book/bcac3ba33c9046d639ba20e3c3d1bfa4?utm_source=libgen.li"><span class="badge badge-primary">2</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="anna's archive" href="https://en.annas-archive.gl/md5/bcac3ba33c9046d639ba20e3c3d1bfa4?r=Ax2w6jC"><span class="badge badge-primary">3</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="libgen.pw" href="https://libgen.pw/book/bcac3ba33c9046d639ba20e3c3d1bfa4?utm_source=libgen.li"><span class="badge badge-primary">4</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="libgen.me" href="https://libgen.me/book/bcac3ba33c9046d639ba20e3c3d1bfa4?utm_source=libgen.li"><span class="badge badge-primary">5</span></a> </td>
+</tr><tr>
+
+<td><b>DUNE 2</b><br><a data-toggle="tooltip" data-placement="right" data-html="true" title="Add/Edit : 2026-01-12/2026-01-12; ID: 112802345<br>Herbert, Frank - Il Ciclo Di Dune: Dune-Messia Di Dune-I Figli Di Dune (2006, Sperling &amp; Kupfer)" href="edition.php?id=205450921">Il Ciclo Di Dune: Dune-Messia Di Dune-I Figli Di Dune <i></i></a><br><a data-toggle="tooltip" data-placement="right" data-html="true" title="Add/Edit : 2026-01-12/2026-01-12; ID: 112802345<br>Herbert, Frank - Il Ciclo Di Dune: Dune-Messia Di Dune-I Figli Di Dune (2006, Sperling &amp; Kupfer)" href="edition.php?id=205450921"><i><font color="green"> 8873391281; 9788873391289</font></a></i> 
+<nobr><span class="badge badge-primary"><a data-toggle="tooltip" data-placement="bottom" data-html="true" title="Book">b</a></span> 
+<span class="badge badge-secondary"">f 8257424</span></nobr>
+
+</td>
+<td>Herbert, Frank</td>
+<td>Sperling & Kupfer</td>
+<td><nobr>2006</nobr></td>
+<td>Italian</td>
+<td>0</td>
+<td><nobr><a href="/file.php?id=112802345">213 kB</a></nobr></td>
+<td>epub</td>
+<td><a data-toggle="tooltip" data-placement="bottom" data-html="true" title="libgen" href="/ads.php?md5=bd94f7e30afef028094a8184f83df2b1"><span class="badge badge-primary">1</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="Randombook" href="https://randombook.org/book/bd94f7e30afef028094a8184f83df2b1?utm_source=libgen.li"><span class="badge badge-primary">2</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="anna's archive" href="https://en.annas-archive.gl/md5/bd94f7e30afef028094a8184f83df2b1?r=Ax2w6jC"><span class="badge badge-primary">3</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="libgen.pw" href="https://libgen.pw/book/bd94f7e30afef028094a8184f83df2b1?utm_source=libgen.li"><span class="badge badge-primary">4</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="libgen.me" href="https://libgen.me/book/bd94f7e30afef028094a8184f83df2b1?utm_source=libgen.li"><span class="badge badge-primary">5</span></a> </td>
+</tr><tr>
+
+<td><b>Dune Chronicles [05]</b><br><a data-toggle="tooltip" data-placement="right" data-html="true" title="Add/Edit : 2026-01-13/2026-01-13; ID: 113307635<br>Frank Herbert - Heretics of Dune (1984, Putnam)" href="edition.php?id=205956204">Heretics of Dune <i></i></a><br><a data-toggle="tooltip" data-placement="right" data-html="true" title="Add/Edit : 2026-01-13/2026-01-13; ID: 113307635<br>Frank Herbert - Heretics of Dune (1984, Putnam)" href="edition.php?id=205956204"><i><font color="green"> 0399128980; 9780399128981</font></a></i> 
+<nobr><span class="badge badge-primary"><a data-toggle="tooltip" data-placement="bottom" data-html="true" title="Book">b</a></span> 
+<span class="badge badge-secondary"">f 8619921</span></nobr>
+
+</td>
+<td>Frank Herbert</td>
+<td>Putnam</td>
+<td><nobr>1984</nobr></td>
+<td>English</td>
+<td>0</td>
+<td><nobr><a href="/file.php?id=113307635">937 kB</a></nobr></td>
+<td>azw3</td>
+<td><a data-toggle="tooltip" data-placement="bottom" data-html="true" title="libgen" href="/ads.php?md5=33441dfc1aed762e1dc5d24f98829c6b"><span class="badge badge-primary">1</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="Randombook" href="https://randombook.org/book/33441dfc1aed762e1dc5d24f98829c6b?utm_source=libgen.li"><span class="badge badge-primary">2</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="anna's archive" href="https://en.annas-archive.gl/md5/33441dfc1aed762e1dc5d24f98829c6b?r=Ax2w6jC"><span class="badge badge-primary">3</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="libgen.pw" href="https://libgen.pw/book/33441dfc1aed762e1dc5d24f98829c6b?utm_source=libgen.li"><span class="badge badge-primary">4</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="libgen.me" href="https://libgen.me/book/33441dfc1aed762e1dc5d24f98829c6b?utm_source=libgen.li"><span class="badge badge-primary">5</span></a> </td>
+</tr><tr>
+
+<td><b>Dune Chronicles 5</b><br><a data-toggle="tooltip" data-placement="right" data-html="true" title="Add/Edit : 2026-01-15/2026-01-15; ID: 113773974<br>Herbert, Frank - Heretics of Dune (1984, Putnam)" href="edition.php?id=206422596">Heretics of Dune <i></i></a><br><a data-toggle="tooltip" data-placement="right" data-html="true" title="Add/Edit : 2026-01-15/2026-01-15; ID: 113773974<br>Herbert, Frank - Heretics of Dune (1984, Putnam)" href="edition.php?id=206422596"><i><font color="green"> 0399128980; 0441328008; 9780399128981; 9780441328000</font></a></i> 
+<nobr><span class="badge badge-primary"><a data-toggle="tooltip" data-placement="bottom" data-html="true" title="Book">b</a></span> 
+<span class="badge badge-secondary"">f 8979702</span></nobr>
+
+</td>
+<td>Herbert, Frank</td>
+<td>Putnam</td>
+<td><nobr>1984</nobr></td>
+<td>English</td>
+<td>0</td>
+<td><nobr><a href="/file.php?id=113773974">563 kB</a></nobr></td>
+<td>epub</td>
+<td><a data-toggle="tooltip" data-placement="bottom" data-html="true" title="libgen" href="/ads.php?md5=0357a3316988cc7507b26a80fd01a9b5"><span class="badge badge-primary">1</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="Randombook" href="https://randombook.org/book/0357a3316988cc7507b26a80fd01a9b5?utm_source=libgen.li"><span class="badge badge-primary">2</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="anna's archive" href="https://en.annas-archive.gl/md5/0357a3316988cc7507b26a80fd01a9b5?r=Ax2w6jC"><span class="badge badge-primary">3</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="libgen.pw" href="https://libgen.pw/book/0357a3316988cc7507b26a80fd01a9b5?utm_source=libgen.li"><span class="badge badge-primary">4</span></a> <a data-toggle="tooltip" data-placement="bottom" data-html="true" title="libgen.me" href="https://libgen.me/book/0357a3316988cc7507b26a80fd01a9b5?utm_source=libgen.li"><span class="badge badge-primary">5</span></a> </td>
+</tr></tbody></table>
+</body>
+</html>

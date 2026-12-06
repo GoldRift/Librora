@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Library Genesis</title>
+</head>
+<body>
+<form name ='libgen' action='search.php'><br>
+	<input autofocus='autofocus' name='req' id='searchform' size=60 maxlength=80 value='anderson aerodynamics'>
+<input type=submit onclick='this.disabled='disabled'; document.forms.item(0).submit();' value='Search!'><br>
+<font face=Arial color=gray size=1><a href='../batchsearchindex.php'>Batch search for books</a></font><br>
+	<label><b>Download type:</b></label>
+<select name='open' size='1'>
+<option value='0' selected='selected'>Resumed dl with original filename</option>
+<option value='1'>Resumed dl with translit filename</option>
+<option value='2'>Resumed dl with md5 filename</option>
+<option value='3'>Open file in browser</option>
+</select>
+<label><b>Results per page</b></label>
+<select name='res' size='1'>
+<option value='25' selected='selected'>25</option>
+<option value='50'>50</option>
+<option value='100'>100</option>
+</select>
+<br>
+	<b>View results:</b>
+	<input type=radio name='view' checked value='simple'>
+	<label for='simple'>Simple</label>
+	<input type=radio name='view'    value='detailed'>
+	<label for='detailed'>Detailed</label>
+	<b>   Search with mask (word*):</b>
+	<input type=radio name='phrase'  checked  value='1'>
+	<label for='detailed'>No</label>
+	<input type=radio name='phrase'  value='0'>
+	<label for='simple'>Yes</label>
+	<br>
+<font><b>Search in fields</b></font>
+<input type='radio' name='column' value='def' checked ><a href='#' title='Columns: Title,Author(s),Series,Periodical,Publisher,Year,VolumeInfo'>The column set default</a>
+<input type='radio' name='column' value='title'>Title
+<input type='radio' name='column' value='author'>Author(s)
+<input type='radio' name='column' value='series'>Series<br>
+
+<input type='radio' name='column' value='publisher'>Publisher
+<input type='radio' name='column' value='year'>Year
+<input type='radio' name='column' value='identifier'>ISBN
+<input type='radio' name='column' value='language'><a href='' title='Russian, English, German, French, Spanish, ... etc. (ISO 639)'>Language</a>
+<input type='radio' name='column' value='md5'>MD5
+<input type='radio' name='column' value='tags'>Tags
+<!--<input type='radio' name='column' value='extension'>Extension-->
+</form>
+<table width=100% cellspacing=1 cellpadding=1 rules=rows class=c align=center><tr valign=top bgcolor=#C0C0C0>
+<td><b><a title='Sort results by ID' href='search.php?&req=anderson+aerodynamics&phrase=1&view=simple&column=def&sort=id&sortmode=DESC'>ID</a></b></td>
+<td><b><a title='Sort results by Author' href='search.php?&req=anderson+aerodynamics&phrase=1&view=simple&column=def&sort=author&sortmode=DESC'>Author(s)</a></b></td>
+<td><b><a title='Sort results by Title' href='search.php?&req=anderson+aerodynamics&phrase=1&view=simple&column=def&sort=title&sortmode=DESC'>Title</a></b></td>
+<td><b><a title='Sort results by Publisher' href='search.php?&req=anderson+aerodynamics&phrase=1&view=simple&column=def&sort=publisher&sortmode=DESC'>Publisher</a></b></td>
+<td><b><a title='Sort results by Year' href='search.php?&req=anderson+aerodynamics&phrase=1&view=simple&column=def&sort=year&sortmode=DESC'>Year</a></b></td>
+<td><b><a title='Sort results by Pages' href='search.php?&req=anderson+aerodynamics&phrase=1&view=simple&column=def&sort=pages&sortmode=DESC'>Pages</a></b></td>
+<td><b><a title='Sort results by Language' href='search.php?&req=anderson+aerodynamics&phrase=1&view=simple&column=def&sort=language&sortmode=DESC'>Language</a></b></td>
+<td><b><a title='Sort results by Size' href='search.php?&req=anderson+aerodynamics&phrase=1&view=simple&column=def&sort=filesize&sortmode=DESC'>Size</a></b></td>
+<td><b><a title='Sort results by Extension' href='search.php?&req=anderson+aerodynamics&phrase=1&view=simple&column=def&sort=extension&sortmode=DESC'>Extension</a></b></td>
+<td colspan=2><b>Mirrors</b></td>
+<td><b>Edit</b></td></tr><tr valign=top bgcolor=#C6DEFF><td>13354</td>
+				<td><a href='search.php?req=Anderson J.D.&column[]=author'>Anderson J.D.</a></td>
+				<td width=500><a href='book/index.php?md5=B1E553178A69E5335D17CB73EB954404' title='' id=13354>Solutions manual to: Fundamentals of aerodynamics <font face=Times color=green><i>[2&nbsp;ed.]</i></font></a></td>
+				<td>MGH</td>
+				<td nowrap></td>
+				<td>230</td>
+				<td>English</td>
+				<td nowrap>1 Mb</td>
+				<td nowrap>djvu</td>
+				<td><a href='http://library.lol/main/B1E553178A69E5335D17CB73EB954404' title='Libgen & IPFS & Tor'>[1]</a></td><td><a href='http://libgen.li/ads.php?md5=B1E553178A69E5335D17CB73EB954404' title='Libgen.li'>[2]</a></td>
+				<td><a href='https://library.bz/main/edit/B1E553178A69E5335D17CB73EB954404' title='Libgen Librarian'>[edit]</a></td>
+				</tr><tr valign=top bgcolor=><td>53969</td>
+				<td><a href='search.php?req=John David Anderson&column[]=author'>John David Anderson</a></td>
+				<td width=500><a href='book/index.php?md5=12C79EC4C0A3FCC46F74894AC21F87A4' title='' id=53969>Fundamentals of Aerodynamics <br> <font face=Times color=green><i>9780070016569, 0070016569</i></font></a></td>
+				<td>McGraw-Hill Companies</td>
+				<td nowrap>1984</td>
+				<td>293<br>[294]</td>
+				<td>English</td>
+				<td nowrap>22 Mb</td>
+				<td nowrap>pdf</td>
+				<td><a href='http://library.lol/main/12C79EC4C0A3FCC46F74894AC21F87A4' title='Libgen & IPFS & Tor'>[1]</a></td><td><a href='http://libgen.li/ads.php?md5=12C79EC4C0A3FCC46F74894AC21F87A4' title='Libgen.li'>[2]</a></td>
+				<td><a href='https://library.bz/main/edit/12C79EC4C0A3FCC46F74894AC21F87A4' title='Libgen Librarian'>[edit]</a></td>
+				</tr><tr valign=top bgcolor=#C6DEFF><td>79961</td>
+				<td><a href='search.php?req=John D. Anderson&column[]=author'>John D. Anderson</a></td>
+				<td width=500><a href="search.php?req=McGraw-Hill++in+aeronautical+and+aerospace+engineering&column=series"><font face=Times color=green><i>McGraw-Hill series in aeronautical and aerospace engineering</i></font></a><br><a href='book/index.php?md5=1080B2835404BF5AFFD0CD56181BA457' title='' id=79961>Fundamentals of Aerodynamics <font face=Times color=green><i>[2nd ed]</i></font><br> <font face=Times color=green><i>9780070016798, 0-07-001679-8</i></font></a></td>
+				<td>McGraw-Hill</td>
+				<td nowrap>1991</td>
+				<td>792</td>
+				<td>English</td>
+				<td nowrap>25 Mb</td>
+				<td nowrap>pdf</td>
+				<td><a href='http://library.lol/main/1080B2835404BF5AFFD0CD56181BA457' title='Libgen & IPFS & Tor'>[1]</a></td><td><a href='http://libgen.li/ads.php?md5=1080B2835404BF5AFFD0CD56181BA457' title='Libgen.li'>[2]</a></td>
+				<td><a href='https://library.bz/main/edit/1080B2835404BF5AFFD0CD56181BA457' title='Libgen Librarian'>[edit]</a></td>
+				</tr><tr valign=top bgcolor=><td>130217</td>
+				<td><a href="search.php?req=David+Anderson&column=author">David Anderson</a>,<a href="search.php?req=+Scott+Eberhardt&column=author"> Scott Eberhardt</a>,<a href="search.php?req=+Scott+Eberhardt&column=author"> Scott Eberhardt</a></td>
+				<td width=500><a href='book/index.php?md5=D040BBA2E56BCD5E9EC63DF7242AAA88' title='' id=130217>Understanding Flight. intro aerodynamics <font face=Times color=green><i>[1&nbsp;ed.]</i></font><br> <font face=Times color=green><i>9780071363778, 0071363777</i></font></a></td>
+				<td>McGraw-Hill Professional</td>
+				<td nowrap>2000</td>
+				<td>254</td>
+				<td>English</td>
+				<td nowrap>3 Mb</td>
+				<td nowrap>pdf</td>
+				<td><a href='http://library.lol/main/D040BBA2E56BCD5E9EC63DF7242AAA88' title='Libgen & IPFS & Tor'>[1]</a></td><td><a href='http://libgen.li/ads.php?md5=D040BBA2E56BCD5E9EC63DF7242AAA88' title='Libgen.li'>[2]</a></td>
+				<td><a href='https://library.bz/main/edit/D040BBA2E56BCD5E9EC63DF7242AAA88' title='Libgen Librarian'>[edit]</a></td>
+				</tr><tr valign=top bgcolor=#C6DEFF><td>172733</td>
+				<td><a href="search.php?req=John+David+Anderson&column=author">John David Anderson</a></td>
+				<td width=500><a href='book/index.php?md5=CB60A458D200BA439BAE0CCC52FC08BD' title='' id=172733>Fundamentals Of Aerodynamics<br> <font face=Times color=green><i>9780070016569, 0-07-001656-9</i></font></a></td>
+				<td>McGraw-Hill</td>
+				<td nowrap>1984</td>
+				<td>287<br>[288]</td>
+				<td>English</td>
+				<td nowrap>22 Mb</td>
+				<td nowrap>pdf</td>
+				<td><a href='http://library.lol/main/CB60A458D200BA439BAE0CCC52FC08BD' title='Libgen & IPFS & Tor'>[1]</a></td><td><a href='http://libgen.li/ads.php?md5=CB60A458D200BA439BAE0CCC52FC08BD' title='Libgen.li'>[2]</a></td>
+				<td><a href='https://library.bz/main/edit/CB60A458D200BA439BAE0CCC52FC08BD' title='Libgen Librarian'>[edit]</a></td>
+				</tr><tr valign=top bgcolor=><td>270655</td>
+				<td><a href="search.php?req=John+D.+Anderson&column=author">John D. Anderson</a></td>
+				<td width=500><a href="search.php?req=McGraw-Hill+international+editions%3A+Mechanical+engineering&column=series"><font face=Times color=green><i>McGraw-Hill international editions: Mechanical engineering series</i></font></a><br><a href='book/index.php?md5=138003B9BFF540E61171582AA50540DA' title='' id=270655>Fundamentals of Aerodynamics <font face=Times color=green><i>[3rd&nbsp;ed.]</i></font><br> <font face=Times color=green><i>0071181466</i></font></a></td>
+				<td>McGraw-Hill Publishing Co.</td>
+				<td nowrap>2001</td>
+				<td>912</td>
+				<td>English</td>
+				<td nowrap>8 Mb</td>
+				<td nowrap>djvu</td>
+				<td><a href='http://library.lol/main/138003B9BFF540E61171582AA50540DA' title='Libgen & IPFS & Tor'>[1]</a></td><td><a href='http://libgen.li/ads.php?md5=138003B9BFF540E61171582AA50540DA' title='Libgen.li'>[2]</a></td>
+				<td><a href='https://library.bz/main/edit/138003B9BFF540E61171582AA50540DA' title='Libgen Librarian'>[edit]</a></td>
+				</tr><tr valign=top bgcolor=#C6DEFF><td>472071</td>
+				<td><a href="search.php?req=John+D.+Anderson&column=author">John D. Anderson</a></td>
+				<td width=500><a href='book/index.php?md5=D8AE5FD58CE28A7F6E3C0BDBAE284024' title='' id=472071>Fundamentals of Aerodynamics,Third Edition <font face=Times color=green><i>[3rd&nbsp;ed.]</i></font><br> <font face=Times color=green><i>9780071181464, 0071181466, 9780072373356, 0072373350</i></font></a></td>
+				<td></td>
+				<td nowrap>2001</td>
+				<td>912</td>
+				<td>English</td>
+				<td nowrap>39 Mb</td>
+				<td nowrap>pdf</td>
+				<td><a href='http://library.lol/main/D8AE5FD58CE28A7F6E3C0BDBAE284024' title='Libgen & IPFS & Tor'>[1]</a></td><td><a href='http://libgen.li/ads.php?md5=D8AE5FD58CE28A7F6E3C0BDBAE284024' title='Libgen.li'>[2]</a></td>
+				<td><a href='https://library.bz/main/edit/D8AE5FD58CE28A7F6E3C0BDBAE284024' title='Libgen Librarian'>[edit]</a></td>
+				</tr><tr valign=top bgcolor=><td>926859</td>
+				<td><a href="search.php?req=Jr.+John+D.+Anderson&column=author">Jr. John D. Anderson</a></td>
+				<td width=500><a href='book/index.php?md5=BF8559850A456EBF1992F45F61AAE5B0' title='' id=926859>Solutions Manual to Accompany Fundamentals of Aerodynamics<br> <font face=Times color=green><i>9780070016804, 0070016801</i></font></a></td>
+				<td>McGraw-Hill, Inc.</td>
+				<td nowrap>1991</td>
+				<td>230</td>
+				<td>English</td>
+				<td nowrap>2 Mb</td>
+				<td nowrap>djvu</td>
+				<td><a href='http://library.lol/main/BF8559850A456EBF1992F45F61AAE5B0' title='Libgen & IPFS & Tor'>[1]</a></td><td><a href='http://libgen.li/ads.php?md5=BF8559850A456EBF1992F45F61AAE5B0' title='Libgen.li'>[2]</a></td>
+				<td><a href='https://library.bz/main/edit/BF8559850A456EBF1992F45F61AAE5B0' title='Libgen Librarian'>[edit]</a></td>
+				</tr><tr valign=top bgcolor=#C6DEFF><td>1324608</td>
+				<td><a href="search.php?req=John+D.+Anderson+Jr.&column=author">John D. Anderson Jr.</a></td>
+				<td width=500><a href='book/index.php?md5=F6B3085A7317BCD797731EC153C16034' title='' id=1324608>Fundamentals of Aerodynamics <font face=Times color=green><i>[5&nbsp;ed.]</i></font><br> <font face=Times color=green><i>0073398101, 9780073398105</i></font></a></td>
+				<td>McGraw-Hill Science/Engineering/Math</td>
+				<td nowrap>2010</td>
+				<td>1106<br>[1131]</td>
+				<td>English</td>
+				<td nowrap>26 Mb</td>
+				<td nowrap>pdf</td>
+				<td><a href='http://library.lol/main/F6B3085A7317BCD797731EC153C16034' title='Libgen & IPFS & Tor'>[1]</a></td><td><a href='http://libgen.li/ads.php?md5=F6B3085A7317BCD797731EC153C16034' title='Libgen.li'>[2]</a></td>
+				<td><a href='https://library.bz/main/edit/F6B3085A7317BCD797731EC153C16034' title='Libgen Librarian'>[edit]</a></td>
+				</tr><tr valign=top bgcolor=><td>1416008</td>
+				<td><a href="search.php?req=John+D.+Anderson+Jr&column=author">John D. Anderson Jr</a></td>
+				<td width=500><a href='book/index.php?md5=0B3D01283C3C5F2780AB6599A331C550' title='' id=1416008>Fundamentals of Aerodynamics <font face=Times color=green><i>[5&nbsp;ed.]</i></font><br> <font face=Times color=green><i>0-07-339810-1, 978-0-07-339810-5</i></font></a></td>
+				<td>McGraw-Hill Education</td>
+				<td nowrap>2011</td>
+				<td>1131</td>
+				<td>English</td>
+				<td nowrap>8 Mb</td>
+				<td nowrap>pdf</td>
+				<td><a href='http://library.lol/main/0B3D01283C3C5F2780AB6599A331C550' title='Libgen & IPFS & Tor'>[1]</a></td><td><a href='http://libgen.li/ads.php?md5=0B3D01283C3C5F2780AB6599A331C550' title='Libgen.li'>[2]</a></td>
+				<td><a href='https://library.bz/main/edit/0B3D01283C3C5F2780AB6599A331C550' title='Libgen Librarian'>[edit]</a></td>
+				</tr></table>
+</body>
+</html>
