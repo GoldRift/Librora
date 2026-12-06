@@ -60,7 +60,7 @@ LibGen already resolves a download link but nothing carries it to the engine (§
   - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.data.sources.zlibrary.*' --tests 'com.goldrift.librora.core.network.*' --tests 'com.goldrift.librora.core.security.*'`
   - `./gradlew :app:testDebugUnitTest`
 
-### - [ ] Step S5.2: Z-Library adapter (`step-s5-2-zlibrary-adapter`)
+### - [x] Step S5.2: Z-Library adapter (`step-s5-2-zlibrary-adapter`)
 
 - **Goal:** Z-Library search, book page and file link resolve over the SLUM mirrors, using the 503 solve.
 - **In Scope:**
