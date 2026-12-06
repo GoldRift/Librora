@@ -14,6 +14,9 @@ import com.goldrift.librora.core.model.DownloadState
 import com.goldrift.librora.core.model.HashType
 import com.goldrift.librora.core.model.MediaType
 import com.goldrift.librora.domain.library.AssetMergeRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -141,6 +144,47 @@ class TorBoxJobManagerTest {
         assertTrue(polled is TorBoxPollOutcome.Queued)
         assertEquals(1, server.calls("createtorrent"))
         assertEquals(DownloadState.TORBOX_CREATING, database.downloadJobDao().getById(job.id)?.state)
+    }
+
+    @Test
+    fun aSecondStartWhileTheCreateIsQueuedReusesTheSameJob() = runBlocking {
+        seedAudiobook()
+        val server = TorBoxServer(
+            createReply = successEnvelope(
+                """{"queued_id":7,"hash":"$HASH","current_active_downloads":3,"active_limit":3}""",
+            ),
+        )
+        val manager = manager(server)
+
+        val first = manager.startBtihDownload(ASSET_ID, HASH, TITLE, MAGNET, now = 2_000L)
+        val second = manager.startBtihDownload(ASSET_ID, HASH, TITLE, MAGNET, now = 3_000L)
+
+        val queued = first as TorBoxStartOutcome.Queued
+        assertEquals(7L, queued.job.torboxQueuedId)
+        val reused = second as TorBoxStartOutcome.Queued
+        assertEquals(queued.job.id, reused.job.id)
+        assertEquals(DownloadState.TORBOX_CREATING, reused.job.state)
+        assertEquals(1, server.calls("createtorrent"))
+    }
+
+    @Test
+    fun twoConcurrentStartsCreateTheTorrentOnce() = runBlocking {
+        seedAudiobook()
+        val server = TorBoxServer()
+        val manager = manager(server)
+
+        val outcomes = listOf(
+            async(Dispatchers.Default) {
+                manager.startBtihDownload(ASSET_ID, HASH, TITLE, MAGNET, now = 2_000L)
+            },
+            async(Dispatchers.Default) {
+                manager.startBtihDownload(ASSET_ID, HASH, TITLE, MAGNET, now = 3_000L)
+            },
+        ).awaitAll()
+
+        assertTrue(outcomes.all { it is TorBoxStartOutcome.Started })
+        assertEquals(1, server.calls("createtorrent"))
+        assertEquals(1, database.downloadJobDao().getByAssetId(ASSET_ID).size)
     }
 
     @Test

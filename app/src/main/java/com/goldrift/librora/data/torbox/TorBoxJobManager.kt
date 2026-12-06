@@ -12,7 +12,10 @@ import com.goldrift.librora.domain.library.MergeOutcome
 import com.goldrift.librora.domain.library.MergeRefusal
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** What a start produced. [MagnetOnly] is the zero-credential path. */
 sealed interface TorBoxStartOutcome {
@@ -64,6 +67,9 @@ class TorBoxJobManager @Inject constructor(
     private val cacheDao = database.torBoxTorrentCacheDao()
     private val assetDao = database.assetDao()
 
+    /** One add per info hash at a time: two callers must never both reach createtorrent. */
+    private val creates = ConcurrentHashMap<String, Mutex>()
+
     /**
      * Resolves the torrent behind a BTIH and starts or reuses it. A cached, non-failed torrent id
      * costs no mylist walk at all; a cold cache reconciles with find_by_hash before any create.
@@ -80,8 +86,25 @@ class TorBoxJobManager @Inject constructor(
         if (!client.hasApiKey) {
             return TorBoxStartOutcome.MagnetOnly(infoHash = hash, title = title, magnet = magnet)
         }
+        return creates.computeIfAbsent(hash) { Mutex() }.withLock {
+            startReusing(hash, assetId, magnet, now)
+        }
+    }
 
+    private suspend fun startReusing(
+        hash: String,
+        assetId: String,
+        magnet: String,
+        now: Long,
+    ): TorBoxStartOutcome {
         val job = jobFor(assetId, now)
+        // A queued create writes no cache entry and TorBox does not list it yet, so the row is the
+        // only place it shows: a second call reuses it instead of adding the same torrent twice.
+        when (job.state) {
+            DownloadState.TORBOX_CREATING -> return TorBoxStartOutcome.Queued(job)
+            DownloadState.TORBOX_DOWNLOADING -> return TorBoxStartOutcome.Started(job)
+            else -> Unit
+        }
         val cached = cacheDao.getByInfoHash(hash)
         if (cached != null && !isFailedTorrentState(cached.state)) {
             return TorBoxStartOutcome.Started(started(job, cached.torrentId, now))

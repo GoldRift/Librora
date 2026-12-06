@@ -12,6 +12,7 @@ import com.goldrift.librora.core.network.SourceHttpClient
 import com.goldrift.librora.core.network.SourceUrlValidator
 import java.net.InetAddress
 import java.net.UnknownHostException
+import java.util.concurrent.CopyOnWriteArrayList
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
 internal const val TORBOX_KEY = "torbox-test-key-0000"
@@ -22,7 +23,7 @@ internal const val BOOK_MAGNET = "magnet:?xt=urn:btih:$BOOK_HASH&dn=The+Cookbook
 internal class TorBoxTransport(
     private val route: (HttpRequest) -> HttpResponse,
 ) : HttpTransport {
-    val requests: MutableList<HttpRequest> = mutableListOf()
+    val requests: MutableList<HttpRequest> = CopyOnWriteArrayList()
 
     override suspend fun execute(request: HttpRequest): HttpResponse {
         requests += request
