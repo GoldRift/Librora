@@ -1,5 +1,7 @@
 package com.goldrift.librora.ui.search
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -63,6 +66,7 @@ import com.goldrift.librora.core.model.ContentKey
 import com.goldrift.librora.core.model.HashType
 import com.goldrift.librora.core.model.MediaType
 import com.goldrift.librora.core.model.SourceId
+import com.goldrift.librora.data.download.DownloadRefusal
 import com.goldrift.librora.data.sources.SourceItem
 import com.goldrift.librora.domain.search.SearchOccurrence
 import com.goldrift.librora.domain.search.SearchResult
@@ -442,14 +446,14 @@ private fun SourceChip(
                     )
                     Spacer(Modifier.width(6.dp))
                 }
-                Text(text = sourceId.name, style = MaterialTheme.typography.labelLarge)
+                Text(text = sourceLabel(sourceId), style = MaterialTheme.typography.labelLarge)
             }
         }
     } else {
         FilterChip(
             selected = selected,
             onClick = onClick,
-            label = { Text(text = sourceId.name) },
+            label = { Text(text = sourceLabel(sourceId)) },
             leadingIcon = if (selected) {
                 {
                     Icon(
@@ -478,7 +482,7 @@ private fun SourceStatusList(
             LibroraSegmentedRow(
                 index = index,
                 count = rows.size,
-                headline = row.key.name,
+                headline = sourceLabel(row.key),
                 supporting = statusLabel(status),
                 trailingContent = if (failed) {
                     {
@@ -513,6 +517,15 @@ private fun mediaTypesOf(index: Int): Set<MediaType> = when (index) {
 }
 
 @Composable
+private fun sourceLabel(sourceId: SourceId): String = when (sourceId) {
+    SourceId.ANNAS -> stringResource(R.string.search_source_annas)
+    SourceId.LIBGEN -> stringResource(R.string.search_source_libgen)
+    SourceId.ZLIBRARY -> stringResource(R.string.search_source_zlibrary)
+    SourceId.WELIB -> stringResource(R.string.search_source_welib)
+    SourceId.ABB -> stringResource(R.string.search_source_abb)
+}
+
+@Composable
 private fun statusLabel(status: SourceSearchStatus): String = when (status) {
     SourceSearchStatus.Searching -> stringResource(R.string.search_status_searching)
     SourceSearchStatus.Degraded -> stringResource(R.string.search_status_degraded)
@@ -538,7 +551,7 @@ private fun ResultEntry(
     val primary = result.primary.item
     val alsoOn = result.occurrences
         .filterNot { it.isPrimary }
-        .map { it.item.sourceId.name }
+        .map { sourceLabel(it.item.sourceId) }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -568,7 +581,7 @@ private fun ResultEntry(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ProvenanceBadge(text = primary.sourceId.name, eink = eink)
+                ProvenanceBadge(text = sourceLabel(primary.sourceId), eink = eink)
                 if (alsoOn.isNotEmpty()) {
                     Text(
                         text = stringResource(R.string.search_also_on, alsoOn.joinToString(", ")),
@@ -619,6 +632,7 @@ private fun NoticeBlock(
     onDismiss: () -> Unit,
     eink: Boolean,
 ) {
+    val context = LocalContext.current
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = if (eink) MaterialTheme.shapes.small else MaterialTheme.shapes.medium,
@@ -646,6 +660,18 @@ private fun NoticeBlock(
                     text = stringResource(R.string.search_copy_magnet),
                     style = MaterialTheme.typography.labelLarge,
                 )
+                LibroraOutlinedButton(
+                    text = stringResource(R.string.search_copy_magnet_action),
+                    onClick = {
+                        val clipboard = context.getSystemService(ClipboardManager::class.java)
+                        clipboard?.setPrimaryClip(
+                            ClipData.newPlainText(
+                                context.getString(R.string.search_copy_magnet),
+                                notice.magnet,
+                            ),
+                        )
+                    },
+                )
                 SelectionContainer {
                     Text(text = notice.magnet, style = MaterialTheme.typography.bodyMedium)
                 }
@@ -664,7 +690,18 @@ private fun noticeText(notice: SearchNotice): String = when (notice) {
     SearchNotice.AddedRemote -> stringResource(R.string.search_notice_added_remote)
     is SearchNotice.Magnet -> stringResource(R.string.search_notice_magnet)
     SearchNotice.Refused -> stringResource(R.string.search_notice_refused)
-    is SearchNotice.NotQueued -> stringResource(R.string.search_notice_not_queued)
+    is SearchNotice.NotQueued -> refusalText(notice.reason)
+}
+
+@Composable
+private fun refusalText(reason: DownloadRefusal): String = when (reason) {
+    DownloadRefusal.DUPLICATE_CONTENT_KEY -> stringResource(R.string.search_notice_not_queued_duplicate)
+    DownloadRefusal.HOST_BUSY -> stringResource(R.string.search_notice_not_queued_host_busy)
+    DownloadRefusal.NO_SLOT -> stringResource(R.string.search_notice_not_queued_no_slot)
+    DownloadRefusal.ASSET_NOT_FOUND,
+    DownloadRefusal.JOB_NOT_FOUND,
+    DownloadRefusal.ALREADY_RUNNING,
+    -> stringResource(R.string.search_notice_not_queued_failed)
 }
 
 private fun metaLine(item: SourceItem): String = listOfNotNull(

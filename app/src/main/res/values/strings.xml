@@ -25,6 +25,11 @@
     <string name="search_also_on">Also on %1$s</string>
     <string name="search_no_results">No results</string>
     <string name="search_sources_header">Sources</string>
+    <string name="search_source_libgen">LibGen</string>
+    <string name="search_source_zlibrary">Z-Library</string>
+    <string name="search_source_abb">AudiobookBay</string>
+    <string name="search_source_annas">Anna\'s Archive</string>
+    <string name="search_source_welib">WeLib</string>
     <string name="search_status_header">Source status</string>
     <string name="search_status_searching">Searching</string>
     <string name="search_status_done">Done</string>
@@ -39,9 +44,13 @@
     <string name="search_notice_added_remote">Saved to your library. No download started.</string>
     <string name="search_notice_magnet">TorBox is not configured, so this torrent did not start. Copy the magnet and open it in your torrent client.</string>
     <string name="search_notice_refused">This result could not be added.</string>
-    <string name="search_notice_not_queued">Saved to your library, but no download started.</string>
+    <string name="search_notice_not_queued_duplicate">This book is already queued for download.</string>
+    <string name="search_notice_not_queued_host_busy">This source is already downloading a file. Try again in a moment.</string>
+    <string name="search_notice_not_queued_no_slot">Every download slot is in use. Try again when one finishes.</string>
+    <string name="search_notice_not_queued_failed">The download could not be started.</string>
     <string name="search_notice_dismiss">Dismiss</string>
     <string name="search_copy_magnet">Copy this magnet</string>
+    <string name="search_copy_magnet_action">Copy</string>
 
     <string name="settings_title">Settings</string>
     <string name="settings_display_section">Display</string>

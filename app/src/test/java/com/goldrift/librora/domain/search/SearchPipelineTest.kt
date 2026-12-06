@@ -313,6 +313,26 @@ class SearchPipelineTest {
     }
 
     @Test
+    fun anOnlyRerunWithoutASeedLeavesThePlainCacheEntryIntact() = runTest {
+        val dune = md5Item(SourceId.LIBGEN, DUNE_MD5)
+        val messiah = md5Item(SourceId.ZLIBRARY, MESSIAH_MD5, sourceRef = "book-101", title = "Dune Messiah")
+        val libgen = FakeSearchAdapter(SourceId.LIBGEN) { SourceResult.Success(listOf(dune), 1) }
+        val zlibrary = FakeSearchAdapter(SourceId.ZLIBRARY) { SourceResult.Success(listOf(messiah), 1) }
+        val fixture = Fixture(libgen, zlibrary)
+
+        val plain = fixture.search(SearchRequest(query = "dune"))
+        val rerun = fixture.search(SearchRequest(query = "dune"), only = SourceId.ZLIBRARY)
+        val cached = fixture.search(SearchRequest(query = "dune"))
+
+        assertEquals(listOf(dune, messiah), plain.finalResults().map { it.primary.item })
+        assertEquals(listOf(messiah), rerun.finalResults().map { it.primary.item })
+        // The rerun wrote nothing, so the plain search answers from the entry the first one stored.
+        assertEquals(1, libgen.requests.size)
+        assertEquals(2, zlibrary.requests.size)
+        assertEquals(listOf(dune, messiah), cached.finalResults().map { it.primary.item })
+    }
+
+    @Test
     fun aLaterPageAndAnOnlyRerunBothSkipTheCache() = runTest {
         val pageOne = md5Item(SourceId.LIBGEN, DUNE_MD5)
         val pageTwo = md5Item(SourceId.LIBGEN, MESSIAH_MD5, sourceRef = "page-two")

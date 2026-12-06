@@ -7,8 +7,9 @@ import com.goldrift.librora.domain.search.SearchResult
 import com.goldrift.librora.domain.search.SourceSearchStatus
 
 /**
- * Everything the search screen shows, with no Android type in it. [selectedSources] and [mediaTypes]
- * are empty until the user narrows them, and empty means no constraint.
+ * Everything the search screen shows, with no Android type in it. [selectedSources] starts as every
+ * source the registry holds, so a full chip row means "all sources" and one tap removes a source.
+ * [mediaTypes] is empty until the user narrows it, and empty means no constraint.
  *
  * [page] is 0 until a search completes, so the screen can tell "nothing searched yet" from "searched
  * and found nothing".

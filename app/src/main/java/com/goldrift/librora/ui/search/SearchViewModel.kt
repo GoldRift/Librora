@@ -12,6 +12,7 @@ import com.goldrift.librora.domain.search.SearchPipeline
 import com.goldrift.librora.domain.search.SearchRequest
 import com.goldrift.librora.domain.search.SearchResult
 import com.goldrift.librora.domain.search.SearchUpdate
+import com.goldrift.librora.domain.search.SourceSearchStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
@@ -35,8 +36,11 @@ class SearchViewModel @Inject constructor(
     registry: SourceRegistry,
 ) : ViewModel() {
 
+    private val availableSources = registry.all().map { it.sourceId }
+
     private val _state = MutableStateFlow(
-        SearchUiState(availableSources = registry.all().map { it.sourceId }),
+        // A full chip row means "all sources", so the selection starts full and a tap removes one.
+        SearchUiState(availableSources = availableSources, selectedSources = availableSources.toSet()),
     )
     val state: StateFlow<SearchUiState> = _state.asStateFlow()
 
@@ -129,8 +133,15 @@ class SearchViewModel @Inject constructor(
             pipeline.search(request, page = page, only = only, seed = seed).collect { update ->
                 when (update) {
                     is SearchUpdate.Results -> _state.update { it.copy(results = update.results) }
-                    is SearchUpdate.SourceStatus -> _state.update {
-                        it.copy(statuses = it.statuses + (update.sourceId to update.status))
+                    is SearchUpdate.SourceStatus -> _state.update { current ->
+                        // A degraded source also reports Done, so its status sticks.
+                        val staysDegraded = update.status == SourceSearchStatus.Done &&
+                            current.statuses[update.sourceId] == SourceSearchStatus.Degraded
+                        if (staysDegraded) {
+                            current
+                        } else {
+                            current.copy(statuses = current.statuses + (update.sourceId to update.status))
+                        }
                     }
 
                     SearchUpdate.Complete -> _state.update {
@@ -154,7 +165,13 @@ class SearchViewModel @Inject constructor(
             query = query,
             filters = SearchFilters(
                 mediaTypes = current.mediaTypes,
-                sourceIds = current.selectedSources,
+                // The pipeline reads an empty source set as no constraint, so a full row normalises
+                // back to it and still hits the cache entry a plain search wrote.
+                sourceIds = if (current.selectedSources.containsAll(availableSources)) {
+                    emptySet()
+                } else {
+                    current.selectedSources
+                },
             ),
         )
     }

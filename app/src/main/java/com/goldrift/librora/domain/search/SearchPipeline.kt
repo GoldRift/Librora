@@ -102,7 +102,9 @@ class SearchPipeline @Inject constructor(
             }
         }
 
-        cache.put(key, accumulator.results())
+        // A single-source rerun that carries no seed would replace the full-set entry with one
+        // source's results, so it stores nothing.
+        if (only == null || seed.isNotEmpty()) cache.put(key, accumulator.results())
         emit(SearchUpdate.Complete)
     }
 

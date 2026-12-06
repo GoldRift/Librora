@@ -4,6 +4,7 @@ import com.goldrift.librora.core.model.DownloadKind
 import com.goldrift.librora.core.model.SourceId
 import com.goldrift.librora.core.network.ChallengeProvider
 import com.goldrift.librora.core.network.ChallengeSignal
+import com.goldrift.librora.data.sources.SearchFilters
 import com.goldrift.librora.data.sources.SourceAdapter
 import com.goldrift.librora.data.sources.SourceResult
 import com.goldrift.librora.data.sources.SourceSearchRequest
@@ -15,6 +16,7 @@ import com.goldrift.librora.domain.search.FakeSearchAdapter
 import com.goldrift.librora.domain.search.FakeSourceStateDao
 import com.goldrift.librora.domain.search.MutableClock
 import com.goldrift.librora.domain.search.SearchCache
+import com.goldrift.librora.domain.search.SearchCacheKey
 import com.goldrift.librora.domain.search.SearchConcurrencyGate
 import com.goldrift.librora.domain.search.SearchOccurrence
 import com.goldrift.librora.domain.search.SearchOrchestrator
@@ -37,6 +39,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -160,20 +163,51 @@ class SearchViewModelTest {
     }
 
     @Test
-    fun aSourceChipNarrowsTheFanOut() = runTest(dispatcher) {
-        val libgen = FakeSearchAdapter(SourceId.LIBGEN) {
-            SourceResult.Success(listOf(md5Item(SourceId.LIBGEN, DUNE_MD5)), 1)
+    fun everySourceStartsSelectedAndDeselectingOneNarrowsTheFanOut() = runTest(dispatcher) {
+        val libgen = FakeSearchAdapter(SourceId.LIBGEN) { SourceResult.Empty }
+        val zlibrary = FakeSearchAdapter(SourceId.ZLIBRARY) {
+            SourceResult.Success(listOf(md5Item(SourceId.ZLIBRARY, DUNE_MD5)), 1)
         }
-        val zlibrary = FakeSearchAdapter(SourceId.ZLIBRARY) { SourceResult.Empty }
         val fixture = Fixture(libgen, zlibrary)
+
+        assertEquals(setOf(SourceId.LIBGEN, SourceId.ZLIBRARY), fixture.state().selectedSources)
 
         fixture.viewModel.toggleSource(SourceId.LIBGEN)
         fixture.viewModel.onQueryChange("dune")
         fixture.viewModel.submit()
         advanceUntilIdle()
 
-        assertEquals(1, libgen.requests.size)
-        assertEquals(emptyList<SourceSearchRequest>(), zlibrary.requests)
+        assertEquals(emptyList<SourceSearchRequest>(), libgen.requests)
+        assertEquals(1, zlibrary.requests.size)
+        assertEquals(listOf("Dune"), fixture.titles())
+    }
+
+    @Test
+    fun aFullChipSelectionReachesTheCacheEntryOfAnUnfilteredSearch() = runTest(dispatcher) {
+        val adapter = FakeSearchAdapter(SourceId.LIBGEN) {
+            SourceResult.Success(listOf(md5Item(SourceId.LIBGEN, DUNE_MD5)), 1)
+        }
+        val fixture = Fixture(adapter)
+
+        fixture.viewModel.onQueryChange("dune")
+        fixture.viewModel.submit()
+        advanceUntilIdle()
+
+        assertNotNull(
+            fixture.cache.get(SearchCacheKey.of("dune", SearchFilters.NONE, setOf(SourceId.LIBGEN))),
+        )
+    }
+
+    @Test
+    fun aDegradedSourceKeepsThatStatusWhenItsPageReportsDone() = runTest(dispatcher) {
+        val adapter = FakeSearchAdapter(SourceId.LIBGEN) { SourceResult.Success(emptyList(), 1) }
+        val fixture = Fixture(adapter)
+
+        fixture.viewModel.onQueryChange("dune")
+        fixture.viewModel.submit()
+        advanceUntilIdle()
+
+        assertEquals(SourceSearchStatus.Degraded, fixture.state().statuses[SourceId.LIBGEN])
     }
 
     @Test
@@ -213,10 +247,12 @@ class SearchViewModelTest {
     private class Fixture(vararg adapters: SourceAdapter, val library: FakeLibraryAdd = FakeLibraryAdd()) {
         private val registry = searchRegistry(*adapters)
 
+        val cache = SearchCache(MutableClock())
+
         private val pipeline = SearchPipeline(
             registry = registry,
             orchestrator = SearchOrchestrator(registry, SearchConcurrencyGate(), SourceIdHostResolver()),
-            cache = SearchCache(MutableClock()),
+            cache = cache,
             sourceStateRepository = SourceStateRepository(FakeSourceStateDao(emptyList())),
         )
 
