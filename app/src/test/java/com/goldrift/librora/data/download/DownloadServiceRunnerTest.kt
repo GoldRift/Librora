@@ -521,6 +521,58 @@ class DownloadServiceRunnerTest {
     }
 
     @Test
+    fun aParkedRunFreesItsSlotForTheNextDownload() = runBlocking {
+        settings.setDownloadConcurrency(2)
+        seedReadyTorBoxJob(jobId = TORBOX_JOB_A, workId = "work-torbox-a", file = "a")
+        seedReadyTorBoxJob(jobId = TORBOX_JOB_B, workId = "work-torbox-b", file = "b")
+        val links = mapOf(TORBOX_JOB_A to LINK_TORBOX_A, TORBOX_JOB_B to LINK_TORBOX_B)
+        seedQueueAsset(database, assetId = FRESH_ASSET_ID, contentKey = "EBOOK:MD5:${hash(9)}")
+        val transport = ServiceTransport { audioResponse() }
+        links.values.forEach { transport.hold(it) }
+        val resolved = AtomicInteger()
+        val runner = runner(transport) { job, _ ->
+            resolved.incrementAndGet()
+            val deadline = System.nanoTime() + SPIN_MILLIS * 1_000_000L
+            while (resolved.get() < links.size && System.nanoTime() < deadline) Thread.onSpinWait()
+            links[job.id]?.let { audioRequest(job, it) }
+        }
+        runner.attach(foreground)
+
+        val drain = launch { runner.handle(DownloadServiceAction.Start()) }
+        val streamed = withTimeout(5_000) { transport.arrivals.receive() }
+        val streamedJob = links.entries.single { it.value == streamed.url }.key
+        val parkedJob = if (streamedJob == TORBOX_JOB_A) TORBOX_JOB_B else TORBOX_JOB_A
+        awaitSlotCount(1)
+
+        val fresh = controller.start(DownloadStart(assetId = FRESH_ASSET_ID, host = FRESH_HOST))
+        assertTrue("a parked run must not hold a slot: $fresh", fresh is DownloadStartResult.Queued)
+        assertEquals(DownloadState.READY, job(parkedJob).state)
+
+        links.values.forEach { transport.release(it) }
+        drain.join()
+
+        runner.handle(DownloadServiceAction.Start())
+        assertEquals(DownloadState.COMPLETE, job(parkedJob).state)
+    }
+
+    @Test
+    fun aRunWithoutARequestFreesItsSlot() = runBlocking {
+        settings.setDownloadConcurrency(1)
+        seedDeviceJob(jobId = "job-a", hash = hash(1), host = null)
+        seedQueueAsset(database, assetId = FRESH_ASSET_ID, contentKey = "EBOOK:MD5:${hash(9)}")
+        val transport = ServiceTransport { streamResponse(status = 200) }
+        val runner = runner(transport) { _, _ -> null }
+        runner.attach(foreground)
+
+        runner.handle(DownloadServiceAction.Start())
+
+        assertEquals(emptyList<DownloadSlot>(), controller.activeSlots())
+        val fresh = controller.start(DownloadStart(assetId = FRESH_ASSET_ID, host = FRESH_HOST))
+        assertTrue("a queued run must not hold a slot: $fresh", fresh is DownloadStartResult.Queued)
+        assertEquals(DownloadState.QUEUED, job("job-a").state)
+    }
+
+    @Test
     fun twoTorBoxJobsOnDifferentResolvedHostsStreamAtOnce() = runBlocking {
         settings.setDownloadConcurrency(2)
         seedReadyTorBoxJob(jobId = TORBOX_JOB_A, workId = "work-torbox-a", file = "a")
@@ -749,6 +801,19 @@ class DownloadServiceRunnerTest {
         throw AssertionError("job $jobId never reached the expected state")
     }
 
+    /** Waits until the controller holds [count] slots, so a park has let go of its own. */
+    private suspend fun awaitSlotCount(count: Int, timeoutMillis: Long = 5_000) {
+        val deadline = System.currentTimeMillis() + timeoutMillis
+        while (controller.activeSlots().size != count) {
+            if (System.currentTimeMillis() > deadline) {
+                throw AssertionError(
+                    "the controller holds ${controller.activeSlots()} instead of $count slots",
+                )
+            }
+            delay(10)
+        }
+    }
+
     private class RecordingForeground : DownloadForeground {
         var refuse: Boolean = false
         val started: MutableList<Notification> = CopyOnWriteArrayList()
@@ -843,6 +908,9 @@ class DownloadServiceRunnerTest {
         const val LINK_TORBOX_A = "https://$CDN_HOST/Dune.m4b"
         const val LINK_TORBOX_B = "https://$CDN_HOST/Other.m4b"
         const val LINK_TORBOX_C = "https://$STORE_HOST/Other.m4b"
+
+        const val FRESH_ASSET_ID = "asset-fresh"
+        const val FRESH_HOST = "fresh.test"
 
         /** A spin long enough for a second run to arrive, short enough to never hang a test. */
         const val SPIN_MILLIS = 2_000L

@@ -250,11 +250,14 @@ class DownloadServiceRunner(
         blocked: MutableSet<String>,
     ) {
         val request = requests.request(job, size) ?: run {
-            // Nothing can serve this job yet, so it stays queued and a later start asks again.
+            // Nothing can serve this job yet, so it stays queued and a later start asks again. A run
+            // that streams nothing holds no device slot, so the controller drops it.
+            controller.release(job.id)
             blocked += job.id
             return
         }
         val contentKey = assets.getById(job.assetId)?.contentKey ?: run {
+            controller.release(job.id)
             blocked += job.id
             return
         }
@@ -279,6 +282,8 @@ class DownloadServiceRunner(
             true
         }
         if (!reserved) {
+            // The job parks without streaming, so its slot goes back to the queue for a later start.
+            controller.release(job.id)
             blocked += job.id
             return
         }
