@@ -14,6 +14,8 @@ data class HttpRequest(
     val method: String = "GET",
     val headers: Map<String, String> = emptyMap(),
     val body: String? = null,
+    /** Media type of [body]. API calls need form encoding or JSON; page fetches keep the default. */
+    val contentType: String? = null,
 )
 
 data class HttpResponse(
@@ -31,7 +33,12 @@ class OkHttpTransport(
     private val client: OkHttpClient = SharedHttpClient.create(),
 ) : HttpTransport {
     override suspend fun execute(request: HttpRequest): HttpResponse = withContext(Dispatchers.IO) {
-        val body = request.body?.toRequestBody(TEXT_MEDIA_TYPE)
+        val body = request.body?.let { content ->
+            // Encoding the bytes here keeps the declared media type exact; OkHttp would otherwise
+            // append "; charset=utf-8" to a form or JSON content type.
+            content.toByteArray(Charsets.UTF_8)
+                .toRequestBody(request.contentType?.toMediaType() ?: TEXT_MEDIA_TYPE)
+        }
         val httpRequest = Request.Builder()
             .url(request.url)
             .method(request.method, body)

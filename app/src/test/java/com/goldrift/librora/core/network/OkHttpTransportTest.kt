@@ -81,6 +81,50 @@ class OkHttpTransportTest {
         }
     }
 
+    @Test
+    fun transportSendsTheRequestContentType() = runBlocking {
+        val seen = CopyOnWriteArrayList<SeenBody>()
+        val server = server { exchange ->
+            seen += SeenBody(
+                method = exchange.requestMethod,
+                contentType = exchange.requestHeaders.getFirst("Content-Type"),
+                body = exchange.requestBody.readBytes().decodeToString(),
+            )
+            respond(exchange, 200, "ok")
+        }
+
+        try {
+            val transport = OkHttpTransport(SharedHttpClient.create())
+            val url = "http://127.0.0.1:${server.address.port}/post"
+
+            transport.execute(
+                HttpRequest(
+                    url = url,
+                    method = "POST",
+                    body = "magnet=magnet%3A%3Fxt%3Durn%3Abtih%3Aabc",
+                    contentType = "application/x-www-form-urlencoded",
+                ),
+            )
+            transport.execute(
+                HttpRequest(
+                    url = url,
+                    method = "POST",
+                    body = """{"torrent_id":42,"operation":"delete"}""",
+                    contentType = "application/json",
+                ),
+            )
+
+            assertEquals("POST", seen[0].method)
+            assertEquals("application/x-www-form-urlencoded", seen[0].contentType)
+            assertEquals("magnet=magnet%3A%3Fxt%3Durn%3Abtih%3Aabc", seen[0].body)
+            assertEquals("POST", seen[1].method)
+            assertEquals("application/json", seen[1].contentType)
+            assertEquals("""{"torrent_id":42,"operation":"delete"}""", seen[1].body)
+        } finally {
+            server.stop(0)
+        }
+    }
+
     private fun server(handler: (HttpExchange) -> Unit): HttpServer =
         HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
             createContext("/") { exchange ->
@@ -103,5 +147,11 @@ class OkHttpTransportTest {
         val path: String,
         val userAgent: String?,
         val cookie: String?,
+    )
+
+    private data class SeenBody(
+        val method: String,
+        val contentType: String?,
+        val body: String,
     )
 }
