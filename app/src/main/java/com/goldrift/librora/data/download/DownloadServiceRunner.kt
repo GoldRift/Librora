@@ -3,9 +3,11 @@ package com.goldrift.librora.data.download
 import android.app.Notification
 import com.goldrift.librora.core.database.DownloadJob
 import com.goldrift.librora.core.database.LibroraDatabase
+import com.goldrift.librora.core.model.DownloadKind
 import com.goldrift.librora.core.model.DownloadState
 import com.goldrift.librora.data.settings.LibroraSettings
 import com.goldrift.librora.data.torbox.TorBoxJobManager
+import com.goldrift.librora.data.torbox.TorBoxPollOutcome
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -184,7 +186,11 @@ class DownloadServiceRunner(
         blocked: MutableSet<String>,
     ) {
         try {
-            download(job, size = null, eink = eink, blocked = blocked)
+            if (job.kind == DownloadKind.TORBOX && job.state != DownloadState.READY) {
+                pollTorBox(job, eink, blocked)
+            } else {
+                download(job, size = null, eink = eink, blocked = blocked)
+            }
         } finally {
             withContext(NonCancellable) {
                 runs.remove(job.id)
@@ -193,6 +199,35 @@ class DownloadServiceRunner(
                 if (latest == null || latest.state in FINISHED_STATES) controller.release(job.id)
                 finished.trySend(job.id)
             }
+        }
+    }
+
+    /**
+     * One mylist walk per poll. The first wait is 30 s and doubles to a 120 s ceiling, so a torrent
+     * that finishes late never waits long. A cancelled run stops the loop with no further walk.
+     */
+    private suspend fun pollTorBox(job: DownloadJob, eink: Boolean, blocked: MutableSet<String>) {
+        var current = job
+        var waitMillis: Long? = null
+        while (true) {
+            when (val outcome = torbox.poll(current.id, now())) {
+                is TorBoxPollOutcome.Downloading -> current = outcome.job
+                is TorBoxPollOutcome.Queued -> current = outcome.job
+                is TorBoxPollOutcome.Ready -> {
+                    repaint(outcome.job, eink)
+                    // A done torrent hands its selected audio file to the device path.
+                    val fileSize = outcome.selection.candidate(outcome.job.torboxFileId ?: 0L)?.size
+                    download(outcome.job, size = fileSize, eink = eink, blocked = blocked)
+                    return
+                }
+                // A torrent with several audio files waits for the picker on the Downloads screen.
+                is TorBoxPollOutcome.ChoiceRequired -> return
+                is TorBoxPollOutcome.Failed -> return
+                TorBoxPollOutcome.Gone -> return
+            }
+            repaint(current, eink)
+            waitMillis = TorBoxJobManager.nextPollDelayMillis(waitMillis)
+            sleep(waitMillis)
         }
     }
 
@@ -283,7 +318,12 @@ class DownloadServiceRunner(
     }
 
     private companion object {
-        val RUNNABLE_STATES = setOf(DownloadState.QUEUED, DownloadState.READY)
+        val RUNNABLE_STATES = setOf(
+            DownloadState.QUEUED,
+            DownloadState.READY,
+            DownloadState.TORBOX_CREATING,
+            DownloadState.TORBOX_DOWNLOADING,
+        )
 
         val FINISHED_STATES = setOf(
             DownloadState.COMPLETE,

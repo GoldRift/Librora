@@ -19,14 +19,20 @@ import com.goldrift.librora.core.model.MediaType
 import com.goldrift.librora.core.network.HttpRequest
 import com.goldrift.librora.data.settings.LibroraSettings
 import com.goldrift.librora.data.torbox.TorBoxJobManager
+import com.goldrift.librora.data.torbox.BOOK_HASH
 import com.goldrift.librora.data.torbox.TorBoxServer
+import com.goldrift.librora.data.torbox.fileJson
+import com.goldrift.librora.data.torbox.filesJson
 import com.goldrift.librora.data.torbox.torBoxClient
+import com.goldrift.librora.data.torbox.torrentArray
+import com.goldrift.librora.data.torbox.torrentJson
 import com.goldrift.librora.domain.library.AssetMergeRepository
 import java.io.File
 import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -126,7 +132,7 @@ class DownloadServiceRunnerTest {
             bytesTotal = 10_485_760L,
         )
         val transport = ServiceTransport { streamResponse(status = 200) }
-        val runner = runner(transport) { job -> requestFor(job) }
+        val runner = runner(transport) { job, _ -> requestFor(job) }
         runner.attach(foreground)
 
         runner.handle(DownloadServiceAction.Start())
@@ -150,7 +156,7 @@ class DownloadServiceRunnerTest {
         seedDeviceJob(jobId = "job-1", hash = BOOK_MD5, host = "download.test")
         val transport = ServiceTransport { streamResponse(status = 200) }
         transport.hold(LINK_OF_JOB_1)
-        val runner = runner(transport) { job -> requestFor(job) }
+        val runner = runner(transport) { job, _ -> requestFor(job) }
         runner.attach(foreground)
 
         val first = launch { runner.handle(DownloadServiceAction.Start()) }
@@ -174,7 +180,7 @@ class DownloadServiceRunnerTest {
         seedDeviceJob(jobId = "job-c", hash = hash(3), host = C_HOST)
         val transport = ServiceTransport { streamResponse(status = 200) }
         listOf(LINK_A, LINK_B, LINK_C).forEach { transport.hold(it) }
-        val runner = runner(transport) { job -> requestFor(job) }
+        val runner = runner(transport) { job, _ -> requestFor(job) }
         runner.attach(foreground)
 
         val drain = launch { runner.handle(DownloadServiceAction.Start()) }
@@ -201,7 +207,7 @@ class DownloadServiceRunnerTest {
         seedDeviceJob(jobId = "job-b", hash = hash(2), host = A_HOST)
         val transport = ServiceTransport { streamResponse(status = 200) }
         listOf(LINK_A, LINK_B).forEach { transport.hold(it) }
-        val runner = runner(transport) { job -> requestFor(job) }
+        val runner = runner(transport) { job, _ -> requestFor(job) }
         runner.attach(foreground)
 
         val drain = launch { runner.handle(DownloadServiceAction.Start()) }
@@ -237,7 +243,7 @@ class DownloadServiceRunnerTest {
                 )
             }
         }
-        val runner = runner(transport) { requestFor(it) }
+        val runner = runner(transport) { job, _ -> requestFor(job) }
         runner.attach(foreground)
 
         val drain = launch { runner.handle(DownloadServiceAction.Start()) }
@@ -270,7 +276,7 @@ class DownloadServiceRunnerTest {
         )
         foreground.refuse = true
         val transport = ServiceTransport { streamResponse(status = 200) }
-        val runner = runner(transport) { requestFor(it) }
+        val runner = runner(transport) { job, _ -> requestFor(job) }
         runner.attach(foreground)
 
         runner.handle(DownloadServiceAction.Start())
@@ -287,7 +293,7 @@ class DownloadServiceRunnerTest {
         seedDeviceJob(jobId = "job-b", hash = hash(2), host = B_HOST)
         val transport = ServiceTransport { streamResponse(status = 200) }
         listOf(LINK_A, LINK_B).forEach { transport.hold(it) }
-        val runner = runner(transport) { requestFor(it) }
+        val runner = runner(transport) { job, _ -> requestFor(job) }
         runner.attach(foreground)
 
         val drain = launch { runner.handle(DownloadServiceAction.Start()) }
@@ -309,7 +315,7 @@ class DownloadServiceRunnerTest {
         seedDeviceJob(jobId = "job-b", hash = hash(2), host = B_HOST)
         val transport = ServiceTransport { streamResponse(status = 200) }
         listOf(LINK_A, LINK_B).forEach { transport.hold(it) }
-        val runner = runner(transport) { requestFor(it) }
+        val runner = runner(transport) { job, _ -> requestFor(job) }
         runner.attach(foreground)
 
         val drain = launch { runner.handle(DownloadServiceAction.Start()) }
@@ -331,7 +337,7 @@ class DownloadServiceRunnerTest {
         seedDeviceJob(jobId = "job-a", hash = hash(1), host = A_HOST, state = DownloadState.FAILED)
         seedDeviceJob(jobId = "job-b", hash = hash(2), host = B_HOST, state = DownloadState.FAILED)
         val transport = ServiceTransport { streamResponse(status = 200) }
-        val runner = runner(transport) { requestFor(it) }
+        val runner = runner(transport) { job, _ -> requestFor(job) }
         runner.attach(foreground)
 
         runner.handle(DownloadServiceAction.Retry("job-a"))
@@ -348,7 +354,7 @@ class DownloadServiceRunnerTest {
         seedDeviceJob(jobId = "job-b", hash = hash(2), host = B_HOST)
         val transport = ServiceTransport { streamResponse(status = 200) }
         listOf(LINK_A, LINK_B).forEach { transport.hold(it) }
-        val runner = runner(transport) { requestFor(it) }
+        val runner = runner(transport) { job, _ -> requestFor(job) }
         runner.attach(foreground)
 
         val drain = launch { runner.handle(DownloadServiceAction.Start()) }
@@ -366,9 +372,125 @@ class DownloadServiceRunnerTest {
         assertTrue(shadowOf(manager).allNotifications.isEmpty())
     }
 
+    @Test
+    fun aTorrentIsPolledOnTheBackoffScheduleThenHandedToTheDevicePath() = runBlocking {
+        seedTorBoxAsset(database)
+        seedTorBoxJob(database, state = DownloadState.TORBOX_DOWNLOADING)
+        val server = TorBoxServer(torrents = downloadingTorrents())
+        val transport = ServiceTransport {
+            streamResponse(
+                status = 200,
+                headers = mapOf("Content-Length" to AUDIO_SIZE.toString()),
+                body = AUDIO_BYTES.inputStream(),
+            )
+        }
+        val asked = CopyOnWriteArrayList<Long?>()
+        val runner = runner(
+            transport = transport,
+            server = server,
+            sleep = { millis ->
+                sleeps += millis
+                if (sleeps.size == 4) server.torrents = doneTorrents()
+            },
+        ) { job, size ->
+            asked += size
+            DownloadRequest(job.id, TORBOX_LINK, TORBOX_FILE_NAME, size)
+        }
+        runner.attach(foreground)
+
+        runner.handle(DownloadServiceAction.Start())
+
+        assertEquals(listOf(30_000L, 60_000L, 120_000L, 120_000L), sleeps)
+        assertEquals(5, server.calls("mylist"))
+        assertEquals(listOf(AUDIO_SIZE), asked)
+        assertEquals("41 percent", foreground.updated.first().extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        assertEquals(DownloadState.COMPLETE, job(TORBOX_JOB_ID).state)
+        assertEquals(TORBOX_LINK, transport.requests.single().url)
+    }
+
+    @Test
+    fun pollingStopsWhenTheTorrentFailed() = runBlocking {
+        seedTorBoxAsset(database)
+        seedTorBoxJob(database, state = DownloadState.TORBOX_DOWNLOADING)
+        val server = TorBoxServer(torrents = failedTorrents())
+        val transport = ServiceTransport { streamResponse(status = 200) }
+        val runner = runner(transport, server) { job, size ->
+            DownloadRequest(job.id, TORBOX_LINK, TORBOX_FILE_NAME, size)
+        }
+        runner.attach(foreground)
+
+        runner.handle(DownloadServiceAction.Start())
+
+        assertEquals(1, server.calls("mylist"))
+        assertEquals(1, server.calls("controltorrent"))
+        assertTrue(sleeps.isEmpty())
+        assertTrue(transport.requests.isEmpty())
+        val failed = job(TORBOX_JOB_ID)
+        assertEquals(DownloadState.FAILED, failed.state)
+        assertEquals("TORBOX_DOWNLOAD_ERROR", failed.errorCode)
+    }
+
+    @Test
+    fun aCancelStopsThePolling() = runBlocking {
+        seedTorBoxAsset(database)
+        seedTorBoxJob(database, state = DownloadState.TORBOX_DOWNLOADING)
+        val server = TorBoxServer(torrents = downloadingTorrents())
+        val transport = ServiceTransport { streamResponse(status = 200) }
+        val polling = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val runner = runner(
+            transport = transport,
+            server = server,
+            sleep = { millis ->
+                sleeps += millis
+                polling.complete(Unit)
+                release.await()
+            },
+        ) { job, size -> DownloadRequest(job.id, TORBOX_LINK, TORBOX_FILE_NAME, size) }
+        runner.attach(foreground)
+
+        val drain = launch { runner.handle(DownloadServiceAction.Start()) }
+        withTimeout(5_000) { polling.await() }
+
+        runner.handle(DownloadServiceAction.Cancel(TORBOX_JOB_ID))
+        release.complete(Unit)
+        drain.join()
+
+        assertEquals(1, server.calls("mylist"))
+        assertTrue(transport.requests.isEmpty())
+        assertEquals(DownloadState.CANCELLED, job(TORBOX_JOB_ID).state)
+    }
+
+    private fun downloadingTorrents(): String = torrentArray(
+        torrentJson(
+            id = TORBOX_TORRENT_ID,
+            hash = BOOK_HASH,
+            state = "downloading",
+            progress = "0.41",
+            files = filesJson(fileJson(TORBOX_FILE_ID, "Dune.m4b", AUDIO_SIZE)),
+        ),
+    )
+
+    private fun doneTorrents(): String = torrentArray(
+        torrentJson(
+            id = TORBOX_TORRENT_ID,
+            hash = BOOK_HASH,
+            state = "completed",
+            downloadFinished = true,
+            progress = "1",
+            files = filesJson(fileJson(TORBOX_FILE_ID, "Dune.m4b", AUDIO_SIZE)),
+        ),
+    )
+
+    private fun failedTorrents(): String = torrentArray(
+        torrentJson(id = TORBOX_TORRENT_ID, hash = BOOK_HASH, state = "error"),
+    )
+
     private fun runner(
         transport: ServiceTransport,
-        requests: (DownloadJob) -> DownloadRequest?,
+        server: TorBoxServer = TorBoxServer(),
+        sleep: (suspend (Long) -> Unit)? = null,
+        requests: (DownloadJob, Long?) -> DownloadRequest?,
     ): DownloadServiceRunner {
         val engine = DownloadEngine(
             database = database,
@@ -383,17 +505,17 @@ class DownloadServiceRunnerTest {
             now = { NOW },
             sleep = { millis -> sleeps += millis },
         )
-        val source = DownloadRequestSource { job, _ -> requests(job) }
+        val source = DownloadRequestSource { job, size -> requests(job, size) }
         return DownloadServiceRunner(
             database = database,
             controller = controller,
             engine = engine,
-            torbox = TorBoxJobManager(torBoxClient(TorBoxServer()), database, AssetMergeRepository(database)),
+            torbox = TorBoxJobManager(torBoxClient(server), database, AssetMergeRepository(database)),
             requests = source,
             settings = settings,
             notifications = notifications,
             now = { NOW },
-            sleep = { millis -> sleeps += millis },
+            sleep = sleep ?: { millis -> sleeps += millis },
         )
     }
 
