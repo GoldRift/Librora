@@ -1,6 +1,7 @@
 package com.goldrift.librora.data.download
 
 import android.app.Application
+import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -157,6 +158,53 @@ class DownloadControllerTest {
         val second = controller.start(DownloadStart("asset-b", host = "libgen.rs"))
 
         assertEquals(DownloadRefusal.NO_SLOT, (second as DownloadStartResult.Refused).reason)
+    }
+
+    @Test
+    fun aControllerUpdateKeepsTheProgressBarOffAnEinkDevice() = runBlocking {
+        shadowOf(manager).setNotificationsEnabled(true)
+        seedQueueAsset(database)
+        seedQueueJob(
+            database,
+            state = DownloadState.DEVICE_DOWNLOADING,
+            bytesDownloaded = 4_404_019L,
+            progress = 0.42f,
+            bytesTotal = 10_485_760L,
+        )
+        settings.setEinkEnabled(true)
+
+        controller().pause(QUEUE_JOB_ID)
+
+        val posted = shadowOf(manager).allNotifications.single()
+        assertEquals(
+            "Download paused",
+            posted.extras.getCharSequence(Notification.EXTRA_TITLE).toString(),
+        )
+        assertEquals(
+            "42 percent, 4.2 MB of 10.0 MB",
+            posted.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
+        )
+        assertFalse(posted.extras.containsKey(Notification.EXTRA_PROGRESS))
+    }
+
+    @Test
+    fun aControllerUpdateKeepsTheProgressBarOnAPhone() = runBlocking {
+        shadowOf(manager).setNotificationsEnabled(true)
+        seedQueueAsset(database)
+        seedQueueJob(
+            database,
+            state = DownloadState.DEVICE_DOWNLOADING,
+            bytesDownloaded = 4_404_019L,
+            progress = 0.42f,
+            bytesTotal = 10_485_760L,
+        )
+        settings.setEinkEnabled(false)
+
+        controller().pause(QUEUE_JOB_ID)
+
+        val posted = shadowOf(manager).allNotifications.single()
+        assertEquals(42, posted.extras.getInt(Notification.EXTRA_PROGRESS))
+        assertFalse(posted.extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE))
     }
 
     private fun controller(): DownloadController = DownloadController(

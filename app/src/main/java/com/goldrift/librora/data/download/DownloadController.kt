@@ -155,7 +155,8 @@ class DownloadController(
 
     private suspend fun saved(job: DownloadJob): DownloadJob {
         jobs.upsert(job)
-        notifications.update(job)
+        // The same text on either display; only the phone gets the determinate progress bar.
+        notifications.update(job, eink = settings.snapshot.first().einkEnabled)
         return job
     }
 
