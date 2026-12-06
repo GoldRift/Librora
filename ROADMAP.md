@@ -7,18 +7,212 @@
 - [x] S2 — Build the source adapter framework and the open-slum.org mirror catalogue
 - [x] S3 — Implement LibGen and AudiobookBay adapters (no bot gates)
 - [x] S4 — Implement the TorBox pipeline and the foreground download service
-- [ ] S5 — Implement Anna's Archive, WeLib and Z-Library adapters plus the challenge solver
-- [ ] S6 — Build unified search: parallel fan-out, merge, provenance and pagination
-- [ ] S7 — Build the library: import, tags, sort/filter, open, export and delete
-- [ ] S8 — Build the full e-ink profile and device detection
-- [ ] S9 — Build settings, source health, backup and the in-app APK updater
-- [ ] S10 — Harden security, privacy, legal notices and failure handling
-- [ ] S11 — Test the device matrix, fixtures, TorBox contracts and e-ink screens
-- [ ] S12 — Add the release CI, latest.json and checksums; release on GitHub with Obtainium instructions
+- [ ] S5 — Z-Library, the native DiamWall solver and the ebook download path (contracts below)
+- [ ] S6 — Unified search: fan-out, merge, provenance, pagination and the Search screen (contracts below)
+- [ ] S7 — Build the Downloads screen: progress, controls and resume
+- [ ] S8 — Build the library: import, tags, sort/filter, open, export and delete
+- [ ] S9 — Build the full e-ink profile and device detection
+- [ ] S10 — Build settings, source health, backup and the in-app APK updater
+- [ ] S11 — Harden security, privacy, legal notices and failure handling
+- [ ] S12 — Test the device matrix, fixtures, TorBox contracts and e-ink screens
+- [ ] S13 — Add the release CI, latest.json and checksums; release on GitHub with Obtainium instructions
+
+Anna's Archive and WeLib are deferred. See §12.
+
+## Conventions & Verification
+
+- **Base branch:** `main`. One branch per step (`step-<id>-<slug>`), nothing committed to `main` directly.
+- **Unit tests:** `./gradlew :app:testDebugUnitTest` (first run about 2 minutes).
+- **One class or package:** `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.data.sources.zlibrary.*'`
+- **Build check** after DI, manifest, resource or dependency changes: `./gradlew :app:assembleDebug`
+- **Red before green:** the failing test lands before the production code, at a public seam.
+- **Fixtures:** committed under `app/src/test/resources/fixtures/<source>/` with provenance in that folder's `README.md`. `.ref/` is git-excluded; only trimmed fixtures are committed from it.
+- **No live-network tests.** Unit tests never reach a real host.
+- **Device-only checks** are listed as manual taps and are not run by the step.
+- **Commits:** Conventional Commits, one logical change per commit.
+
+## Phase 1 — S5: Z-Library, the DiamWall solver and the ebook download path
+
+LibGen already resolves a download link but nothing carries it to the engine (§3.7). This phase finishes one gated source and the shared ebook path, so S6 can fan out to sources that all reach a file.
+
+### - [ ] Step S5.1: DiamWall tiers and the native 503 solver (`step-s5-1-diamwall-solver`)
+
+- **Goal:** A Z-Library 503 proof-of-work page is solved natively, and the browser-only DiamWall tier is reported as blocked instead of retried.
+- **In Scope:**
+  - `ChallengeSignal` gains a `solvable` flag (default false). `ChallengeDetector` reports `solvable = true` only for the DiamWall 503 PoW page: status 403/429/503 plus the captured markers (`Checking your browser`, inline `js-sha1`, `c_token=`/`c_time=` assignment).
+  - The DiamWall browser-only tier is recognised on any 5xx by `Access Denied | DiamWall`, the `/.well-known/diamwall/` iframe or the DiamWall title, and reported with `solvable = false`. `ResponseClassifier` answers CHALLENGE for it and never RETRY, so it is not backed off or replayed.
+  - `DiamWallChallenge` parser reads the seed string and the comparison index from the page's rotated config array, without executing JavaScript.
+  - `DiamWallSolver` searches the counter: the first index whose SHA-1 of `seed + counter` has `0xb0` and `0xb` in the two compared bytes. It returns the answer and the elapsed seconds.
+  - `DiamWallChallengeHeaders` builds the replay headers `Cookie: c_token=<answer>; c_time=<seconds>`. The replay itself happens once, in the caller (S5.2).
+  - `Redactor` learns `c_token` and `c_time` so a solved answer cannot reach Room, a log or an export.
+  - Fixtures: trim `.ref/captures/zlib.html` into `fixtures/zlibrary/diamwall_503.html` and `.ref/captures/zlibrary_sk.html` into `fixtures/zlibrary/diamwall_v2.html`, with provenance in `fixtures/zlibrary/README.md`.
+- **Out of Scope:**
+  - The WebView-assisted challenge path, interactive CAPTCHA and the visible verification screen (§12).
+  - Any adapter or HTTP client wiring. The solver stays a pure JVM unit.
+- **Acceptance Criteria:**
+  - [ ] The solver test reads `diamwall_503.html` and returns the answer the page's own script would set; the expected answer is one independent literal computed once from the fixture, never recomputed in the test.
+  - [ ] A fixture with no seed refuses instead of returning a wrong answer.
+  - [ ] `diamwall_503.html` classifies as DIAMWALL with `solvable = true`; `diamwall_v2.html` classifies as DIAMWALL with `solvable = false`.
+  - [ ] A browser-only 517 response is a CHALLENGE decision sent once; a 503 PoW page is never backed off before the solver sees it.
+  - [ ] A 503 with no challenge marker still retries per §3.14, and a Cloudflare 403 still classifies as Cloudflare.
+  - [ ] `Redactor` scrubs `c_token=...` and `c_time=...` from a message and from a URL.
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.data.sources.zlibrary.*' --tests 'com.goldrift.librora.core.network.*' --tests 'com.goldrift.librora.core.security.*'`
+  - `./gradlew :app:testDebugUnitTest`
+
+### - [ ] Step S5.2: Z-Library adapter (`step-s5-2-zlibrary-adapter`)
+
+- **Goal:** Z-Library search, book page and file link resolve over the SLUM mirrors, using the 503 solve.
+- **In Scope:**
+  - `ZLibraryParser` (one file) for the search page, the book page and the file link.
+  - `ZLibrarySourceAdapter` with capabilities SEARCH, DETAIL and DOWNLOAD.
+  - Search: the query path and the pagination form come from the captured page, not from invention. Cards (`z-bookcard`) yield id, book URL, download attribute, title, author, language, year, extension and size. Items are provisional (`HashType.NONE`, `sourceRef` = book id) because no MD5 is published.
+  - Detail: parse the book page for the fields the fixture actually carries; a page that is not a book page refuses.
+  - `resolveDownload`: the card `download` attribute when the item carries one, otherwise the book page's file link. Every link is revalidated: HTTPS, port 443, no userinfo, host inside the current Z-Library mirror set.
+  - Solver hook: at most one 503 solve per request; a second challenge stays `Blocked`. A browser-only mirror is skipped without a solve and the next mirror is tried.
+  - `SlumZLibraryMirrorSource` over `MirrorService.ZLIBRARY`, applying the user's order and disabled set the way LibGen does.
+  - Source health: success records `parserVersion`; `Blocked` records BLOCKED with a redacted `lastError`; zero items from a non-empty page records DEGRADED.
+  - `ZLibraryModule` binds the adapter into `Set<SourceAdapter>`, so `SourceRegistry` reports three adapters.
+  - Fixtures: trimmed `fixtures/zlibrary/search.html` and `fixtures/zlibrary/book.html`.
+- **Out of Scope:**
+  - The search orchestrator and search UI (S6), download engine changes (S5.3), Anna's Archive and WeLib (§12).
+- **Acceptance Criteria:**
+  - [ ] The search fixture parses to items with known-good literals: title, author, year, format, size in bytes, and the provisional content key `EBOOK:SOURCE:ZLIBRARY:<book id>`.
+  - [ ] The book fixture parses to a detail with the fields the page carries; a search page handed to `detail` refuses.
+  - [ ] `resolveDownload` returns the card link when present and the book-page link when the card has none, both HTTPS on the mirror host.
+  - [ ] A foreign host, a non-443 URL or a URL with userinfo is refused before the engine sees it.
+  - [ ] A 503 PoW page is solved once and the replay carries `c_token` and `c_time`; a second challenge returns `SourceResult.Blocked` and writes `SourceHealth.BLOCKED`.
+  - [ ] A browser-only DiamWall mirror is skipped with no solve attempt and the next mirror is tried.
+  - [ ] Search with every mirror refused returns `Refused`, never `Empty`.
+  - [ ] No cookie, answer or `c_token`/`c_time` value appears in a persisted field.
+  - [ ] `assembleDebug` resolves the Hilt multibinding with three adapters.
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.data.sources.zlibrary.*'`
+  - `./gradlew :app:testDebugUnitTest`
+  - `./gradlew :app:assembleDebug`
+
+### - [ ] Step S5.3: Ebook source download wiring (`step-s5-3-source-download-wiring`)
+
+- **Goal:** A scraped ebook's resolved link reaches the existing download engine, and an expired link is re-resolved at most twice.
+- **In Scope:**
+  - `SourceDownloadRequestSource` for HTTP jobs: read the job's asset, its primary `AssetSource`, find the adapter in `SourceRegistry`, call `resolveDownload`, and map `Resolved(Download)` to a `DownloadRequest` whose name comes from `LibraryFilename.create` (hash suffix mandatory).
+  - One `DownloadRequestSource` that dispatches on `job.kind`: TORBOX to `TorBoxDownloadRequestSource`, HTTP to the source-backed one.
+  - `SourceDownloadLinkRefresher`: re-runs `resolveDownload` for an HTTP job, at most twice per run per §3.7. TorBox keeps `TorBoxDownloadLinkRefresher`.
+  - `expectedSize` from the asset when it is known.
+  - Failure mapping: Blocked, RateLimited, Refused and Error become a FAILED job with a user-safe message passed through `Redactor`, the way the TorBox source already does.
+  - `DownloadModule` provides exactly one `DownloadRequestSource` and one `DownloadLinkRefresher`.
+  - Tests use the LibGen adapter as the second consumer, so the seam is proven generic instead of Z-Library-shaped.
+- **Out of Scope:**
+  - The Downloads screen (S7), starting a download from UI (S6.4), verification and merge changes.
+- **Acceptance Criteria:**
+  - [ ] An HTTP job for a LibGen item and an HTTP job for a Z-Library item both produce a request with a resolved link and a hash-suffixed filename.
+  - [ ] A refused link fails the job with a redacted message, and no link or query string lands in `DownloadJob.errorMessage`.
+  - [ ] An expired link triggers exactly one refresh; a second failure fails the job; a TorBox job never calls the source refresher.
+  - [ ] A job whose asset has no primary `AssetSource` fails cleanly instead of retrying forever.
+  - [ ] TorBox request and refresh behaviour is unchanged and the existing tests pass.
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.data.download.*'`
+  - `./gradlew :app:testDebugUnitTest`
+  - `./gradlew :app:assembleDebug`
+
+## Phase 2 — S6: Unified search
+
+### - [ ] Step S6.1: Search fan-out and streaming (`step-s6-1-search-fanout`)
+
+- **Goal:** Every enabled source is queried in parallel and partial results reach the caller as they arrive.
+- **In Scope:**
+  - `domain/search/SearchOrchestrator` fans out to `SourceRegistry.enabled()` under `supervisorScope` and emits `SearchEvent`: SourceStarted, SourceItems, SourceFailed with a typed reason, SourceDone, AllDone.
+  - Per-source timeout of 10 seconds: the child is cancelled and a failure event emitted, and the other sources continue.
+  - Global concurrency 4 and per-host concurrency 2 as a separate gate in front of adapter calls, not folded into `HostRateLimiter`.
+  - Collector cancellation cancels every child.
+  - `SourceResult` mapping: Empty becomes SourceDone with no items; Blocked, RateLimited, Refused and Error each become a SourceFailed with its own reason.
+- **Out of Scope:**
+  - Merging and provenance (S6.2), cache and filters (S6.3), UI (S6.4).
+- **Acceptance Criteria:**
+  - [ ] A slow fake source proves partial items are emitted before the slow source finishes.
+  - [ ] A source that hangs past 10 seconds emits a failure event and its siblings still complete.
+  - [ ] No more than 4 adapter calls run at once, and no more than 2 for one host.
+  - [ ] Blocked, RateLimited, Refused, Error and Empty produce distinct events; none becomes an empty success list.
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.domain.search.*'`
+  - `./gradlew :app:testDebugUnitTest`
+
+### - [ ] Step S6.2: Merge, provenance and pagination (`step-s6-2-search-merge`)
+
+- **Goal:** One result per contentKey, with every source occurrence kept and exactly one primary.
+- **In Scope:**
+  - In-memory merge keyed by `contentKey`; each result carries every source occurrence (source id, source ref, page URL, format, size).
+  - Exactly one primary per result, chosen deterministically: a canonical hash beats a provisional key, otherwise the enabled-source order decides. A later arrival never displaces the primary.
+  - Provisional and canonical keys never merge. An ebook and an audiobook never merge, even with the same title and author.
+  - A new page appends into the same key set without duplicating, and re-merging page 1 changes nothing.
+- **Out of Scope:**
+  - Room writes, fuzzy "also available as audiobook" suggestions, tag movement.
+- **Acceptance Criteria:**
+  - [ ] Two adapters returning the same MD5 produce one result with two occurrences and one primary.
+  - [ ] A provisional Z-Library item and a LibGen item with the same title and author stay two results.
+  - [ ] An ebook and an audiobook with the same title and author stay two results.
+  - [ ] Page 2 adds only keys page 1 did not have.
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.domain.search.*'`
+  - `./gradlew :app:testDebugUnitTest`
+
+### - [ ] Step S6.3: Cache, filters and degraded detection (`step-s6-3-search-cache`)
+
+- **Goal:** Repeated searches cost nothing for ten minutes, filters reach the sources that support them, and a silent source is reported as degraded.
+- **In Scope:**
+  - A 10-minute in-memory cache keyed by query plus filters plus the enabled source set, with an injectable clock. No disk cache, no Room rows.
+  - A filter model (media type, format, language, year, source) applied as source parameters where the adapter supports them and client-side otherwise.
+  - A manual Refresh bypasses the cache and replaces the entries.
+  - A source returning zero items from a non-empty page is recorded DEGRADED through `SourceStateRepository`.
+- **Out of Scope:**
+  - Persisted search history, UI (S6.4).
+- **Acceptance Criteria:**
+  - [ ] A second identical search inside 10 minutes makes no adapter call; after expiry it does.
+  - [ ] A different filter or source set misses the cache.
+  - [ ] A filter is never claimed to be sent to a source that does not support it.
+  - [ ] Zero items from a non-empty page writes DEGRADED; a genuinely empty result does not.
+  - [ ] No search result row is written to Room.
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.domain.search.*'`
+  - `./gradlew :app:testDebugUnitTest`
+
+### - [ ] Step S6.4: Search screen and add to library (`step-s6-4-search-screen`)
+
+- **Goal:** A user searches from the app, sees partial results with provenance, and adds one to the library.
+- **In Scope:**
+  - `ui/search/SearchScreen` and its ViewModel: query field, enabled-source chips, streamed partial results, provenance and "also on" badges, per-source status (blocked, refused, rate limited, failed), pagination, and a visible Refresh instead of pull-to-refresh.
+  - An e-ink variant of the same screen: no animation, no ripple, static status text, high contrast.
+  - The scaffold Home content is replaced by the search entry and existing navigation keeps working.
+  - `domain/library/AddToLibrary`: one `AssetMergeRepository.insertOrMerge` call, then either `DownloadController.start` or a REMOTE asset. A refusal returns a visible message and writes nothing.
+  - A blocked source shows as blocked with a retry action. No verification screen appears, because the WebView path is deferred (§12).
+- **Out of Scope:**
+  - The result detail screen and the library screen (S8), the Downloads screen and the TorBox file picker (S7).
+- **Acceptance Criteria:**
+  - [ ] ViewModel state tests prove partial results, per-source statuses and pagination state.
+  - [ ] Adding a fresh result writes exactly one Work, one Asset and one primary AssetSource; adding a second result with the same hash merges instead of duplicating.
+  - [ ] Adding a LibGen ebook enqueues an HTTP job; adding an audiobook with no TorBox key leaves a REMOTE asset and offers the magnet.
+  - [ ] The e-ink variant uses the same composable with static progress and no animated modifiers, and the existing e-ink tests pass.
+  - [ ] Manual on device: search a title, watch partial results arrive, add one, see it queued.
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.domain.*' --tests 'com.goldrift.librora.ui.*'`
+  - `./gradlew :app:testDebugUnitTest`
+  - `./gradlew :app:assembleDebug`
+
+## Phase 3 and later
+
+Contracts are expanded into the format above just before each phase starts. Until then these are scope outlines.
+
+- [ ] **S7 — Downloads screen.** Goal: active, queued, paused and failed jobs are visible and controllable in both themes. Scope outline: `ui/downloads` over the job flows, progress, pause, cancel, retry, resume after the FGS timeout, notification-denied path, the TorBox file picker for one audio file, and e-ink static percentage. Out of scope: notification redesign.
+- [ ] **S8 — Library.** Import, tags, sort and filter, open, export and delete, plus the result detail screen that S6.4 leaves out.
+- [ ] **S9 — E-ink completion.** Device detection and the screenshot pass, closing the gaps the earlier screens leave.
+- [ ] **S10 — Settings, source health, backup and the in-app updater.** §3.11, §3.12 and the encrypted export/import container.
+- [ ] **S11 — Hardening.** Redaction proof across every persisted field, `allowBackup=false`, TLS, SSRF, legal notices and failure handling (§3.13).
+- [ ] **S12 — Device matrix and contract tests.** §5 fixtures, engine tests, UI tests and the manual matrix.
+- [ ] **S13 — Release.** §3.15 workflow, `latest.json`, checksums, GitHub release and Obtainium instructions.
 
 ## 1. What this app is
 
-A native Android client that searches five sources, downloads ebook and audiobook files, and keeps a local library. It does not read or play the files; it opens them in the user's chosen external app. It does not host content, run a server, or require an account.
+A native Android client that searches three sources now, downloads ebook and audiobook files, and keeps a local library. It does not read or play the files; it opens them in the user's chosen external app. It does not host content, run a server, or require an account.
 
 App name: Librora. Application id: com.goldrift.librora.
 
@@ -26,10 +220,10 @@ Sources:
 
 | Source | Kind | Transport | Credentials |
 | --- | --- | --- | --- |
-| Anna's Archive | Ebooks | HTML scrape, DDoS-Guard | None (slow downloads only) |
+| Anna's Archive | Ebooks | HTML scrape, DDoS-Guard | None (deferred, §12) |
 | Library Genesis | Ebooks | HTML scrape, direct get.php | None |
 | Z-Library | Ebooks | HTML scrape, DiamWall PoW | None (anonymous limits) |
-| WeLib | Ebooks | HTML scrape, Cloudflare | None |
+| WeLib | Ebooks | HTML scrape, Cloudflare | None (deferred, §12) |
 | AudiobookBay | Audiobooks | HTML scrape, magnet/info hash | None |
 
 TorBox is the only credentialed service. It is used only to turn an AudiobookBay magnet into a download. If no TorBox API key is set, the app copies the magnet or opens an external torrent client.
@@ -49,8 +243,8 @@ TorBox is the only credentialed service. It is used only to turn an AudiobookBay
 | E-ink | Full profile, manual plus automatic detection |
 | Secrets | Keystore-encrypted, redacted, excluded from backups |
 | AudiobookBay | Full search plus detail plus local magnet |
-| Sources | All five; gated sources marked experimental |
-| Challenges | WebView-assisted plus native DiamWall PoW |
+| Sources | LibGen, Z-Library and AudiobookBay now; Anna's Archive and WeLib deferred (§12) |
+| Challenges | Native DiamWall 503 PoW now; the WebView-assisted path is deferred with Anna's Archive and WeLib (§12) |
 | Search | Unified All, parallel fan-out, merge by media type and hash |
 | Background work | Foreground dataSync service plus WorkManager reconciliation; no 30-second WorkManager polling |
 | Stack | Single module, package-by-feature, Hilt, Room, OkHttp, Jsoup, Coil, DataStore, Navigation Compose, Material3 1.5.0 |
@@ -228,6 +422,8 @@ Strategies by source:
 - LibGen: no challenge path.
 
 WebView rules: one challenge at a time; per-host single-flight; 5-second queue wait; visible fallback on e-ink with a large high-contrast button; no cookie logging; clear the WebView cookie jar after a solve and disable third-party cookies; cache HTML only, never credentials or cookies.
+
+Deferred: the WebView-assisted path, the visible verification screen and the two DDoS-Guard and Cloudflare sources. Anna's Archive and WeLib are out of the current scope (§12). Z-Library's native 503 tier is implemented; its browser-only tier reports blocked and experimental.
 
 ### 3.7 Download engine
 
@@ -469,12 +665,11 @@ Checksum rules:
 
 Fixtures:
 
-- Anna's Archive search and detail pages
 - LibGen table layouts (li and legacy)
-- Z-Library search cards, book page, DiamWall 503 page and v2/513 page
-- WeLib cards and book page
+- Z-Library search cards, book page, DiamWall 503 page and browser-only v2 page
 - AudiobookBay search and detail pages, including the /audio-books alias
 - SLUM service pages, including hostile private-IP and loopback hosts
+- Anna's Archive and WeLib pages travel with their deferred sources (§12)
 
 Contract tests:
 
@@ -494,7 +689,7 @@ Engine tests:
 - Checksum mismatch, cancel and restart, revoked SAF permission
 - Dedup merge transaction: same md5 across sources, Z-Library provisional to md5 fold, audiobook BTIH to BTIH:fileId promotion, primary-source retention, job collision, ebook versus audiobook, filename collision
 - Backup export, wipe and import round-trip, including SAF URI semantics after reinstall
-- DiamWall 503 deterministic solve; v2/513 tier uses WebView or is marked blocked
+- DiamWall 503 deterministic solve; the browser-only tier is marked blocked and experimental
 - Search merge and pagination dedup
 
 UI tests:
@@ -508,7 +703,7 @@ UI tests:
 Manual matrix:
 
 - Boox Android 11, 13 and 16; Meebook; a normal phone; an API 26 emulator
-- No GMS, airplane mode, slow network, storage full, revoked SAF, expired TorBox link, invalid API key, TorBox at limit, ABB domain down, Cloudflare interactive challenge
+- No GMS, airplane mode, slow network, storage full, revoked SAF, expired TorBox link, invalid API key, TorBox at limit, ABB domain down, Z-Library browser-only mirror
 - FGS 6 h timeout, notifications denied, old System WebView on Boox Android 11
 
 ## 6. Risks and mitigations
@@ -541,7 +736,7 @@ M2: LibGen and AudiobookBay adapters; ABB search, detail, magnet builder; no Tor
 
 M3: TorBox pipeline, foreground download service, SAF writer, resume and verification.
 
-M4: Anna's Archive, WeLib and Z-Library adapters; challenge solver; native DiamWall PoW.
+M4: Z-Library adapter and the native DiamWall 503 solver; ebook download request source and link refresher. Anna's Archive and WeLib deferred (§12).
 
 M5: unified search, merge, provenance, filters, pagination, in-memory cache.
 
@@ -553,10 +748,10 @@ M8: security hardening, redaction, device matrix, e-ink screenshots, release.
 
 ## 8. Definition of done
 
-- A user can search all five sources, see partial results as they arrive, and open a result from any source.
+- A user can search the enabled sources, see partial results as they arrive, and open a result from any of them.
 - A LibGen ebook downloads directly, resumes and verifies.
-- An Anna's Archive or WeLib ebook downloads through the WebView challenge path, or reports blocked with the visible verification screen.
-- A Z-Library ebook downloads after the native DiamWall 503 solve, or reports blocked for the v2/513 tier, or shows the mirror's refusal.
+- A Z-Library ebook downloads after the native DiamWall 503 solve, or reports blocked for the browser-only tier, or shows the mirror's refusal.
+- Anna's Archive and WeLib are deferred: no step claims them (§12).
 - An AudiobookBay result on a fresh install with no TorBox API key offers copy magnet or open external client.
 - With a valid TorBox API key, the same result is created on TorBox with a form-encoded magnet, polled, linked, one selected audio file downloaded to the SAF folder, verified by size/format/fileMd5, and added to the library.
 - The same audiobook is not created twice on TorBox; a failed torrent is deleted and a cached one is reused; a cold BTIH cache falls back to find_by_hash.
@@ -625,6 +820,8 @@ From the design review:
 - Zip of multi-file audiobooks and chapter extraction are deferred to v2.
 - Whether to ship a debug "source inspector" screen for parser development.
 - Generate the Librora signing keystore and add the four LIBRORA_* GitHub secrets before the first release.
+- Z-Library anonymous download page: the captures hold the card `download` attribute and the book-page link but no live `/dl` response. Capture a real one before S5.2 closes, or state in the parser that both link forms are accepted.
+- Z-Library search path and pagination form come from the Wayback capture; confirm them against a live 503-tier mirror during S5.2 and record the result in the fixture README.
 
 ## 11. Review resolution
 
@@ -641,3 +838,21 @@ An independent review found one blocker and seven high-severity issues. All are 
 - Medium: SAF/Room atomicity, SLUM SSRF, versionCode collisions, updater manifest host and downgrade, test gaps, TorBox dedup cost and DoD over-commit are fixed in 3.4, 3.7, 3.12, 3.15, 5 and 8.
 
 Follow-up verification: **approve**. S0 and S1 are go. Six follow-up inconsistencies are fixed in place: fileMd5 scope for audiobooks, BTIH-to-BTIH:fileId promotion, primary-source and job collision rules, in-memory search rows, the dataSync open item, and the backup open item.
+
+## 12. Deferred
+
+Anna's Archive and WeLib, and the WebView-assisted challenge path, are out of the current scope. Everything else in §3 still describes them so the design does not have to be redone later.
+
+What is deferred:
+
+- Anna's Archive and WeLib adapters, one parser file each, plus their fixtures. Their search pages carry metadata; a download also needs the item page parsed for the file link.
+- The WebView-assisted challenge path: a `ChallengePageFetcher` seam behind Android WebView, the visible verification Activity, the 10-minute HTML cache, per-host single-flight, the 5-second queue wait and the cookie-jar clearing rules in §3.6.
+- The DDoS-Guard and Cloudflare tiers, which are the only reason that path exists today.
+- The Z-Library DiamWall browser-only tier. It needs the WebView path, so those mirrors report blocked and experimental. The native 503 tier does not depend on it.
+
+Until a step implements them:
+
+- `SourceRegistry` reports LibGen, Z-Library and AudiobookBay.
+- The app calls itself a three-source client in the UI, the README and the release notes, not five.
+- No step, acceptance criterion or DoD bullet claims an Anna's Archive or WeLib download.
+- A challenge that needs a browser is reported as blocked with a retry, never as no results.
