@@ -30,11 +30,13 @@ internal suspend fun seedTorBoxAsset(
     assetId: String = TORBOX_ASSET_ID,
     contentKey: String = TORBOX_ASSET_KEY,
     format: AssetFormat = AssetFormat.M4B,
+    workId: String = TORBOX_WORK_ID,
+    title: String = "Dune",
 ): Asset {
     database.workDao().insert(
         Work(
-            id = TORBOX_WORK_ID,
-            title = "Dune",
+            id = workId,
+            title = title,
             author = "Frank Herbert",
             year = 1965,
             createdAt = NOW,
@@ -43,7 +45,7 @@ internal suspend fun seedTorBoxAsset(
     )
     val asset = Asset(
         id = assetId,
-        workId = TORBOX_WORK_ID,
+        workId = workId,
         mediaType = MediaType.AUDIOBOOK,
         format = format,
         canonicalHashType = HashType.BTIH,
@@ -63,8 +65,11 @@ internal suspend fun seedTorBoxJob(
     state: DownloadState = DownloadState.TORBOX_DOWNLOADING,
     torrentId: Long? = TORBOX_TORRENT_ID,
     fileId: Long? = TORBOX_FILE_ID,
+    workId: String = TORBOX_WORK_ID,
 ): DownloadJob {
-    if (database.assetDao().getById(assetId) == null) seedTorBoxAsset(database, assetId = assetId)
+    if (database.assetDao().getById(assetId) == null) {
+        seedTorBoxAsset(database, assetId = assetId, workId = workId)
+    }
     val job = DownloadJob(
         id = jobId,
         assetId = assetId,

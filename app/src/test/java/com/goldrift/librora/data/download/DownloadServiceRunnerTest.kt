@@ -461,6 +461,90 @@ class DownloadServiceRunnerTest {
         assertEquals(DownloadState.CANCELLED, job(TORBOX_JOB_ID).state)
     }
 
+    @Test
+    fun twoTorBoxJobsOnTheSameResolvedHostDoNotStreamTogether() = runBlocking {
+        settings.setDownloadConcurrency(2)
+        seedReadyTorBoxJob(jobId = TORBOX_JOB_A, workId = "work-torbox-a", file = "a")
+        seedReadyTorBoxJob(jobId = TORBOX_JOB_B, workId = "work-torbox-b", file = "b")
+        val links = mapOf(TORBOX_JOB_A to LINK_TORBOX_A, TORBOX_JOB_B to LINK_TORBOX_B)
+        val transport = ServiceTransport { audioResponse() }
+        links.values.forEach { transport.hold(it) }
+        val runner = runner(transport) { job, _ -> audioRequest(job, links.getValue(job.id)) }
+        runner.attach(foreground)
+
+        val drain = launch { runner.handle(DownloadServiceAction.Start()) }
+        val first = withTimeout(5_000) { transport.arrivals.receive() }
+        assertEquals(CDN_HOST, DownloadConcurrencyPolicy.hostOf(first.url))
+        assertNull(withTimeoutOrNull(300) { transport.arrivals.receive() })
+
+        transport.release(first.url)
+        drain.join()
+
+        assertEquals(1, transport.requests.size)
+        val streamed = links.entries.single { it.value == first.url }.key
+        val parked = if (streamed == TORBOX_JOB_A) TORBOX_JOB_B else TORBOX_JOB_A
+        assertEquals(DownloadState.COMPLETE, job(streamed).state)
+        assertEquals(DownloadState.READY, job(parked).state)
+    }
+
+    @Test
+    fun twoTorBoxJobsOnDifferentResolvedHostsStreamAtOnce() = runBlocking {
+        settings.setDownloadConcurrency(2)
+        seedReadyTorBoxJob(jobId = TORBOX_JOB_A, workId = "work-torbox-a", file = "a")
+        seedReadyTorBoxJob(jobId = TORBOX_JOB_B, workId = "work-torbox-b", file = "b")
+        val links = mapOf(TORBOX_JOB_A to LINK_TORBOX_A, TORBOX_JOB_B to LINK_TORBOX_C)
+        val transport = ServiceTransport { audioResponse() }
+        links.values.forEach { transport.hold(it) }
+        val runner = runner(transport) { job, _ -> audioRequest(job, links.getValue(job.id)) }
+        runner.attach(foreground)
+
+        val drain = launch { runner.handle(DownloadServiceAction.Start()) }
+        val first = withTimeout(5_000) { transport.arrivals.receive() }
+        val second = withTimeout(5_000) { transport.arrivals.receive() }
+
+        assertEquals(
+            setOf(CDN_HOST, STORE_HOST),
+            setOfNotNull(
+                DownloadConcurrencyPolicy.hostOf(first.url),
+                DownloadConcurrencyPolicy.hostOf(second.url),
+            ),
+        )
+        transport.release(first.url)
+        transport.release(second.url)
+        drain.join()
+
+        assertEquals(DownloadState.COMPLETE, job(TORBOX_JOB_A).state)
+        assertEquals(DownloadState.COMPLETE, job(TORBOX_JOB_B).state)
+    }
+
+    private suspend fun seedReadyTorBoxJob(jobId: String, workId: String, file: String) {
+        seedTorBoxAsset(
+            database = database,
+            assetId = "asset-$jobId",
+            contentKey = "AUDIOBOOK:BTIH:$BOOK_HASH:$file",
+            workId = workId,
+        )
+        seedTorBoxJob(
+            database = database,
+            jobId = jobId,
+            assetId = "asset-$jobId",
+            state = DownloadState.READY,
+        )
+    }
+
+    private fun audioRequest(job: DownloadJob, link: String): DownloadRequest = DownloadRequest(
+        jobId = job.id,
+        link = link,
+        fileName = TORBOX_FILE_NAME,
+        expectedSize = AUDIO_SIZE,
+    )
+
+    private fun audioResponse(): DownloadStreamResponse = streamResponse(
+        status = 200,
+        headers = mapOf("Content-Length" to AUDIO_SIZE.toString()),
+        body = AUDIO_BYTES.inputStream(),
+    )
+
     private fun downloadingTorrents(): String = torrentArray(
         torrentJson(
             id = TORBOX_TORRENT_ID,
@@ -683,6 +767,14 @@ class DownloadServiceRunnerTest {
         const val LINK_A = "https://$A_HOST/job-a.epub"
         const val LINK_B = "https://$B_HOST/job-b.epub"
         const val LINK_C = "https://$C_HOST/job-c.epub"
+
+        const val TORBOX_JOB_A = "job-torbox-a"
+        const val TORBOX_JOB_B = "job-torbox-b"
+        const val CDN_HOST = "cdn.test"
+        const val STORE_HOST = "store.test"
+        const val LINK_TORBOX_A = "https://$CDN_HOST/Dune.m4b"
+        const val LINK_TORBOX_B = "https://$CDN_HOST/Other.m4b"
+        const val LINK_TORBOX_C = "https://$STORE_HOST/Other.m4b"
 
         fun hash(index: Int): String = "%032x".format(index)
     }

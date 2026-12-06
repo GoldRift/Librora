@@ -248,8 +248,26 @@ class DownloadServiceRunner(
             blocked += job.id
             return
         }
-        val wifiOnly = settings.snapshot.first().downloadWifiOnly
-        val outcome = engine.download(request.copy(wifiOnly = wifiOnly)) { updated ->
+        val contentKey = assets.getById(job.assetId)?.contentKey ?: run {
+            blocked += job.id
+            return
+        }
+        val snapshot = settings.snapshot.first()
+        // A TorBox link is resolved per run, so its host is only known now: the one-per-host rule
+        // is re-checked here, and a job whose host is busy parks until the next start.
+        val slot = DownloadSlot(
+            jobId = job.id,
+            contentKey = contentKey,
+            host = DownloadConcurrencyPolicy.hostOf(request.link),
+        )
+        val busy = DownloadConcurrencyPolicy.refusalFor(slot, activeSlots(), snapshot.downloadConcurrency)
+        if (busy != null) {
+            blocked += job.id
+            return
+        }
+        runs[job.id]?.slot = slot
+        controller.occupy(slot)
+        val outcome = engine.download(request.copy(wifiOnly = snapshot.downloadWifiOnly)) { updated ->
             // The engine persists every chunk; only a whole percentage may touch the notification.
             runCatching { repaint(updated, eink) }
         }
@@ -308,7 +326,7 @@ class DownloadServiceRunner(
 
     private suspend fun slotOf(job: DownloadJob): DownloadSlot? {
         val asset = assets.getById(job.assetId) ?: return null
-        // A signed link is never persisted, so the host is only known while the screen holds a slot.
+        // A signed link is never persisted, so the host comes from a slot the screen or a run holds.
         val host = controller.activeSlots().firstOrNull { it.jobId == job.id }?.host
         return DownloadSlot(job.id, asset.contentKey, host)
     }
@@ -319,7 +337,7 @@ class DownloadServiceRunner(
         if (runs.isEmpty() && !drainLock.isLocked) foreground?.stop()
     }
 
-    private class Run(val slot: DownloadSlot) {
+    private class Run(var slot: DownloadSlot) {
         lateinit var task: Job
     }
 
