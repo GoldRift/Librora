@@ -96,6 +96,16 @@ class AbbSourceAdapterTest {
     }
 
     @Test
+    fun aBrokenSearchPageIsAnError() = runBlocking {
+        val transport = AbbTransport { request -> abbResponse(request.url, body = NOT_ABB_PAGE) }
+        val adapter = abbAdapter(transport)
+
+        val result = adapter.search(SourceSearchRequest(query = "dune"))
+
+        assertTrue((result as SourceResult.Error).cause is AbbParseException)
+    }
+
+    @Test
     fun aSearchPageWithoutResultsIsEmpty() = runBlocking {
         val transport = servingFixture("search_empty.html")
         val adapter = abbAdapter(transport)
