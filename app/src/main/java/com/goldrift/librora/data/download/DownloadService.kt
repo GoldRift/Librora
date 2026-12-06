@@ -51,7 +51,12 @@ class DownloadService : Service() {
     }
 
     /** The dataSync quota is spent: park the offsets, drop the foreground and end the service. */
-    override fun onTimeout(startId: Int) {
+    override fun onTimeout(startId: Int) = handleQuotaSpent()
+
+    /** API 35 dispatches the exhausted type with the timeout; both overloads share one handler. */
+    override fun onTimeout(startId: Int, fgsType: Int) = handleQuotaSpent()
+
+    private fun handleQuotaSpent() {
         scope.launch {
             runCatching { runner.timeout() }
             stopSelf()
@@ -114,9 +119,17 @@ class DownloadService : Service() {
                 jobId?.let { putExtra(EXTRA_JOB_ID, it) }
             }
 
-        /** The one path that asks for a foreground service: the user asked for a download. */
-        fun start(context: Context, jobId: String? = null) {
+        /**
+         * The one path that asks for a foreground service: the user asked for a download. False
+         * means the platform refused the start, which the spent dataSync quota and a background
+         * start both do: the job stays queued and the Downloads screen offers Resume.
+         */
+        fun start(context: Context, jobId: String? = null): Boolean = try {
             context.startForegroundService(intent(context, DownloadServiceAction.ACTION_START, jobId))
+            true
+        } catch (refused: IllegalStateException) {
+            // ForegroundServiceStartNotAllowedException on API 31+, which extends this one.
+            false
         }
     }
 }
