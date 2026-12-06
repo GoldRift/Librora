@@ -5,6 +5,7 @@ import com.goldrift.librora.core.model.SourceId
 data class SourceSearchRequest(
     val query: String,
     val page: Int = 1,
+    val filters: SearchFilters = SearchFilters.NONE,
 ) {
     init {
         require(query.isNotBlank()) { "A source search query must not be blank" }
@@ -21,6 +22,12 @@ data class SourceSearchRequest(
 interface SourceAdapter {
     val sourceId: SourceId
     val capabilities: Set<SourceCapability>
+
+    /**
+     * The filter dimensions this adapter maps onto its own search parameters. A dimension it does
+     * not declare is stripped from its request and applied to its items client-side instead.
+     */
+    val searchFilterDimensions: Set<FilterDimension> get() = emptySet()
 
     fun supports(capability: SourceCapability): Boolean = capability in capabilities
 

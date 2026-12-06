@@ -6,6 +6,7 @@ import com.goldrift.librora.core.model.AssetFormat
 import com.goldrift.librora.core.model.HashType
 import com.goldrift.librora.core.model.MediaType
 import com.goldrift.librora.core.model.SourceId
+import com.goldrift.librora.data.sources.FilterDimension
 import com.goldrift.librora.data.sources.SourceAdapter
 import com.goldrift.librora.data.sources.SourceCapability
 import com.goldrift.librora.data.sources.SourceItem
@@ -13,6 +14,11 @@ import com.goldrift.librora.data.sources.SourceRegistry
 import com.goldrift.librora.data.sources.SourceResult
 import com.goldrift.librora.data.sources.SourceSearchRequest
 import com.goldrift.librora.data.sources.SourceStateRepository
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -64,6 +70,7 @@ internal fun md5Item(
 
 internal class FakeSearchAdapter(
     override val sourceId: SourceId,
+    override val searchFilterDimensions: Set<FilterDimension> = emptySet(),
     private val respond: suspend (SourceSearchRequest) -> SourceResult,
 ) : SourceAdapter {
     override val capabilities: Set<SourceCapability> =
@@ -114,4 +121,19 @@ internal class FakeSourceStateDao(initial: List<SourceState>) : SourceStateDao {
     override suspend fun getAll(): List<SourceState> = rows.values.sortedBy { it.sourceId }
 
     override fun observeAll(): Flow<List<SourceState>> = flowOf(rows.values.sortedBy { it.sourceId })
+}
+
+/** Drives time by hand so expiry is proven from the injected clock instead of a real wait. */
+internal class MutableClock(
+    private var now: Instant = Instant.parse("2026-02-01T12:00:00Z"),
+) : Clock() {
+    override fun getZone(): ZoneId = ZoneOffset.UTC
+
+    override fun withZone(zone: ZoneId): Clock = this
+
+    override fun instant(): Instant = now
+
+    fun advanceBy(duration: Duration) {
+        now = now.plus(duration)
+    }
 }
