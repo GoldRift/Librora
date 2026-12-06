@@ -27,14 +27,37 @@ internal fun searchRegistry(
     ),
 )
 
-internal fun searchItem(sourceId: SourceId, title: String): SourceItem = SourceItem(
+internal fun searchItem(sourceId: SourceId, title: String, author: String? = null): SourceItem =
+    SourceItem(
+        sourceId = sourceId,
+        sourceRef = "ref-" + title.replace(' ', '-'),
+        sourceUrl = "https://example.invalid/$title",
+        title = title,
+        author = author,
+        mediaType = MediaType.EBOOK,
+        format = AssetFormat.EPUB,
+        hashType = HashType.NONE,
+    )
+
+internal fun md5Item(
+    sourceId: SourceId,
+    md5: String,
+    sourceRef: String = md5,
+    title: String = "Dune",
+    author: String? = "Frank Herbert",
+    mediaType: MediaType = MediaType.EBOOK,
+    format: AssetFormat = if (mediaType == MediaType.EBOOK) AssetFormat.EPUB else AssetFormat.M4B,
+): SourceItem = SourceItem(
     sourceId = sourceId,
-    sourceRef = "ref-" + title.replace(' ', '-'),
-    sourceUrl = "https://example.invalid/$title",
+    sourceRef = sourceRef,
+    sourceUrl = "https://example.invalid/$sourceRef",
     title = title,
-    mediaType = MediaType.EBOOK,
-    format = AssetFormat.EPUB,
-    hashType = HashType.NONE,
+    author = author,
+    mediaType = mediaType,
+    format = format,
+    sizeBytes = 1_048_576,
+    hashType = HashType.MD5,
+    hashValue = md5,
 )
 
 internal class FakeSearchAdapter(
