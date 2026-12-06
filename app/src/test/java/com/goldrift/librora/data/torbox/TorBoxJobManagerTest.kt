@@ -14,6 +14,7 @@ import com.goldrift.librora.core.model.DownloadState
 import com.goldrift.librora.core.model.HashType
 import com.goldrift.librora.core.model.MediaType
 import com.goldrift.librora.domain.library.AssetMergeRepository
+import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -345,6 +346,16 @@ class TorBoxJobManagerTest {
             assertNull(state, database.torBoxTorrentCacheDao().getByInfoHash(HASH))
             assertNotNull(state, polled.job.errorMessage)
         }
+    }
+
+    @Test
+    fun theManagerIsASingletonSoEveryCallerSharesTheCreateMutex() {
+        // The one-add-per-hash mutex lives on the instance: two instances would each reach
+        // createtorrent for the same hash, so the scope is what makes the guard hold.
+        assertNotNull(
+            "TorBoxJobManager must be @Singleton",
+            TorBoxJobManager::class.java.getAnnotation(Singleton::class.java),
+        )
     }
 
     @Test

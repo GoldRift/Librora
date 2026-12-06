@@ -14,6 +14,7 @@ import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -57,7 +58,11 @@ sealed interface TorBoxPollOutcome {
  *
  * It owns no loop, notification or Android service. The foreground download service calls [poll]
  * and waits [nextPollDelayMillis] between calls.
+ *
+ * The one-add-per-hash mutex lives on this instance, so the instance is a singleton: a second one
+ * would hold its own mutex and both could reach createtorrent for the same hash.
  */
+@Singleton
 class TorBoxJobManager @Inject constructor(
     private val client: TorBoxClient,
     private val database: LibroraDatabase,
