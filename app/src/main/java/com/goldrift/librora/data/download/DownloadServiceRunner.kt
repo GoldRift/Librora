@@ -221,8 +221,14 @@ class DownloadServiceRunner(
                     return
                 }
                 // A torrent with several audio files waits for the picker on the Downloads screen.
-                is TorBoxPollOutcome.ChoiceRequired -> return
-                is TorBoxPollOutcome.Failed -> return
+                is TorBoxPollOutcome.ChoiceRequired -> {
+                    finish(outcome.job, eink)
+                    return
+                }
+                is TorBoxPollOutcome.Failed -> {
+                    finish(outcome.job, eink)
+                    return
+                }
                 TorBoxPollOutcome.Gone -> return
             }
             repaint(current, eink)

@@ -4,6 +4,7 @@ import android.content.Context
 import com.goldrift.librora.core.database.LibroraDatabase
 import com.goldrift.librora.data.settings.LibroraSettings
 import com.goldrift.librora.data.torbox.TorBoxClient
+import com.goldrift.librora.data.torbox.TorBoxJobManager
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -81,14 +82,37 @@ object DownloadModule {
         network = network,
     )
 
-    /**
-     * The service that runs the downloads adapts these intents when it lands; until then the
-     * notification carries its text and no button, and every action still works from the screen.
-     */
+    /** The task the service runs. It is unscoped: each service instance owns its own runs. */
+    @Provides
+    fun provideDownloadServiceRunner(
+        database: LibroraDatabase,
+        controller: DownloadController,
+        engine: DownloadEngine,
+        torbox: TorBoxJobManager,
+        requests: DownloadRequestSource,
+        settings: LibroraSettings,
+        notifications: DownloadNotifications,
+    ): DownloadServiceRunner = DownloadServiceRunner(
+        database = database,
+        controller = controller,
+        engine = engine,
+        torbox = torbox,
+        requests = requests,
+        settings = settings,
+        notifications = notifications,
+    )
+
     @Provides
     @Singleton
-    fun provideDownloadActionIntents(): DownloadActionIntents =
-        DownloadActionIntents { _, _ -> null }
+    fun provideDownloadRequestSource(
+        client: TorBoxClient,
+        database: LibroraDatabase,
+    ): DownloadRequestSource = TorBoxDownloadRequestSource(client, database)
+
+    @Provides
+    @Singleton
+    fun provideDownloadActionIntents(@ApplicationContext context: Context): DownloadActionIntents =
+        DownloadServiceActionIntents(context)
 
     @Provides
     @Singleton
