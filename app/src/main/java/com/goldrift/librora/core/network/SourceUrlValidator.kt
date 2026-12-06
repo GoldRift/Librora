@@ -46,6 +46,16 @@ class SourceUrlValidator(
     private val dnsResolver: DnsResolver = SystemDnsResolver(),
 ) {
     fun validate(rawUrl: String): UrlValidation {
+        val structural = validateStructure(rawUrl)
+        if (structural !is UrlValidation.Valid) return structural
+
+        val url = structural.url
+        if (isIpLiteral(url.host)) return structural
+        return validateResolvedHost(url)
+    }
+
+    /** Scheme, host and literal address checks that need no DNS, for offline restores. */
+    fun validateStructure(rawUrl: String): UrlValidation {
         if (hasEmptyAuthority(rawUrl)) {
             return UrlValidation.Refused(UrlRefusalReason.EMPTY_HOST)
         }
@@ -66,7 +76,7 @@ class SourceUrlValidator(
             return UrlValidation.Refused(UrlRefusalReason.EMPTY_HOST)
         }
 
-        if (url.host.contains(':') || IPV4_LITERAL.matches(url.host)) {
+        if (isIpLiteral(url.host)) {
             val literal = try {
                 InetAddress.getByName(url.host)
             } catch (_: UnknownHostException) {
@@ -74,8 +84,11 @@ class SourceUrlValidator(
             }
             return checkAddress(url, literal)
         }
-        return validateResolvedHost(url)
+        return UrlValidation.Valid(url)
     }
+
+    private fun isIpLiteral(host: String): Boolean =
+        host.contains(':') || IPV4_LITERAL.matches(host)
 
     private fun validateResolvedHost(url: HttpUrl): UrlValidation {
         val addresses = try {

@@ -164,6 +164,31 @@ class SlumMirrorCatalogueTest {
     }
 
     @Test
+    fun hostilePersistedMirrorsAreDroppedAndSafeOnesSurvive() = runTest {
+        val file = File(temporaryFolder.newFolder(), "slum_mirrors.txt")
+        val lines = listOf(
+            persistedMirror("https://user:pass@annas-userinfo.example/", "annas-userinfo.example"),
+            persistedMirror("https://annas-port.example:8443/", "annas-port.example"),
+            persistedMirror("https://10.0.1.5/", "10.0.1.5"),
+            persistedMirror("https://127.0.0.1/", "127.0.0.1"),
+            persistedMirror("https://169.254.10.10/", "169.254.10.10"),
+            persistedMirror("https://[::1]/", "::1"),
+            persistedMirror("https://annas-safe.example/", "annas-safe.example"),
+        )
+        file.writeText(SlumMirrorCodec.encode(lines))
+        val transport = SlumTransport(
+            fixturePages(),
+            failing = MirrorService.entries.toMutableSet(),
+        )
+        val catalogue = buildCatalogue(transport, store = FileSlumMirrorStore(file))
+
+        val restored = catalogue.mirrors()
+
+        assertEquals(listOf("annas-safe.example"), restored.map { it.host })
+        assertEquals("https://annas-safe.example/", restored.single().url)
+    }
+
+    @Test
     fun corruptPersistedDataIsIgnoredInsteadOfCrashing() = runTest {
         val file = File(temporaryFolder.newFolder(), "slum_mirrors.txt")
         file.writeText("not a mirror\nannas\t\thttps://not-https\tbogus\tbogus\t\n")
@@ -175,4 +200,14 @@ class SlumMirrorCatalogueTest {
 
         assertEquals(emptyList<SlumMirror>(), catalogue.mirrors())
     }
+
+    private fun persistedMirror(url: String, host: String) = SlumMirror(
+        service = MirrorService.ANNAS,
+        url = url,
+        host = host,
+        status = SlumStatus.UP,
+        protection = Protection.NONE,
+        httpStatus = 200,
+        latencyMs = 100L,
+    )
 }

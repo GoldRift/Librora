@@ -1,5 +1,7 @@
 package com.goldrift.librora.data.sources.mirror
 
+import com.goldrift.librora.core.network.SourceUrlValidator
+import com.goldrift.librora.core.network.UrlValidation
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -73,13 +75,13 @@ internal object SlumMirrorCodec {
         val httpStatus = fields[5].toIntOrNull()?.takeIf { it in HTTP_STATUS_RANGE }
         val latencyMs = fields[6].toLongOrNull()?.takeIf { it >= 0L }
 
-        if (!url.startsWith("https://") || url.any { it.isWhitespace() }) return null
-        if (host.isBlank() || host.any { it.isWhitespace() }) return null
+        val parsed = (validator.validateStructure(url) as? UrlValidation.Valid)?.url ?: return null
+        if (!parsed.host.equals(host, ignoreCase = true)) return null
 
         return SlumMirror(
             service = service,
-            url = url,
-            host = host,
+            url = parsed.toString(),
+            host = parsed.host,
             status = status,
             protection = protection,
             httpStatus = httpStatus,
@@ -89,4 +91,5 @@ internal object SlumMirrorCodec {
 
     private const val FIELD_COUNT = 7
     private val HTTP_STATUS_RANGE = 100..599
+    private val validator = SourceUrlValidator()
 }

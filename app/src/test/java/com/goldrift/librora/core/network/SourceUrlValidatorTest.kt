@@ -154,6 +154,13 @@ class SourceUrlValidatorTest {
     }
 
     @Test
+    fun structuralValidationAcceptsAHostnameWithoutResolvingIt() {
+        val result = validator.validateStructure("https://missing.example/")
+
+        assertTrue(result is UrlValidation.Valid)
+    }
+
+    @Test
     fun dnsFailureIsRefused() {
         assertRefused("https://missing.example/", UrlRefusalReason.DNS_FAILURE)
     }

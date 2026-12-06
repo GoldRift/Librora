@@ -5,6 +5,8 @@ import com.goldrift.librora.core.network.HostRateLimiter
 import com.goldrift.librora.core.network.HttpRequest
 import com.goldrift.librora.core.network.HttpResponse
 import com.goldrift.librora.core.network.HttpTransport
+import com.goldrift.librora.core.network.ResponseClassifier
+import com.goldrift.librora.core.network.RetryPolicy
 import com.goldrift.librora.core.network.SourceHttpClient
 import com.goldrift.librora.core.network.SourceUrlValidator
 import java.io.IOException
@@ -66,6 +68,7 @@ internal fun buildCatalogue(
     val client = SourceHttpClient(
         validator = validator,
         rateLimiter = limiter,
+        classifier = ResponseClassifier(retryPolicy = RetryPolicy(maxAttempts = 1)),
         transport = transport,
         sleep = {},
     )
