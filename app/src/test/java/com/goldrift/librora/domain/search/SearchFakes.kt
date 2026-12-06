@@ -1,0 +1,92 @@
+package com.goldrift.librora.domain.search
+
+import com.goldrift.librora.core.database.SourceState
+import com.goldrift.librora.core.database.SourceStateDao
+import com.goldrift.librora.core.model.AssetFormat
+import com.goldrift.librora.core.model.HashType
+import com.goldrift.librora.core.model.MediaType
+import com.goldrift.librora.core.model.SourceId
+import com.goldrift.librora.data.sources.SourceAdapter
+import com.goldrift.librora.data.sources.SourceCapability
+import com.goldrift.librora.data.sources.SourceItem
+import com.goldrift.librora.data.sources.SourceRegistry
+import com.goldrift.librora.data.sources.SourceResult
+import com.goldrift.librora.data.sources.SourceSearchRequest
+import com.goldrift.librora.data.sources.SourceStateRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+
+internal fun searchRegistry(
+    vararg adapters: SourceAdapter,
+    disabled: Set<SourceId> = emptySet(),
+): SourceRegistry = SourceRegistry(
+    adapters.toSet(),
+    SourceStateRepository(
+        FakeSourceStateDao(disabled.map { SourceState(sourceId = it, enabled = false) }),
+    ),
+)
+
+internal fun searchItem(sourceId: SourceId, title: String): SourceItem = SourceItem(
+    sourceId = sourceId,
+    sourceRef = "ref-" + title.replace(' ', '-'),
+    sourceUrl = "https://example.invalid/$title",
+    title = title,
+    mediaType = MediaType.EBOOK,
+    format = AssetFormat.EPUB,
+    hashType = HashType.NONE,
+)
+
+internal class FakeSearchAdapter(
+    override val sourceId: SourceId,
+    private val respond: suspend (SourceSearchRequest) -> SourceResult,
+) : SourceAdapter {
+    override val capabilities: Set<SourceCapability> =
+        setOf(SourceCapability.SEARCH, SourceCapability.DETAIL)
+
+    val requests = mutableListOf<SourceSearchRequest>()
+
+    var completed: Boolean = false
+        private set
+
+    var cancelled: Boolean = false
+        private set
+
+    override suspend fun search(request: SourceSearchRequest): SourceResult {
+        requests += request
+        try {
+            return respond(request).also { completed = true }
+        } catch (cancellation: CancellationException) {
+            cancelled = true
+            throw cancellation
+        }
+    }
+
+    override suspend fun detail(item: SourceItem): SourceResult = SourceResult.Empty
+}
+
+internal class FakeSourceStateDao(initial: List<SourceState>) : SourceStateDao {
+    private val rows = initial.associateBy { it.sourceId }.toMutableMap()
+
+    override suspend fun insert(state: SourceState) {
+        check(rows.put(state.sourceId, state) == null) { "Duplicate ${state.sourceId}" }
+    }
+
+    override suspend fun upsert(state: SourceState) {
+        rows[state.sourceId] = state
+    }
+
+    override suspend fun update(state: SourceState) {
+        rows[state.sourceId] = state
+    }
+
+    override suspend fun deleteById(sourceId: SourceId) {
+        rows.remove(sourceId)
+    }
+
+    override suspend fun getById(sourceId: SourceId): SourceState? = rows[sourceId]
+
+    override suspend fun getAll(): List<SourceState> = rows.values.sortedBy { it.sourceId }
+
+    override fun observeAll(): Flow<List<SourceState>> = flowOf(rows.values.sortedBy { it.sourceId })
+}
