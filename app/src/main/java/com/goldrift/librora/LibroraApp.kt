@@ -8,11 +8,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.rememberNavController
 import com.goldrift.librora.core.design.LibroraTheme
 import com.goldrift.librora.data.settings.LibroraSettings
 import com.goldrift.librora.ui.LibroraNavHost
 import com.goldrift.librora.ui.onboarding.OnboardingScreen
+import com.goldrift.librora.ui.search.SearchViewModel
 import kotlinx.coroutines.launch
 
 @Composable
@@ -21,6 +23,8 @@ fun LibroraApp(settings: LibroraSettings) {
     val noticeAccepted by settings.legalNoticeAccepted.collectAsState(initial = null)
     val scope = rememberCoroutineScope()
     val navController = rememberNavController()
+    // The activity is the ViewModel owner, so the Hilt factory it installs resolves the ViewModel.
+    val searchViewModel: SearchViewModel = viewModel()
 
     val enabled = einkEnabled ?: false
 
@@ -41,6 +45,7 @@ fun LibroraApp(settings: LibroraSettings) {
             else -> {
                 LibroraNavHost(
                     navController = navController,
+                    searchViewModel = searchViewModel,
                     einkEnabled = enabled,
                     onEinkChange = { newValue -> scope.launch { settings.setEinkEnabled(newValue) } },
                 )

@@ -2,11 +2,10 @@ package com.goldrift.librora.data.sources.abb
 
 import com.goldrift.librora.core.model.AssetFormat
 import com.goldrift.librora.core.model.HashType
+import com.goldrift.librora.core.model.MagnetUri
 import com.goldrift.librora.core.model.MediaType
 import com.goldrift.librora.core.model.SourceId
 import com.goldrift.librora.data.sources.SourceItem
-import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
 import java.util.Locale
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -123,18 +122,10 @@ class AbbParser {
     fun isInfoHash(value: String): Boolean = INFO_HASH_PATTERN.matches(value.trim())
 
     /**
-     * Builds the magnet locally from the public info hash and the page title. The title is encoded
-     * for UTF-8 with spaces as `%20`, so `&`, `+`, `/`, `#`, quotes and non-ASCII stay unambiguous
-     * inside the `dn` parameter. Returns null when [infoHash] is not a 40-hex BTIH.
+     * Builds the magnet locally from the public info hash and the page title. Returns null when
+     * [infoHash] is not a 40-hex BTIH.
      */
-    fun buildMagnet(infoHash: String, title: String): String? {
-        val hash = infoHash.trim().lowercase(Locale.ROOT)
-        if (!INFO_HASH_PATTERN.matches(hash)) return null
-
-        val encodedTitle = URLEncoder.encode(title, StandardCharsets.UTF_8.name())
-            .replace("+", "%20")
-        return "magnet:?xt=urn:btih:$hash&dn=$encodedTitle"
-    }
+    fun buildMagnet(infoHash: String, title: String): String? = MagnetUri.btih(infoHash, title)
 
     private fun parseCard(card: Element): SourceItem? {
         val titleAnchor = card.selectFirst("div.postTitle h2 a[href]") ?: return null

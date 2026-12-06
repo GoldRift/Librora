@@ -23,9 +23,13 @@ data class SearchResult(
 
 /**
  * Merges streamed search pages into one result per [ContentKey]. Per-search state: create one
- * accumulator for one search and feed it every page.
+ * accumulator for one search and feed it every page. [seed] pre-loads the outcome of an earlier
+ * page, so a later page or a single-source retry merges into the keys it already returned.
  */
-class SearchResultAccumulator(enabledSourceOrder: List<SourceId>) {
+class SearchResultAccumulator(
+    enabledSourceOrder: List<SourceId>,
+    seed: List<SearchResult> = emptyList(),
+) {
     private val enabledIndex: Map<SourceId, Int> =
         enabledSourceOrder.withIndex().associate { (index, sourceId) -> sourceId to index }
 
@@ -47,6 +51,16 @@ class SearchResultAccumulator(enabledSourceOrder: List<SourceId>) {
     )
 
     private var arrivals = 0
+
+    init {
+        // Feeding the seeded occurrences back through merge keeps one arrival order and one seen set,
+        // so a re-arrival of a seeded occurrence is skipped and the primary stays the same.
+        for (result in seed) {
+            for (occurrence in result.occurrences) {
+                merge(listOf(occurrence.item))
+            }
+        }
+    }
 
     fun merge(items: List<SourceItem>): List<SearchResult> {
         for (item in items) {
