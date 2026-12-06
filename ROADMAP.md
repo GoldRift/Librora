@@ -8,7 +8,7 @@
 - [x] S3 — Implement LibGen and AudiobookBay adapters (no bot gates)
 - [x] S4 — Implement the TorBox pipeline and the foreground download service
 - [x] S5 — Z-Library, the native DiamWall solver and the ebook download path (contracts below)
-- [ ] S6 — Unified search: fan-out, merge, provenance, pagination and the Search screen (contracts below)
+- [x] S6 — Unified search: fan-out, merge, provenance, pagination and the Search screen (contracts below)
 - [ ] S7 — Build the Downloads screen: progress, controls and resume
 - [ ] S8 — Build the library: import, tags, sort/filter, open, export and delete
 - [ ] S9 — Build the full e-ink profile and device detection
@@ -176,7 +176,7 @@ LibGen already resolves a download link but nothing carries it to the engine (§
   - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.domain.search.*'`
   - `./gradlew :app:testDebugUnitTest`
 
-### - [ ] Step S6.4: Search screen and add to library (`step-s6-4-search-screen`)
+### - [x] Step S6.4: Search screen and add to library (`step-s6-4-search-screen`)
 
 - **Goal:** A user searches from the app, sees partial results with provenance, and adds one to the library.
 - **In Scope:**
