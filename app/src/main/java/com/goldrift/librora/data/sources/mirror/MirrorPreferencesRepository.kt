@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
@@ -66,7 +67,9 @@ private fun decodeHosts(value: String?): List<String> =
 
 private fun normalizeHost(value: String): String? {
     val trimmed = value.trim()
-    return trimmed.takeIf { it.isNotEmpty() && it.none { character -> character.isWhitespace() } }
+    return trimmed
+        .takeIf { it.isNotEmpty() && it.none { character -> character.isWhitespace() } }
+        ?.lowercase(Locale.ROOT)
 }
 
 private fun orderKey(service: MirrorService) =

@@ -3,6 +3,8 @@ package com.goldrift.librora.data.sources.mirror
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -102,6 +104,31 @@ class MirrorPreferencesRepositoryTest {
                 setOf("welib-two.example"),
                 repository.preferences.first().disabledFor(MirrorService.WELIB),
             )
+        }
+    }
+
+    @Test
+    fun hostsAreStoredAndReadInLowercase() = runTest {
+        withRepository { repository, dataStore ->
+            repository.setHostOrder(MirrorService.ANNAS, listOf("ANNAS-TWO.EXAMPLE", "ANNAS-ONE.EXAMPLE"))
+            repository.setHostEnabled(MirrorService.LIBGEN, "LIBGEN-TWO.EXAMPLE", false)
+
+            val written = repository.preferences.first()
+
+            assertEquals(
+                listOf("annas-two.example", "annas-one.example"),
+                written.orderFor(MirrorService.ANNAS),
+            )
+            assertEquals(setOf("libgen-two.example"), written.disabledFor(MirrorService.LIBGEN))
+
+            dataStore.edit { preferences ->
+                preferences[stringPreferencesKey("sources.mirrors.WELIB.order")] = "WELIB-ONE.EXAMPLE"
+                preferences[stringPreferencesKey("sources.mirrors.WELIB.disabled")] = "WELIB-TWO.EXAMPLE"
+            }
+            val restored = repository.preferences.first()
+
+            assertEquals(listOf("welib-one.example"), restored.orderFor(MirrorService.WELIB))
+            assertEquals(setOf("welib-two.example"), restored.disabledFor(MirrorService.WELIB))
         }
     }
 
