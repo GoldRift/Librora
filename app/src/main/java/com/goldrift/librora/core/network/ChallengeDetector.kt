@@ -29,7 +29,8 @@ class ChallengeDetector {
 
         // DiamWall answers its browser-only tier with a non-standard 517, so a 5xx body that is not
         // 503 can be that tier. Cloudflare and DDoS-Guard never appear here: they stay on 403, 429
-        // and 503.
+        // and 503. The bare `diamwall` marker is deliberately accepted on any non-challenge 5xx
+        // because the captured page links cdn.diamwall.com and ships no other reliable 5xx marker.
         if (isServerError && !isChallengeStatus) {
             if (server.contains(DIAMWALL_SERVER_MARKER)) {
                 return ChallengeSignal(ChallengeProvider.DIAMWALL, DIAMWALL_SERVER_MARKER)

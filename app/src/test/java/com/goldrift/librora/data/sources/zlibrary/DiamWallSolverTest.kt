@@ -15,7 +15,7 @@ class DiamWallSolverTest {
         val answer = solver.solve(challenge)
 
         assertEquals("AD6778374B6B57852650BB5783467A6652CF4C9497965", answer?.answer)
-        assertTrue(answer!!.elapsedSeconds >= 0)
+        assertTrue(answer!!.elapsedSeconds in 0L..60L)
     }
 
     @Test
@@ -41,6 +41,18 @@ class DiamWallSolverTest {
                 comparisonByteIndex = 11,
             ),
             maxCounter = 100,
+        )
+
+        assertNull(answer)
+    }
+
+    @Test
+    fun refusesWhenTheComparisonIndexCannotAddressTwoDigestBytes() {
+        val answer = solver.solve(
+            DiamWallChallenge(
+                seed = "B3C1D9E0A5F44B2C8D7E6F0A1B2C3D4E5F607182",
+                comparisonByteIndex = 19,
+            ),
         )
 
         assertNull(answer)

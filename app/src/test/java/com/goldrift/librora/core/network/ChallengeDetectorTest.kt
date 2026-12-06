@@ -135,6 +135,14 @@ class ChallengeDetectorTest {
                     "<script>document.cookie='c_token=1';document.cookie='c_time=1'</script></html>",
             ),
         )
+        assertNull(
+            detector.detect(
+                status = 503,
+                headers = emptyMap(),
+                body = "<html><title>Checking your browser...</title>" +
+                    "<script>JS_SHA1_NO_NODE_JS;document.cookie='c_token=1'</script></html>",
+            ),
+        )
     }
 
     @Test
