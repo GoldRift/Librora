@@ -1,7 +1,9 @@
 package com.goldrift.librora.core.network
 
 import java.io.IOException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import okhttp3.HttpUrl
 
 enum class HttpRefusalReason {
@@ -82,6 +84,14 @@ class SourceHttpClient(
             val response = try {
                 rateLimiter.withPermit(currentUrl.host) { transport.execute(hopRequest) }
             } catch (cause: IOException) {
+                currentCoroutineContext().ensureActive()
+                val decision = classifier.classifyTransportFailure(attempt)
+                if (decision.action == ResponseAction.RETRY) {
+                    val waitMillis = decision.retryDelayMillis ?: 0L
+                    if (waitMillis > 0L) sleep(waitMillis)
+                    attempt++
+                    continue@follow
+                }
                 return HttpResult.Error("Transport failure", cause = cause)
             }
 

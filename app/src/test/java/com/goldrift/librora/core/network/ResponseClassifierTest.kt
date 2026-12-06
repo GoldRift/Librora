@@ -141,6 +141,16 @@ class ResponseClassifierTest {
     }
 
     @Test
+    fun transportFailureSharesTheRetryBudgetAndJitteredBackoff() {
+        val first = classifier.classifyTransportFailure(1)
+        val exhausted = classifier.classifyTransportFailure(5)
+
+        assertEquals(ResponseAction.RETRY, first.action)
+        assertEquals(500L, first.retryDelayMillis)
+        assertEquals(ResponseAction.EXHAUSTED, exhausted.action)
+    }
+
+    @Test
     fun successCoversTwoHundreds() {
         assertEquals(ResponseAction.SUCCESS, classifier.classify(status = 200).action)
         assertEquals(ResponseAction.SUCCESS, classifier.classify(status = 204).action)

@@ -1,5 +1,7 @@
 package com.goldrift.librora.core.network
 
+import java.io.EOFException
+import java.io.IOException
 import java.net.InetAddress
 import java.net.UnknownHostException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -312,6 +314,51 @@ class SourceHttpClientTest {
             assertEquals(reason, refusal.urlRefusal)
             assertEquals(0, transport.requests.size)
         }
+    }
+
+    @Test
+    fun aTransportFailureIsRetriedBeforeSucceeding() = runTest {
+        val delays = mutableListOf<Long>()
+        var calls = 0
+        val transport = FakeTransport { request ->
+            calls += 1
+            if (calls == 1) throw IOException("connection reset") else response(request.url, 200, body = "ok")
+        }
+
+        val result = client(transport, delays).get("https://first.example/start")
+
+        assertTrue(result is HttpResult.Success)
+        assertEquals(2, transport.requests.size)
+        assertEquals(listOf(100L), delays)
+    }
+
+    @Test
+    fun transportFailuresExhaustTheFiveAttemptBudget() = runTest {
+        val delays = mutableListOf<Long>()
+        val transport = FakeTransport { throw IOException("offline") }
+
+        val result = client(transport, delays, maxAttempts = 5).get("https://first.example/start")
+
+        val error = result as HttpResult.Error
+        assertTrue(error.cause is IOException)
+        assertEquals(5, transport.requests.size)
+        assertEquals(listOf(100L, 200L, 400L, 800L), delays)
+    }
+
+    @Test
+    fun aTruncatedBodyIOExceptionIsRetriedLikeAnyTransportFailure() = runTest {
+        val delays = mutableListOf<Long>()
+        var calls = 0
+        val transport = FakeTransport { request ->
+            calls += 1
+            if (calls == 1) throw EOFException("unexpected end of stream") else response(request.url, 200, body = "ok")
+        }
+
+        val result = client(transport, delays).get("https://first.example/start")
+
+        assertTrue(result is HttpResult.Success)
+        assertEquals(2, transport.requests.size)
+        assertEquals(listOf(100L), delays)
     }
 
     private fun TestScope.client(

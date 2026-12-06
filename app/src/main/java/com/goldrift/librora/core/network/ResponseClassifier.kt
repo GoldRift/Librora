@@ -72,6 +72,21 @@ class ResponseClassifier(
         )
     }
 
+    /** A transport failure has no status. It shares the response budget and jittered backoff. */
+    fun classifyTransportFailure(attempt: Int): ResponseDecision =
+        if (retryPolicy.canRetry(attempt)) {
+            ResponseDecision(
+                action = ResponseAction.RETRY,
+                status = TRANSPORT_FAILURE_STATUS,
+                retryDelayMillis = retryPolicy.backoffDelayMillis(attempt),
+            )
+        } else {
+            ResponseDecision(
+                action = ResponseAction.EXHAUSTED,
+                status = TRANSPORT_FAILURE_STATUS,
+            )
+        }
+
     private fun isRetryable(status: Int): Boolean = status == 429 || status in 500..599
 
     private fun parseRetryAfter(value: String?, nowMillis: Long): Long? {
@@ -97,5 +112,6 @@ class ResponseClassifier(
 
     private companion object {
         const val NO_RETRY_AFTER_COOLDOWN_MILLIS = 60_000L
+        const val TRANSPORT_FAILURE_STATUS = 0
     }
 }
