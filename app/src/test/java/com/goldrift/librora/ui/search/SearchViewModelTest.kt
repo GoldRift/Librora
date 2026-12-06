@@ -262,6 +262,25 @@ class SearchViewModelTest {
         assertEquals(SearchNotice.Magnet(magnet), fixture.state().notice)
     }
 
+    @Test
+    fun changingMediaScopeAfterASearchRerunsWithTheNewFilter() = runTest(dispatcher) {
+        val adapter = FakeSearchAdapter(SourceId.LIBGEN) {
+            SourceResult.Success(listOf(md5Item(SourceId.LIBGEN, DUNE_MD5)), 1)
+        }
+        val fixture = Fixture(adapter)
+
+        fixture.viewModel.onQueryChange("dune")
+        fixture.viewModel.submit()
+        advanceUntilIdle()
+        assertEquals(1, adapter.requests.size)
+
+        fixture.viewModel.setMediaTypes(setOf(com.goldrift.librora.core.model.MediaType.EBOOK))
+        advanceUntilIdle()
+
+        assertEquals(2, adapter.requests.size)
+        assertEquals(setOf(com.goldrift.librora.core.model.MediaType.EBOOK), fixture.state().mediaTypes)
+    }
+
     private class Fixture(vararg adapters: SourceAdapter, val library: FakeLibraryAdd = FakeLibraryAdd()) {
         private val registry = searchRegistry(*adapters)
 

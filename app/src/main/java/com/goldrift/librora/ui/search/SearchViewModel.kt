@@ -78,7 +78,13 @@ class SearchViewModel @Inject constructor(
     }
 
     fun setMediaTypes(mediaTypes: Set<MediaType>) {
+        val previous = _state.value
+        if (previous.mediaTypes == mediaTypes) return
         _state.update { it.copy(mediaTypes = mediaTypes) }
+        if (previous.page > 0) {
+            val request = requestOrNull() ?: return
+            launchSearch(request = request, page = 1, resetResults = true)
+        }
     }
 
     /** The retry a failed or blocked source offers: only that source runs, the seed keeps the rest. */
