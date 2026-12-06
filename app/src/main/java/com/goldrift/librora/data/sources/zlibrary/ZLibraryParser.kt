@@ -96,15 +96,30 @@ class ZLibraryParser {
 
         document.select("z-bookcard")
             .firstOrNull { it.attr("id").trim() == wanted && it.hasAttr("download") }
-            ?.absUrl("download")
-            ?.takeIf(String::isNotBlank)
+            ?.fileLink("download")
             ?.let { return it }
 
         if (bookId(document, baseUrl) != wanted) return null
 
-        return document.selectFirst("a.addDownloadedBook[href]")
-            ?.absUrl("href")
-            ?.takeIf(String::isNotBlank)
+        return document.selectFirst("a.addDownloadedBook[href]")?.fileLink("href")
+    }
+
+    private fun Element.fileLink(attribute: String): String? {
+        val raw = attr(attribute).trim()
+        if (raw.isEmpty()) return null
+        // Jsoup rebuilds a resolved link from scheme, host, port and path, which drops userinfo.
+        // Keeping the attribute as written when its authority carries credentials lets the
+        // adapter's mirror guard see them and refuse the link instead of resolving it.
+        if (authorityHasUserInfo(raw)) return if (raw.startsWith("//")) "https:$raw" else raw
+        return absUrl(attribute).takeIf(String::isNotBlank)
+    }
+
+    private fun authorityHasUserInfo(link: String): Boolean {
+        val afterScheme = when {
+            link.startsWith("//") -> link.substring(2)
+            else -> SCHEME_PATTERN.find(link)?.let { link.substring(it.range.last + 1) } ?: return false
+        }
+        return afterScheme.takeWhile { it != '/' && it != '?' && it != '#' }.contains('@')
     }
 
     private fun parseCard(card: Element): SourceItem? {
@@ -177,6 +192,7 @@ class ZLibraryParser {
     companion object {
         const val PARSER_VERSION = "1"
 
+        private val SCHEME_PATTERN = Regex("""^[A-Za-z][A-Za-z0-9+.-]*://""")
         private val WHITESPACE_PATTERN = Regex("\\s+")
         private val SIZE_PATTERN = Regex("""^([\d]+(?:[.,]\d+)?)\s*([kmgt]?b)$""", RegexOption.IGNORE_CASE)
         private val BOOK_PATH_PATTERN = Regex("""/book/([^/?#]+)""")

@@ -165,6 +165,26 @@ class ZLibraryParserTest {
     }
 
     @Test
+    fun keepsUserInfoInTheLinkSoTheCallerCanRefuseIt() {
+        val html = """
+            <html><body>
+            <div class="cardBooks" data-book_id="11735659">
+            <a class="addDownloadedBook" href="https://user:pass@z-lib.gd/dl/11735659/6ed06d">epub</a>
+            </div>
+            </body></html>
+        """.trimIndent()
+
+        assertEquals(
+            "https://user:pass@z-lib.gd/dl/11735659/6ed06d",
+            parser.parseFileLink(
+                html,
+                "https://z-lib.gd/book/11735659/e48a0d/dune.html",
+                "11735659",
+            ),
+        )
+    }
+
+    @Test
     fun neverReturnsAnotherBooksFileLink() {
         assertNull(
             parser.parseFileLink(

@@ -321,9 +321,7 @@ class ZLibrarySourceAdapterTest {
     }
 
     @Test
-    fun anInjectedUserInfoLinkNeverReachesTheEngineWithCredentials() = runBlocking {
-        // Jsoup rebuilds every resolved link from scheme, host, port and path, so a userinfo href
-        // arrives from the parser as the bare mirror link and the engine never sees the credentials.
+    fun refusesADownloadLinkWithUserInfo() = runBlocking {
         val transport = ZLibraryTransport { request ->
             zLibraryResponse(
                 request.url,
@@ -337,9 +335,10 @@ class ZLibrarySourceAdapterTest {
         )
 
         assertEquals(
-            SourceResult.Resolved(SourceResolution.Download("https://z-lib.gd/dl/11735659/6ed06d")),
+            SourceResult.Refused("download link is outside the current Z-Library mirror selection"),
             result,
         )
+        assertFalse(result is SourceResult.Resolved)
     }
 
     @Test
