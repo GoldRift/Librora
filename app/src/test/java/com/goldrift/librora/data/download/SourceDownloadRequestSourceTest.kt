@@ -73,11 +73,11 @@ class SourceDownloadRequestSourceTest {
     }
 
     @Test
-    fun aProvisionalZLibraryJobNeverTreatsTheDisplaySizeAsExact() = runBlocking {
+    fun aProvisionalZLibraryJobIsNamedByItsSourceReferenceAndKeepsNoExactSize() = runBlocking {
         val seeded = seedSourceJob(
             database,
             assetId = "asset-zlib-1",
-            jobId = "zlib-7788108",
+            jobId = "7c9e6679-7425-40de-944b-e07fc1f90ae7",
             title = "The Left Hand of Darkness",
             author = "Ursula K Le Guin",
             year = 1969,
@@ -102,7 +102,7 @@ class SourceDownloadRequestSourceTest {
         assertNotNull(request)
         assertEquals("https://z-library.sk/dl/7788108/epub", request!!.link)
         assertEquals(
-            "Ursula K Le Guin - The Left Hand of Darkness (1969) [zlib-778].epub",
+            "Ursula K Le Guin - The Left Hand of Darkness (1969) [7788108].epub",
             request.fileName,
         )
         assertNull(request.expectedSize)
