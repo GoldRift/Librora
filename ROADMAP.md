@@ -117,7 +117,7 @@ LibGen already resolves a download link but nothing carries it to the engine (§
 
 ## Phase 2 — S6: Unified search
 
-### - [ ] Step S6.1: Search fan-out and streaming (`step-s6-1-search-fanout`)
+### - [x] Step S6.1: Search fan-out and streaming (`step-s6-1-search-fanout`)
 
 - **Goal:** Every enabled source is queried in parallel and partial results reach the caller as they arrive.
 - **In Scope:**
