@@ -7,6 +7,9 @@ import org.junit.Test
 class ChallengeDetectorTest {
     private val detector = ChallengeDetector()
 
+    private val diamWall503 = diamWallFixture("diamwall_503.html")
+    private val diamWallV2 = diamWallFixture("diamwall_v2.html")
+
     @Test
     fun cloudflareMitigatedHeaderIsAChallengeOn403() {
         val signal = detector.detect(
@@ -33,6 +36,8 @@ class ChallengeDetectorTest {
 
         assertEquals(ChallengeProvider.CLOUDFLARE, justAMoment?.provider)
         assertEquals(ChallengeProvider.CLOUDFLARE, attentionRequired?.provider)
+        assertEquals(false, justAMoment?.solvable)
+        assertEquals(false, attentionRequired?.solvable)
     }
 
     @Test
@@ -50,6 +55,8 @@ class ChallengeDetectorTest {
 
         assertEquals(ChallengeProvider.DDOS_GUARD, fromHeader?.provider)
         assertEquals(ChallengeProvider.DDOS_GUARD, fromBody?.provider)
+        assertEquals(false, fromHeader?.solvable)
+        assertEquals(false, fromBody?.solvable)
     }
 
     @Test
@@ -61,17 +68,86 @@ class ChallengeDetectorTest {
         )
 
         assertEquals(ChallengeProvider.DIAMWALL, signal?.provider)
+        assertEquals(false, signal?.solvable)
     }
 
     @Test
-    fun only403429And503AreChallengeCandidates() {
-        val body = "<html><title>Just a moment...</title></html>"
+    fun diamwall503FixtureIsASolvableDiamWallChallenge() {
+        val signal = detector.detect(status = 503, headers = emptyMap(), body = diamWall503)
 
-        assertNull(detector.detect(status = 200, headers = mapOf("cf-mitigated" to "challenge"), body = body))
-        assertNull(detector.detect(status = 204, headers = emptyMap(), body = body))
-        assertNull(detector.detect(status = 404, headers = emptyMap(), body = body))
-        assertNull(detector.detect(status = 500, headers = emptyMap(), body = body))
-        assertNull(detector.detect(status = 502, headers = emptyMap(), body = body))
+        assertEquals(ChallengeProvider.DIAMWALL, signal?.provider)
+        assertEquals(true, signal?.solvable)
+        assertEquals("js_sha1", signal?.marker)
+    }
+
+    @Test
+    fun proofOfWorkSignatureOutranksTheGenericDiamWallMarkers() {
+        val signal = detector.detect(
+            status = 503,
+            headers = emptyMap(),
+            body = "<html><title>Checking your browser ...</title><body>Protected by DiamWall" +
+                "<script>JS_SHA1_NO_NODE_JS;c_token=;c_time=</script></body></html>",
+        )
+
+        assertEquals(ChallengeProvider.DIAMWALL, signal?.provider)
+        assertEquals("js_sha1", signal?.marker)
+        assertEquals(true, signal?.solvable)
+    }
+
+    @Test
+    fun diamwallBrowserOnlyFixtureIsNotSolvable() {
+        val signal = detector.detect(status = 517, headers = emptyMap(), body = diamWallV2)
+
+        assertEquals(ChallengeProvider.DIAMWALL, signal?.provider)
+        assertEquals(false, signal?.solvable)
+    }
+
+    @Test
+    fun diamwallBrowserOnlyTierIsDetectedOnAny5xx() {
+        val signals = listOf(500, 502, 517).map { status ->
+            detector.detect(status = status, headers = emptyMap(), body = diamWallV2)
+        }
+
+        assertEquals(List(3) { ChallengeProvider.DIAMWALL }, signals.map { it?.provider })
+        assertEquals(List(3) { false }, signals.map { it?.solvable })
+    }
+
+    @Test
+    fun proofOfWorkTierIsRestrictedToTheChallengeStatuses() {
+        assertNull(detector.detect(status = 500, headers = emptyMap(), body = diamWall503))
+        assertNull(detector.detect(status = 200, headers = emptyMap(), body = diamWall503))
+    }
+
+    @Test
+    fun proofOfWorkTierNeedsAllThreeMarkers() {
+        assertNull(
+            detector.detect(
+                status = 503,
+                headers = emptyMap(),
+                body = "<html><title>Checking your browser...</title></html>",
+            ),
+        )
+        assertNull(
+            detector.detect(
+                status = 503,
+                headers = emptyMap(),
+                body = "<html><title>Checking your browser...</title>" +
+                    "<script>document.cookie='c_token=1';document.cookie='c_time=1'</script></html>",
+            ),
+        )
+    }
+
+    @Test
+    fun bodiesOutsideTheChallengeStatusesAnd5xxAreNeverCandidates() {
+        val cloudFlareBody = "<html><title>Just a moment...</title></html>"
+
+        assertNull(detector.detect(status = 200, headers = mapOf("cf-mitigated" to "challenge"), body = cloudFlareBody))
+        assertNull(detector.detect(status = 204, headers = emptyMap(), body = cloudFlareBody))
+        assertNull(detector.detect(status = 404, headers = emptyMap(), body = cloudFlareBody))
+        assertNull(detector.detect(status = 302, headers = emptyMap(), body = cloudFlareBody))
+        assertNull(detector.detect(status = 500, headers = emptyMap(), body = cloudFlareBody))
+        assertNull(detector.detect(status = 502, headers = emptyMap(), body = cloudFlareBody))
+        assertNull(detector.detect(status = 500, headers = emptyMap(), body = "<html><title>DDoS-Guard</title></html>"))
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.goldrift.librora.core.network
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -33,6 +34,63 @@ class ResponseClassifierTest {
         assertEquals(ResponseAction.CHALLENGE, challengeOn429.action)
         assertEquals(ResponseAction.CHALLENGE, challengeOn503.action)
         assertNull(cloudflare.retryAfterMillis)
+    }
+
+    @Test
+    fun browserOnlyDiamWallIsAChallengeAndIsNeverBackedOff() {
+        val decision = classifier.classify(
+            status = 517,
+            headers = mapOf("Retry-After" to "120"),
+            body = diamWallFixture("diamwall_v2.html"),
+        )
+
+        assertEquals(ResponseAction.CHALLENGE, decision.action)
+        assertEquals(ChallengeProvider.DIAMWALL, decision.challenge?.provider)
+        assertEquals(false, decision.challenge?.solvable)
+        assertNull(decision.retryAfterMillis)
+        assertNull(decision.retryDelayMillis)
+        assertNull(decision.hostCooldownMillis)
+    }
+
+    @Test
+    fun proofOfWorkPageReachesTheSolverBeforeAnyBackoff() {
+        val decision = classifier.classify(
+            status = 503,
+            headers = mapOf("Retry-After" to "120"),
+            body = diamWallFixture("diamwall_503.html"),
+        )
+
+        assertEquals(ResponseAction.CHALLENGE, decision.action)
+        assertEquals(ChallengeProvider.DIAMWALL, decision.challenge?.provider)
+        assertEquals(true, decision.challenge?.solvable)
+        assertNull(decision.retryAfterMillis)
+        assertNull(decision.retryDelayMillis)
+    }
+
+    @Test
+    fun plain503WithoutAChallengeMarkerStillRetries() {
+        val decision = classifier.classify(
+            status = 503,
+            headers = emptyMap(),
+            body = "<html>Service unavailable</html>",
+            attempt = 1,
+        )
+
+        assertEquals(ResponseAction.RETRY, decision.action)
+        assertNotNull(decision.retryDelayMillis)
+    }
+
+    @Test
+    fun cloudflare403StillClassifiesAsCloudflare() {
+        val decision = classifier.classify(
+            status = 403,
+            headers = mapOf("Server" to "cloudflare"),
+            body = "<html><head><title>Just a moment...</title></head></html>",
+        )
+
+        assertEquals(ResponseAction.CHALLENGE, decision.action)
+        assertEquals(ChallengeProvider.CLOUDFLARE, decision.challenge?.provider)
+        assertEquals(false, decision.challenge?.solvable)
     }
 
     @Test
