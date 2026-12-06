@@ -84,14 +84,28 @@ class ResponseClassifierTest {
     }
 
     @Test
-    fun retryAfterOnANonRetryableStatusIsPermanent() {
+    fun retryAfterOnANonRetryableStatusIsPermanentButCoolsTheHost() {
         val decision = classifier.classify(
             status = 403,
             headers = mapOf("Retry-After" to "120"),
         )
+        val withoutHeader = classifier.classify(status = 403)
 
         assertEquals(ResponseAction.PERMANENT, decision.action)
         assertNull(decision.retryAfterMillis)
+        assertEquals(120_000L, decision.hostCooldownMillis)
+        assertNull(withoutHeader.hostCooldownMillis)
+    }
+
+    @Test
+    fun retryAfterOnSuccessStaysSuccess() {
+        val decision = classifier.classify(
+            status = 200,
+            headers = mapOf("Retry-After" to "120"),
+        )
+
+        assertEquals(ResponseAction.SUCCESS, decision.action)
+        assertNull(decision.hostCooldownMillis)
     }
 
     @Test

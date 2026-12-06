@@ -286,6 +286,28 @@ class SourceHttpClientTest {
     }
 
     @Test
+    fun permanentForbiddenWithRetryAfterCoolsTheHost() = runTest {
+        val limiterDelays = mutableListOf<Long>()
+        var calls = 0
+        val transport = FakeTransport { request ->
+            calls += 1
+            if (calls == 1) {
+                response(request.url, 403, headers = mapOf("Retry-After" to "1"), body = "forbidden")
+            } else {
+                response(request.url, 200, body = "ok")
+            }
+        }
+        val client = client(transport, limiterDelays = limiterDelays)
+
+        val first = client.get("https://first.example/start")
+        val second = client.get("https://first.example/start")
+
+        assertEquals(403, (first as HttpResult.Error).response?.status)
+        assertTrue(second is HttpResult.Success)
+        assertEquals(listOf(1_000L), limiterDelays)
+    }
+
+    @Test
     fun otherClientErrorsAreNotRetried() = runTest {
         val transport = FakeTransport { response(it.url, 404, body = "missing") }
 
@@ -364,6 +386,7 @@ class SourceHttpClientTest {
     private fun TestScope.client(
         transport: HttpTransport,
         delays: MutableList<Long> = mutableListOf(),
+        limiterDelays: MutableList<Long> = mutableListOf(),
         maxRedirects: Int = 3,
         maxAttempts: Int = 3,
         redirectPolicy: RedirectPolicy = RedirectPolicy.AllowAll,
@@ -371,7 +394,10 @@ class SourceHttpClientTest {
         val limiter = HostRateLimiter(
             rateForHost = { HostRateLimit(permitsPerSecond = 1_000.0, burst = 10) },
             nowMillis = { testScheduler.currentTime },
-            sleep = { delay(it) },
+            sleep = { millis ->
+                limiterDelays += millis
+                delay(millis)
+            },
         )
         val testClassifier = if (maxAttempts == 3) {
             classifier

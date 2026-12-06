@@ -178,10 +178,13 @@ class SourceHttpClient(
                         ?: return HttpResult.Error("Challenge decision without a signal", response = response)
                     return HttpResult.Blocked(response, challenge)
                 }
-                ResponseAction.PERMANENT -> return HttpResult.Error(
-                    message = "HTTP ${response.status}",
-                    response = response,
-                )
+                ResponseAction.PERMANENT -> {
+                    decision.hostCooldownMillis?.let { rateLimiter.cooldown(currentUrl.host, it) }
+                    return HttpResult.Error(
+                        message = "HTTP ${response.status}",
+                        response = response,
+                    )
+                }
                 ResponseAction.COOLDOWN, ResponseAction.RETRY -> {
                     decision.hostCooldownMillis?.let { rateLimiter.cooldown(currentUrl.host, it) }
                     val waitMillis = decision.retryAfterMillis ?: decision.retryDelayMillis ?: 0L

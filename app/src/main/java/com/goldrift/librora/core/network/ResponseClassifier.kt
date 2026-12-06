@@ -41,19 +41,28 @@ class ResponseClassifier(
             )
         }
 
-        if (!isRetryable(status)) {
-            val action = if (status in 200..299) ResponseAction.SUCCESS else ResponseAction.PERMANENT
-            return ResponseDecision(action = action, status = status)
+        if (status in 200..299) {
+            return ResponseDecision(action = ResponseAction.SUCCESS, status = status)
         }
 
         val retryAfter = parseRetryAfter(header(headers, "retry-after"), nowMillis())
         if (retryAfter != null) {
+            if (!isRetryable(status)) {
+                return ResponseDecision(
+                    action = ResponseAction.PERMANENT,
+                    status = status,
+                    hostCooldownMillis = retryAfter,
+                )
+            }
             return ResponseDecision(
                 action = if (retryPolicy.canRetry(attempt)) ResponseAction.COOLDOWN else ResponseAction.EXHAUSTED,
                 status = status,
                 retryAfterMillis = retryAfter,
                 hostCooldownMillis = retryAfter,
             )
+        }
+        if (!isRetryable(status)) {
+            return ResponseDecision(action = ResponseAction.PERMANENT, status = status)
         }
 
         val hostCooldown = if (status == 429) NO_RETRY_AFTER_COOLDOWN_MILLIS else null
