@@ -3,6 +3,9 @@ package com.goldrift.librora.core.database
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.execSQL
 
 @Database(
     entities = [
@@ -14,6 +17,7 @@ import androidx.room.TypeConverters
         WorkTag::class,
         SourceState::class,
         SearchHistory::class,
+        TorBoxTorrentCache::class,
     ],
     version = LibroraDatabase.VERSION,
     exportSchema = true,
@@ -34,8 +38,29 @@ abstract class LibroraDatabase : RoomDatabase() {
 
     abstract fun searchHistoryDao(): SearchHistoryDao
 
+    abstract fun torBoxTorrentCacheDao(): TorBoxTorrentCacheDao
+
     companion object {
-        const val VERSION = 1
+        const val VERSION = 2
         const val NAME = "librora.db"
+
+        val MIGRATION_1_2: Migration = object : Migration(1, 2) {
+            override fun migrate(connection: SQLiteConnection) {
+                connection.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `torbox_torrent_cache` (`infoHash` TEXT NOT NULL, " +
+                        "`torrentId` INTEGER NOT NULL, `state` TEXT NOT NULL, " +
+                        "`updatedAt` INTEGER NOT NULL, PRIMARY KEY(`infoHash`))",
+                )
+                connection.execSQL(
+                    "ALTER TABLE `download_job` ADD COLUMN `torboxQueuedId` INTEGER",
+                )
+                connection.execSQL(
+                    "ALTER TABLE `download_job` ADD COLUMN `torboxActiveDownloads` INTEGER",
+                )
+                connection.execSQL(
+                    "ALTER TABLE `download_job` ADD COLUMN `torboxActiveLimit` INTEGER",
+                )
+            }
+        }
     }
 }

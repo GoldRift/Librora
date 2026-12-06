@@ -15,7 +15,9 @@ object DatabaseModule {
     @Provides
     @Singleton
     fun provideLibroraDatabase(@ApplicationContext context: Context): LibroraDatabase =
-        Room.databaseBuilder(context, LibroraDatabase::class.java, LibroraDatabase.NAME).build()
+        Room.databaseBuilder(context, LibroraDatabase::class.java, LibroraDatabase.NAME)
+            .addMigrations(LibroraDatabase.MIGRATION_1_2)
+            .build()
 
     @Provides
     fun provideWorkDao(database: LibroraDatabase): WorkDao = database.workDao()
@@ -38,4 +40,8 @@ object DatabaseModule {
     @Provides
     fun provideSearchHistoryDao(database: LibroraDatabase): SearchHistoryDao =
         database.searchHistoryDao()
+
+    @Provides
+    fun provideTorBoxTorrentCacheDao(database: LibroraDatabase): TorBoxTorrentCacheDao =
+        database.torBoxTorrentCacheDao()
 }

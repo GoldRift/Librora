@@ -38,6 +38,10 @@ data class DownloadJob(
     val nextAttemptAt: Long? = null,
     val torboxTorrentId: Long? = null,
     val torboxFileId: Long? = null,
+    // A queued create has no torrent id yet; TorBox starts it once a concurrent download slot frees.
+    val torboxQueuedId: Long? = null,
+    val torboxActiveDownloads: Int? = null,
+    val torboxActiveLimit: Int? = null,
     val etag: String? = null,
     val lastModified: String? = null,
     val resumeByte: Long? = null,
