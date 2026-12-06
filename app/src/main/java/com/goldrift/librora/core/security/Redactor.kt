@@ -27,7 +27,13 @@ object Redactor {
         "cookie",
     )
 
+    // The DiamWall 503 solver sends c_token and c_time as one replay cookie pair. The names are
+    // protocol-specific and c_time alone reads as harmless, so they get an exact-name rule instead
+    // of a fragment that would swallow ordinary parameters such as "time" or "runtime".
+    private val diamWallCookieNames = setOf("c_token", "c_time")
+
     private val bearerToken = Regex("(?i)\\b(bearer\\s+)[A-Za-z0-9._~+/=-]+")
+    private val diamWallCookieAssignment = Regex("(?i)\\b(c_token|c_time)=[^;&\\s'\"]*")
     private val urlPattern = Regex("[A-Za-z][A-Za-z0-9+.-]*://[^\\s\"'<>]+")
 
     fun redactUrl(url: String): String {
@@ -54,7 +60,10 @@ object Redactor {
         val withoutBearerTokens = bearerToken.replace(text) { match ->
             match.groupValues[1] + REDACTED
         }
-        return urlPattern.replace(withoutBearerTokens) { match -> redactUrl(match.value) }
+        val withoutDiamWallCookies = diamWallCookieAssignment.replace(withoutBearerTokens) { match ->
+            match.groupValues[1] + "=" + REDACTED
+        }
+        return urlPattern.replace(withoutDiamWallCookies) { match -> redactUrl(match.value) }
     }
 
     private fun redactParameters(parameters: String, redactAllValues: Boolean): String =
@@ -64,7 +73,7 @@ object Redactor {
                 parameter
             } else {
                 val name = parameter.substring(0, separator)
-                if (redactAllValues || isSensitiveParameter(name)) {
+                if (redactAllValues || isSensitiveParameter(name) || isDiamWallCookieParameter(name)) {
                     "$name=$REDACTED"
                 } else {
                     parameter
@@ -81,6 +90,9 @@ object Redactor {
         val normalized = name.lowercase(Locale.ROOT)
         return sensitiveParameterFragments.any(normalized::contains)
     }
+
+    private fun isDiamWallCookieParameter(name: String): Boolean =
+        name.lowercase(Locale.ROOT) in diamWallCookieNames
 
     private fun isSensitiveHeader(name: String): Boolean {
         val normalized = name.trim().lowercase(Locale.ROOT)
