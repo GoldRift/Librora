@@ -583,12 +583,20 @@ private fun ResultEntry(
             ) {
                 ProvenanceBadge(text = sourceLabel(primary.sourceId), eink = eink)
                 if (alsoOn.isNotEmpty()) {
-                    Text(
-                        text = stringResource(R.string.search_also_on, alsoOn.joinToString(", ")),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
+                    Row(
+                        modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.search_also_on),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        alsoOn.forEach { secondary ->
+                            ProvenanceBadge(text = secondary, eink = eink)
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(2.dp))
@@ -688,6 +696,7 @@ private fun NoticeBlock(
 private fun noticeText(notice: SearchNotice): String = when (notice) {
     SearchNotice.Added -> stringResource(R.string.search_notice_added)
     SearchNotice.AddedRemote -> stringResource(R.string.search_notice_added_remote)
+    SearchNotice.NoSource -> stringResource(R.string.search_notice_no_source)
     is SearchNotice.Magnet -> stringResource(R.string.search_notice_magnet)
     SearchNotice.Refused -> stringResource(R.string.search_notice_refused)
     is SearchNotice.NotQueued -> refusalText(notice.reason)

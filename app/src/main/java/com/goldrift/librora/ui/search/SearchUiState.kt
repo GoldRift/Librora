@@ -27,9 +27,11 @@ data class SearchUiState(
     val notice: SearchNotice? = null,
 )
 
-/** The outcome of the last add, shown inline until the user dismisses it. */
+/** A message the screen shows inline until the user dismisses it. */
 sealed interface SearchNotice {
     data object Added : SearchNotice
+
+    data object NoSource : SearchNotice
 
     data object AddedRemote : SearchNotice
 

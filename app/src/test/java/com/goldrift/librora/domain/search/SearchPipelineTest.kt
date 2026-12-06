@@ -33,7 +33,7 @@ class SearchPipelineTest {
         assertEquals(1, adapter.requests.size)
         assertEquals(1, first.count { it is SearchUpdate.Results })
         assertEquals(SearchUpdate.Complete, first.last())
-        // The cached replay reports Done per source instead of the streamed statuses of the miss.
+        // The cached replay answers with the stored results and no adapter call of its own.
         assertEquals(first.finalResults(), second.finalResults())
         assertEquals(SearchUpdate.Complete, second.last())
         assertEquals(listOf(dune), second.finalResults().single().occurrences.map { it.item })
@@ -301,12 +301,9 @@ class SearchPipelineTest {
         assertEquals(2, zlibrary.requests.size)
         assertEquals(1, fixture.cache.size)
         assertEquals(retried.finalResults(), afterRetry.finalResults())
-        // A cached replay reports Done per source in enabled order and no Searching.
+        // A cache hit replays results and Complete only, so no source claims a status it did not earn.
         assertEquals(
-            listOf(
-                SearchUpdate.SourceStatus(SourceId.LIBGEN, SourceSearchStatus.Done),
-                SearchUpdate.SourceStatus(SourceId.ZLIBRARY, SourceSearchStatus.Done),
-            ),
+            emptyList<SearchUpdate.SourceStatus>(),
             afterRetry.filterIsInstance<SearchUpdate.SourceStatus>(),
         )
         assertEquals(SearchUpdate.Complete, afterRetry.last())

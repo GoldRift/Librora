@@ -183,6 +183,24 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun deselectingEveryChipSearchesNothingAndSaysWhy() = runTest(dispatcher) {
+        val libgen = FakeSearchAdapter(SourceId.LIBGEN) { SourceResult.Empty }
+        val zlibrary = FakeSearchAdapter(SourceId.ZLIBRARY) { SourceResult.Empty }
+        val fixture = Fixture(libgen, zlibrary)
+
+        fixture.viewModel.toggleSource(SourceId.LIBGEN)
+        fixture.viewModel.toggleSource(SourceId.ZLIBRARY)
+        fixture.viewModel.onQueryChange("dune")
+        fixture.viewModel.submit()
+        advanceUntilIdle()
+
+        assertEquals(emptyList<SourceSearchRequest>(), libgen.requests)
+        assertEquals(emptyList<SourceSearchRequest>(), zlibrary.requests)
+        assertEquals(SearchNotice.NoSource, fixture.state().notice)
+        assertFalse(fixture.state().searching)
+    }
+
+    @Test
     fun aFullChipSelectionReachesTheCacheEntryOfAnUnfilteredSearch() = runTest(dispatcher) {
         val adapter = FakeSearchAdapter(SourceId.LIBGEN) {
             SourceResult.Success(listOf(md5Item(SourceId.LIBGEN, DUNE_MD5)), 1)

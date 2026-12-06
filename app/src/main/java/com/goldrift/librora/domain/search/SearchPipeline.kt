@@ -64,8 +64,9 @@ class SearchPipeline @Inject constructor(
         val mayReadCache = page == 1 && only == null && seed.isEmpty() && !request.refresh
         val cached = if (mayReadCache) cache.get(key) else null
         if (cached != null) {
+            // The entry outlives the statuses of the search that wrote it, so a replay reports no
+            // status: a source that was blocked then must not read as Done for the rest of the window.
             emit(SearchUpdate.Results(cached))
-            sourceIds.forEach { emit(SearchUpdate.SourceStatus(it, SourceSearchStatus.Done)) }
             emit(SearchUpdate.Complete)
             return@flow
         }

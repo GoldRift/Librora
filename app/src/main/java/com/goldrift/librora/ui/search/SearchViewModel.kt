@@ -51,6 +51,7 @@ class SearchViewModel @Inject constructor(
     }
 
     fun submit() {
+        if (refuseEmptySelection()) return
         val request = requestOrNull() ?: return
         launchSearch(request = request, page = 1, resetResults = true)
     }
@@ -157,16 +158,29 @@ class SearchViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Deselecting the last chip leaves nothing to search, and an empty source set would read to the
+     * pipeline as no constraint, so the press explains the empty row instead of fanning out.
+     */
+    private fun refuseEmptySelection(): Boolean {
+        if (_state.value.selectedSources.isNotEmpty()) return false
+        _state.update { it.copy(notice = SearchNotice.NoSource) }
+        return true
+    }
+
     private fun requestOrNull(): SearchRequest? {
         val current = _state.value
         val query = current.query.trim()
         if (query.isEmpty()) return null
+        // An empty selection is not a search over every source, so it starts nothing.
+        if (current.selectedSources.isEmpty()) return null
         return SearchRequest(
             query = query,
             filters = SearchFilters(
                 mediaTypes = current.mediaTypes,
                 // The pipeline reads an empty source set as no constraint, so a full row normalises
-                // back to it and still hits the cache entry a plain search wrote.
+                // back to it and still hits the cache entry a plain search wrote. A partially
+                // selected row is never empty, because requestOrNull refuses an empty selection.
                 sourceIds = if (current.selectedSources.containsAll(availableSources)) {
                     emptySet()
                 } else {
