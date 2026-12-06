@@ -1,6 +1,7 @@
 package com.goldrift.librora.core.model
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -101,6 +102,36 @@ class LibraryFilenameTest {
         )
 
         assertEquals("Ursula K. Le Guin - A Wizard of Earthsea (1968) [zlib-123].epub", name)
+    }
+
+    @Test
+    fun recognisesTheHashSuffixItAlwaysAppends() {
+        val name = LibraryFilename.create(
+            author = "Frank Herbert",
+            title = "Dune",
+            year = 1965,
+            extension = "epub",
+            hash = md5,
+        )
+        val provisional = LibraryFilename.create(
+            author = null,
+            title = "Dune",
+            year = null,
+            extension = "m4b",
+            hash = "zlib-123456",
+        )
+
+        assertTrue(LibraryFilename.carriesHashSuffix(name))
+        assertTrue(LibraryFilename.carriesHashSuffix(provisional))
+        assertTrue(
+            LibraryFilename.carriesHashSuffix("Frank Herbert - Dune (1965) [01234567] (2).epub"),
+        )
+        assertFalse(LibraryFilename.carriesHashSuffix("Frank Herbert - Dune (1965).epub"))
+        assertFalse(
+            LibraryFilename.carriesHashSuffix("Dune [01234567] the novel.epub"),
+        )
+        assertFalse(LibraryFilename.carriesHashSuffix("Frank Herbert - Dune (1965) [012345678].epub"))
+        assertFalse(LibraryFilename.carriesHashSuffix("Dune"))
     }
 
     @Test

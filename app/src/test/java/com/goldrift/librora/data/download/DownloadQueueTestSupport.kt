@@ -96,6 +96,9 @@ internal class FakeDocuments(private val existing: MutableSet<String> = mutableS
     DocumentProbe {
     override fun exists(uri: String): Boolean = uri in existing
 
+    /** The fake stands for the folder, so it lists the documents that carry the library suffix. */
+    override suspend fun list(): List<String> = existing.toList()
+
     fun forget(uri: String) {
         existing.remove(uri)
     }
@@ -103,4 +106,6 @@ internal class FakeDocuments(private val existing: MutableSet<String> = mutableS
     fun keep(uri: String) {
         existing.add(uri)
     }
+
+    fun delete(uri: String): Boolean = existing.remove(uri)
 }

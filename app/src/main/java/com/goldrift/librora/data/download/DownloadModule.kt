@@ -137,11 +137,13 @@ object DownloadModule {
         files: DownloadFiles,
         folder: StorageFolder,
         documents: DocumentProbe,
+        writer: SafeDocumentWriter,
     ): DownloadReconciler = DownloadReconciler(
         database = database,
         files = files,
         folder = folder,
         documents = documents,
+        writer = writer,
     )
 
     private fun partDirectory(context: Context): File = File(context.filesDir, "downloads/parts")

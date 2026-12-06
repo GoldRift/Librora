@@ -31,9 +31,19 @@ interface SafeDocumentWriter {
     suspend fun delete(uri: String): Boolean
 }
 
-/** Whether a document the library already recorded still exists in the user's folder. */
-fun interface DocumentProbe {
+/**
+ * What the library can see of the user's folder. Both calls only read: writing and deleting a
+ * document belongs to [SafeDocumentWriter].
+ */
+interface DocumentProbe {
+    /** Whether a document the library already recorded still exists in the user's folder. */
     fun exists(uri: String): Boolean
+
+    /**
+     * The documents in the folder that carry the library filename suffix, so startup
+     * reconciliation can find an orphan it wrote and never touches a file the user keeps there.
+     */
+    suspend fun list(): List<String>
 }
 
 /** Free bytes on the volume behind the app-private `.part` files. */

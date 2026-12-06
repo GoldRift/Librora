@@ -125,6 +125,7 @@ internal fun truncatingStream(bytes: ByteArray = BOOK_BYTES, keep: Int): InputSt
     }
 
 internal class FakeDocumentWriter(
+    private val onDelete: (String) -> Boolean = { true },
     private val outcome: () -> SafeDocumentResult = { SafeDocumentResult.Written(DOC_URI) },
 ) : SafeDocumentWriter {
     val requests: MutableList<SafeDocumentRequest> = mutableListOf()
@@ -139,7 +140,7 @@ internal class FakeDocumentWriter(
 
     override suspend fun delete(uri: String): Boolean {
         deleted += uri
-        return true
+        return onDelete(uri)
     }
 }
 

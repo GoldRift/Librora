@@ -17,6 +17,7 @@ data class ReconcileReport(
     val failedJobs: Int = 0,
     val resumedJobs: Int = 0,
     val removedParts: Int = 0,
+    val removedDocuments: Int = 0,
 )
 
 /**
@@ -32,6 +33,7 @@ class DownloadReconciler(
     private val files: DownloadFiles,
     private val folder: StorageFolder,
     private val documents: DocumentProbe,
+    private val writer: SafeDocumentWriter,
     private val now: () -> Long = { System.currentTimeMillis() },
 ) {
     private val jobs = database.downloadJobDao()
@@ -49,6 +51,7 @@ class DownloadReconciler(
             val parts = files.partFileIds().toSet()
             val resumable = jobRows.filter { it.state !in FINISHED_STATES }.map { it.id }.toSet()
             val resumedJobs = resumeInterruptedJobs(jobRows, parts)
+            val removedDocuments = removeOrphanDocuments(allAssets, accessible)
 
             var removedParts = 0
             parts.forEach { jobId ->
@@ -63,8 +66,26 @@ class DownloadReconciler(
                 failedJobs = failedJobs,
                 resumedJobs = resumedJobs,
                 removedParts = removedParts,
+                removedDocuments = removedDocuments,
             )
         }
+    }
+
+    /**
+     * The process can die between the SAF document and the Room commit, and no asset points at that
+     * document, so a retry would write a second copy. [DocumentProbe.list] only reports documents
+     * that carry the library filename suffix, so a file the user keeps in the same folder is never
+     * deleted, and an unreadable folder lists nothing to delete.
+     */
+    private suspend fun removeOrphanDocuments(rows: List<Asset>, accessible: Boolean): Int {
+        if (!accessible) return 0
+        val referenced = rows.mapNotNull { it.localUri }.toSet()
+        var removed = 0
+        documents.list().forEach { uri ->
+            if (uri in referenced) return@forEach
+            if (writer.delete(uri)) removed++
+        }
+        return removed
     }
 
     /** A saved asset whose document is gone, or whose folder was revoked, is missing, not broken. */

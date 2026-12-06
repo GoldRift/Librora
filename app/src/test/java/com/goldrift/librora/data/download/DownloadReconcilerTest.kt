@@ -30,6 +30,7 @@ class DownloadReconcilerTest {
     private lateinit var files: FileSystemDownloadFiles
     private lateinit var folder: FakeStorageFolder
     private lateinit var documents: FakeDocuments
+    private lateinit var writer: FakeDocumentWriter
 
     @Before
     fun setUp() {
@@ -40,6 +41,7 @@ class DownloadReconcilerTest {
         files = FileSystemDownloadFiles(temporaryFolder.newFolder("parts"))
         folder = FakeStorageFolder()
         documents = FakeDocuments()
+        writer = FakeDocumentWriter(onDelete = { uri -> documents.delete(uri) })
     }
 
     @After
@@ -152,17 +154,50 @@ class DownloadReconcilerTest {
     }
 
     @Test
+    fun anOrphanDocumentIsDeletedAndCountedWhileASavedOneIsKept() = runBlocking {
+        seedQueueAsset(database, localState = LocalState.READY, localUri = QUEUE_DOC_URI)
+        seedQueueJob(database, state = DownloadState.COMPLETE)
+        documents.keep(QUEUE_DOC_URI)
+        documents.keep(ORPHAN_DOC_URI)
+
+        val report = reconciler().reconcile()
+
+        assertEquals(1, report.removedDocuments)
+        assertEquals(listOf(ORPHAN_DOC_URI), writer.deleted)
+        assertTrue(documents.exists(QUEUE_DOC_URI))
+        assertFalse(documents.exists(ORPHAN_DOC_URI))
+        assertEquals(LocalState.READY, asset().localState)
+        assertEquals(DownloadState.COMPLETE, job().state)
+    }
+
+    @Test
+    fun aRevokedFolderDeletesNoDocument() = runBlocking {
+        seedQueueAsset(database, localState = LocalState.MISSING)
+        documents.keep(ORPHAN_DOC_URI)
+        folder.revoke(uri = null)
+
+        val report = reconciler().reconcile()
+
+        assertEquals(0, report.removedDocuments)
+        assertTrue(writer.deleted.isEmpty())
+        assertTrue(documents.exists(ORPHAN_DOC_URI))
+    }
+
+    @Test
     fun aSecondPassChangesNothing() = runBlocking {
         seedQueueAsset(database, localState = LocalState.READY, localUri = QUEUE_DOC_URI)
         seedQueueJob(database, state = DownloadState.COMPLETE)
         seedQueueJob(database, jobId = "job-device", state = DownloadState.DEVICE_DOWNLOADING, resumeByte = 12L)
         files.partFile("job-device").writeBytes(BOOK_BYTES.copyOf(12))
         files.partFile("job-orphan").writeBytes(BOOK_BYTES)
+        documents.keep(QUEUE_DOC_URI)
+        documents.keep(ORPHAN_DOC_URI)
         val reconciler = reconciler()
 
-        reconciler.reconcile()
+        val first = reconciler.reconcile()
         val second = reconciler.reconcile()
 
+        assertEquals(1, first.removedDocuments)
         assertEquals(ReconcileReport(folderAccessible = true), second)
     }
 
@@ -171,6 +206,7 @@ class DownloadReconcilerTest {
         files = files,
         folder = folder,
         documents = documents,
+        writer = writer,
         now = { NOW },
     )
 
@@ -178,4 +214,9 @@ class DownloadReconcilerTest {
         database.downloadJobDao().getById(jobId)!!
 
     private suspend fun asset() = database.assetDao().getById(QUEUE_ASSET_ID)!!
+
+    private companion object {
+        const val ORPHAN_DOC_URI =
+            "content://com.android.externalstorage.documents/document/primary%3ABooks%2FDune%20%5B8982350c%5D.epub"
+    }
 }
