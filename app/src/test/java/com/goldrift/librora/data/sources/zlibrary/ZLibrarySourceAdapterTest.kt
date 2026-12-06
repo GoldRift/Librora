@@ -361,7 +361,7 @@ class ZLibrarySourceAdapterTest {
     }
 
     @Test
-    fun anUnreadableSearchPageRecordsDegraded() = runBlocking {
+    fun anUnreadableSearchPageIsAnEmptySuccessAndRecordsNothing() = runBlocking {
         val unreadable = ZLibraryTransport { request ->
             zLibraryResponse(
                 request.url,
@@ -372,8 +372,10 @@ class ZLibrarySourceAdapterTest {
 
         val unreadableResult = unreadableHarness.adapter.search(SourceSearchRequest(query = "dune"))
 
-        assertEquals(SourceResult.Empty, unreadableResult)
-        assertEquals(SourceHealth.DEGRADED, unreadableHarness.state().healthStatus)
+        // A page that arrived and yielded nothing is a success with no items, so the search
+        // pipeline, not the adapter, owns the degraded verdict.
+        assertEquals(SourceResult.Success(emptyList(), 1), unreadableResult)
+        assertEquals(SourceHealth.UNKNOWN, unreadableHarness.state().healthStatus)
 
         val empty = ZLibraryTransport { request ->
             zLibraryResponse(
