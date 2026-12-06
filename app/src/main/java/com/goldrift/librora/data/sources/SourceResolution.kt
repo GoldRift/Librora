@@ -16,7 +16,15 @@ data class SourceResolutionTarget(
 
 /** Typed payload of [SourceResult.Resolved]. */
 sealed interface SourceResolution {
-    data class Download(val url: String, val fileName: String? = null) : SourceResolution
+    /**
+     * [sizeBytes] is exact bytes only; null when the page publishes only a display figure. A
+     * rounded size must never reach the download verifier, which fails a mismatched file for good.
+     */
+    data class Download(
+        val url: String,
+        val fileName: String? = null,
+        val sizeBytes: Long? = null,
+    ) : SourceResolution
 
     data class Torrent(val infoHash: String, val magnetUri: String) : SourceResolution
 }

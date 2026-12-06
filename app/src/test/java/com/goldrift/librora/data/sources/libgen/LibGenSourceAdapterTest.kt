@@ -270,6 +270,7 @@ class LibGenSourceAdapterTest {
             SourceResult.Resolved(
                 SourceResolution.Download(
                     "https://libgen.li/get.php?md5=e0d1e178d828288622b7ee6b8dc4dfbe",
+                    sizeBytes = 27_585_735L,
                 ),
             ),
             result,
@@ -299,6 +300,7 @@ class LibGenSourceAdapterTest {
                 SourceResolution.Download(
                     "https://libgen.is/get.php?md5=f7d8db14eb015fa886b0e4f7aa2f3ce7&key=QQQIHBCT9YEUQDIA",
                     "Edward W Said-Orientalism-Pantheon Books (1978).pdf",
+                    sizeBytes = 1_757_290L,
                 ),
             ),
             result,

@@ -158,7 +158,9 @@ class LibGenSourceAdapter @Inject constructor(
         val downloadUrl = absoluteHttpsOnMirror(resolvedLink, allowedHosts)
             ?: return SourceResult.Refused("download link is outside the current LibGen mirror selection")
 
-        return SourceResult.Resolved(SourceResolution.Download(downloadUrl, detail?.fileName))
+        return SourceResult.Resolved(
+            SourceResolution.Download(downloadUrl, detail?.fileName, detail?.sizeBytes),
+        )
     }
 
     private fun searchUrl(mirror: SlumMirror, request: SourceSearchRequest): String {
