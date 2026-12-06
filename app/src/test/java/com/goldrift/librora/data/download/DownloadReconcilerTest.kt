@@ -171,6 +171,21 @@ class DownloadReconcilerTest {
     }
 
     @Test
+    fun aDocumentSavedUnderItsCreateUriSurvivesTheTreeFormTheListReturns() = runBlocking {
+        seedQueueAsset(database, localState = LocalState.READY, localUri = SAVED_PLAIN_DOC_URI)
+        seedQueueJob(database)
+        documents.keep(SAVED_TREE_DOC_URI)
+        documents.keep(ORPHAN_TREE_DOC_URI)
+
+        val report = reconciler().reconcile()
+
+        assertEquals(1, report.removedDocuments)
+        assertEquals(listOf(ORPHAN_TREE_DOC_URI), writer.deleted)
+        assertTrue(documents.exists(SAVED_TREE_DOC_URI))
+        assertFalse(documents.exists(ORPHAN_TREE_DOC_URI))
+    }
+
+    @Test
     fun aRevokedFolderDeletesNoDocument() = runBlocking {
         seedQueueAsset(database, localState = LocalState.MISSING)
         documents.keep(ORPHAN_DOC_URI)
@@ -218,5 +233,16 @@ class DownloadReconcilerTest {
     private companion object {
         const val ORPHAN_DOC_URI =
             "content://com.android.externalstorage.documents/document/primary%3ABooks%2FDune%20%5B8982350c%5D.epub"
+
+        /** The form `createDocument` answers with: one document, not a child of the tree. */
+        const val SAVED_PLAIN_DOC_URI =
+            "content://com.android.externalstorage.documents/document/primary%3ABooks%2FDune%20%5B8982350c%5D.epub"
+
+        /** The form a child query answers with: the same document, reached through its tree. */
+        const val SAVED_TREE_DOC_URI =
+            "content://com.android.externalstorage.documents/tree/primary%3ABooks/document/primary%3ABooks%2FDune%20%5B8982350c%5D.epub"
+
+        const val ORPHAN_TREE_DOC_URI =
+            "content://com.android.externalstorage.documents/tree/primary%3ABooks/document/primary%3ABooks%2FGone%20%5B1a2b3c4d%5D.epub"
     }
 }

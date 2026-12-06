@@ -79,10 +79,13 @@ class DownloadReconciler(
      */
     private suspend fun removeOrphanDocuments(rows: List<Asset>, accessible: Boolean): Int {
         if (!accessible) return 0
-        val referenced = rows.mapNotNull { it.localUri }.toSet()
+        // A saved asset holds the URI `createDocument` answered with while `list()` names the same
+        // document through its tree, so the two sides are compared by document id: comparing the
+        // strings would call every saved document an orphan and delete it.
+        val referenced = rows.mapNotNull { it.localUri }.map { documentIdentity(it) }.toSet()
         var removed = 0
         documents.list().forEach { uri ->
-            if (uri in referenced) return@forEach
+            if (documentIdentity(uri) in referenced) return@forEach
             if (writer.delete(uri)) removed++
         }
         return removed
