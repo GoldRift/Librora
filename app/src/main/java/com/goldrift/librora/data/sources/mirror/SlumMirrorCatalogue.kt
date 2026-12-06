@@ -23,45 +23,43 @@ class SlumMirrorCatalogue(
     }
 
     private val mutex = Mutex()
-    private var cached: List<SlumMirror>? = null
-    private var fetchedAtMillis = 0L
-    private var failureThrottleUntilMillis = 0L
     private var previous: Map<MirrorService, List<SlumMirror>>? = null
+    private val lastSuccessMillis = mutableMapOf<MirrorService, Long>()
+    private val lastFailureMillis = mutableMapOf<MirrorService, Long>()
 
     suspend fun mirrors(forceRefresh: Boolean = false): List<SlumMirror> = mutex.withLock {
         val now = nowMillis()
-        if (!forceRefresh) {
-            val current = cached
-            if (current != null && now - fetchedAtMillis < cacheTtlMillis) {
-                return@withLock current
-            }
-            if (now < failureThrottleUntilMillis) {
-                return@withLock ordered(previous)
-            }
-        }
-
         val previous = loadPrevious()
-        val fetched = fetchAll()
+        val due = MirrorService.entries.filter { service ->
+            forceRefresh || isDue(service, now)
+        }
+        if (due.isEmpty()) return@withLock ordered(previous)
+
+        val fetched = fetchServices(due)
         val merged = previous.toMutableMap()
         var hasFreshData = false
         for ((service, mirrors) in fetched) {
             if (mirrors.isNotEmpty()) {
                 merged[service] = mirrors
+                lastSuccessMillis[service] = now
+                lastFailureMillis.remove(service)
                 hasFreshData = true
+            } else {
+                lastFailureMillis[service] = now
             }
         }
 
         this.previous = merged
         val result = ordered(merged)
-        if (hasFreshData) {
-            cached = result
-            fetchedAtMillis = now
-            failureThrottleUntilMillis = 0L
-            store.save(result)
-        } else {
-            failureThrottleUntilMillis = now + failureThrottleMillis
-        }
+        if (hasFreshData) store.save(result)
         result
+    }
+
+    private fun isDue(service: MirrorService, now: Long): Boolean {
+        val failedAt = lastFailureMillis[service]
+        if (failedAt != null) return now - failedAt >= failureThrottleMillis
+        val succeededAt = lastSuccessMillis[service]
+        return succeededAt == null || now - succeededAt >= cacheTtlMillis
     }
 
     private suspend fun loadPrevious(): Map<MirrorService, List<SlumMirror>> {
@@ -71,9 +69,11 @@ class SlumMirrorCatalogue(
         return loaded
     }
 
-    private suspend fun fetchAll(): Map<MirrorService, List<SlumMirror>> =
+    private suspend fun fetchServices(
+        services: List<MirrorService>,
+    ): Map<MirrorService, List<SlumMirror>> =
         supervisorScope {
-            MirrorService.entries
+            services
                 .map { service -> async { service to fetchService(service) } }
                 .awaitAll()
                 .toMap()

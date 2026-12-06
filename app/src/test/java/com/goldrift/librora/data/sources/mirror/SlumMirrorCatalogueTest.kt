@@ -124,6 +124,39 @@ class SlumMirrorCatalogueTest {
     }
 
     @Test
+    fun aColdPartialFailureRetriesOnlyTheFailedServiceAfterThirtySeconds() = runTest {
+        val clock = FakeClock()
+        val transport = SlumTransport(
+            fixturePages(),
+            failing = mutableSetOf(MirrorService.LIBGEN),
+        )
+        val catalogue = buildCatalogue(transport, clock = clock)
+
+        val first = catalogue.mirrors()
+
+        assertEquals(4, transport.requests.size)
+        assertTrue(first.any { it.service == MirrorService.ANNAS })
+        assertFalse(first.any { it.service == MirrorService.LIBGEN })
+
+        clock.advance(SlumMirrorCatalogue.FAILURE_THROTTLE_MILLIS - 1)
+        assertEquals(first, catalogue.mirrors())
+        assertEquals(4, transport.requests.size)
+
+        clock.advance(1)
+        transport.failing.remove(MirrorService.LIBGEN)
+        val retried = catalogue.mirrors()
+
+        assertEquals(5, transport.requests.size)
+        assertEquals(2, transport.requestsFor(MirrorService.LIBGEN))
+        assertEquals(1, transport.requestsFor(MirrorService.ANNAS))
+        assertTrue(retried.any { it.service == MirrorService.LIBGEN })
+
+        assertEquals(retried, catalogue.mirrors(forceRefresh = true))
+        assertEquals(9, transport.requests.size)
+        assertEquals(2, transport.requestsFor(MirrorService.ANNAS))
+    }
+
+    @Test
     fun oneServiceFailureKeepsThatServicesPreviousMirrors() = runTest {
         val clock = FakeClock()
         val transport = SlumTransport(fixturePages())
