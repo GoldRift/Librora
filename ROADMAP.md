@@ -7,7 +7,7 @@
 - [x] S2 — Build the source adapter framework and the open-slum.org mirror catalogue
 - [x] S3 — Implement LibGen and AudiobookBay adapters (no bot gates)
 - [x] S4 — Implement the TorBox pipeline and the foreground download service
-- [ ] S5 — Z-Library, the native DiamWall solver and the ebook download path (contracts below)
+- [x] S5 — Z-Library, the native DiamWall solver and the ebook download path (contracts below)
 - [ ] S6 — Unified search: fan-out, merge, provenance, pagination and the Search screen (contracts below)
 - [ ] S7 — Build the Downloads screen: progress, controls and resume
 - [ ] S8 — Build the library: import, tags, sort/filter, open, export and delete
@@ -91,7 +91,7 @@ LibGen already resolves a download link but nothing carries it to the engine (§
   - `./gradlew :app:testDebugUnitTest`
   - `./gradlew :app:assembleDebug`
 
-### - [ ] Step S5.3: Ebook source download wiring (`step-s5-3-source-download-wiring`)
+### - [x] Step S5.3: Ebook source download wiring (`step-s5-3-source-download-wiring`)
 
 - **Goal:** A scraped ebook's resolved link reaches the existing download engine, and an expired link is re-resolved at most twice.
 - **In Scope:**
