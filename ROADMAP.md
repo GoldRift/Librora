@@ -1,9 +1,10 @@
 # Librora — Android ebook and audiobook downloader
 
 ## Steps
+
 - [x] S0 — Scaffold the app, design system and e-ink foundation
-- [ ] S1 — Build the data layer: Room, DataStore, Keystore and the Work/Asset model
-- [ ] S2 — Build the source adapter framework and the open-slum.org mirror catalogue
+- [x] S1 — Build the data layer: Room, DataStore, Keystore and the Work/Asset model
+- [x] S2 — Build the source adapter framework and the open-slum.org mirror catalogue
 - [ ] S3 — Implement LibGen and AudiobookBay adapters (no bot gates)
 - [ ] S4 — Implement the TorBox pipeline and the foreground download service
 - [ ] S5 — Implement Anna's Archive, WeLib and Z-Library adapters plus the challenge solver
@@ -24,7 +25,7 @@ App name: Librora. Application id: com.goldrift.librora.
 Sources:
 
 | Source | Kind | Transport | Credentials |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Anna's Archive | Ebooks | HTML scrape, DDoS-Guard | None (slow downloads only) |
 | Library Genesis | Ebooks | HTML scrape, direct get.php | None |
 | Z-Library | Ebooks | HTML scrape, DiamWall PoW | None (anonymous limits) |
@@ -36,7 +37,7 @@ TorBox is the only credentialed service. It is used only to turn an AudiobookBay
 ## 2. Settled decisions
 
 | Decision | Choice |
-|---|---|
+| --- | --- |
 | Identity | Librora, com.goldrift.librora |
 | Distribution | GitHub Releases plus Obtainium plus the in-app updater; no Play Store, no F-Droid |
 | Updates | latest.json manifest; one universal APK; SHA-256 and size checked in-app; PackageInstaller with system signer check |
@@ -265,7 +266,7 @@ This is a direct port of SignalBooks' proven semantics, with Android plumbing.
 
 Client:
 
-- Base URL: https://api.torbox.app/v1/api
+- Base URL: <https://api.torbox.app/v1/api>
 - Auth: Authorization Bearer for every API call; requestdl also needs the token query parameter.
 - Envelope: success, error, detail, data.
 
@@ -289,7 +290,7 @@ No token: hide the TorBox download action and offer copy magnet or open external
 
 ### 3.9 AudiobookBay
 
-Base: https://audiobookbay.lu. Allowlist: audiobookbay.lu and www.audiobookbay.lu. A configurable base URL may replace it, but the host allowlist still applies. Refuse cross-host redirects; do not send cookies.
+Base: <https://audiobookbay.lu>. Allowlist: audiobookbay.lu and <www.audiobookbay.lu>. A configurable base URL may replace it, but the host allowlist still applies. Refuse cross-host redirects; do not send cookies.
 
 Search: fetch the search page and parse result cards; support pagination. The exact query path and selectors must be captured in fixtures before implementation. If the search page changes, the source health screen reports it.
 
@@ -349,10 +350,10 @@ Port the InstaDM updater pattern, simplified for one universal APK.
 
 Manifest:
 
-- Fixed URL: https://github.com/GoldRift/Librora/releases/latest/download/latest.json
+- Fixed URL: <https://github.com/GoldRift/Librora/releases/latest/download/latest.json>
 - Shape: version, versionCode, notes, apk {url, size, sha256}. A single apk object, because Librora ships one universal APK; no ABI split.
 - Reject anything except an https URL on github.com/GoldRift/Librora/releases/download/, a positive size, and a sha256 of exactly 64 hex characters. Drop a malformed entry; never repair it.
-- versionCode is MAJOR * 10000 + MINOR * 100 + PATCH, the same formula as InstaDM, with MINOR and PATCH each below 100. Reject a tag that would collide or move backwards.
+- versionCode is MAJOR *10000 + MINOR* 100 + PATCH, the same formula as InstaDM, with MINOR and PATCH each below 100. Reject a tag that would collide or move backwards.
 - latest.json and the GitHub release body use the same signature-stripped notes; never let the release page show base64 signature lines.
 - Use a dedicated OkHttp client for the updater, allowlisting github.com and the release-asset CDN. Do not reuse the scraper host allowlist, or the 302 to objects.githubusercontent.com breaks updates.
 
@@ -421,7 +422,7 @@ Trigger:
 Version:
 
 - Validate MAJOR.MINOR.PATCH and require minor < 100 and patch < 100 so versionCode cannot collide.
-- versionCode = major * 10000 + minor * 100 + patch; assert it is strictly greater than the previous release's versionCode.
+- versionCode = major *10000 + minor* 100 + patch; assert it is strictly greater than the previous release's versionCode.
 - Tag v<version>; the release body and latest.json notes both come from the annotated tag with the signature block stripped.
 
 Build:
@@ -513,7 +514,7 @@ Manual matrix:
 ## 6. Risks and mitigations
 
 | Risk | Mitigation |
-|---|---|
+| --- | --- |
 | Source DOM changes | One parser file per source, fixtures, source health screen, fast releases |
 | Bot protection changes | WebView fallback, per-source experimental flag, visible verification |
 | Legal or DMCA pressure | No content hosted, legal notice, no server, respond to notices, GitHub release only |
@@ -595,7 +596,7 @@ From SignalBooks:
 From InstaDM:
 
 - A fixed latest.json asset is a simpler update channel than the GitHub API: no rate limit, no token, no ETag.
-- versionCode from MAJOR.MINOR.PATCH (major * 10000 + minor * 100 + patch) is predictable and easy to verify.
+- versionCode from MAJOR.MINOR.PATCH (major *10000 + minor* 100 + patch) is predictable and easy to verify.
 - Stream the APK into PackageInstaller, hash the same bytes, and let the system enforce package id and signer.
 - Check content length against the manifest before trusting the stream.
 - Persist the pending manifest and the badge-seen versionCode so a restart does not lose the update.
