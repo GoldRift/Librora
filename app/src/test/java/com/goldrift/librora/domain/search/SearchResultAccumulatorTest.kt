@@ -1,5 +1,6 @@
 package com.goldrift.librora.domain.search
 
+import com.goldrift.librora.core.model.AssetFormat
 import com.goldrift.librora.core.model.MediaType
 import com.goldrift.librora.core.model.SourceId
 import org.junit.Assert.assertEquals
@@ -133,6 +134,51 @@ class SearchResultAccumulatorTest {
         assertEquals(afterPageTwo, afterPageOneAgain)
         assertEquals(SourceId.LIBGEN, afterPageOneAgain.first().primary.item.sourceId)
         assertEquals(2, afterPageOneAgain.first().occurrences.size)
+    }
+
+    @Test
+    fun theNonPrimaryOccurrenceCarriesItsOwnSourceRefPageUrlFormatAndSize() {
+        val accumulator = SearchResultAccumulator(listOf(SourceId.LIBGEN, SourceId.ZLIBRARY))
+        val libgen = md5Item(
+            SourceId.LIBGEN,
+            DUNE_MD5,
+            sourceRef = "libgen-dune",
+            sourceUrl = "https://libgen.is/book/libgen-dune",
+            sizeBytes = 1_048_576,
+        )
+        val zlibrary = md5Item(
+            SourceId.ZLIBRARY,
+            DUNE_MD5,
+            sourceRef = "book-101",
+            sourceUrl = "https://z-lib.example/book/book-101",
+            sizeBytes = 4_194_304,
+        )
+
+        val result = accumulator.merge(listOf(libgen, zlibrary)).single()
+        val nonPrimary = result.occurrences.single { !it.isPrimary }
+
+        assertEquals(2, result.occurrences.size)
+        assertEquals(SourceId.LIBGEN, result.primary.item.sourceId)
+        assertEquals(SourceId.ZLIBRARY, nonPrimary.item.sourceId)
+        assertEquals("book-101", nonPrimary.item.sourceRef)
+        assertEquals("https://z-lib.example/book/book-101", nonPrimary.item.sourceUrl)
+        assertEquals(AssetFormat.EPUB, nonPrimary.item.format)
+        assertEquals(4_194_304L, nonPrimary.item.sizeBytes)
+    }
+
+    @Test
+    fun theEarlierArrivalWinsThePrimaryWhenBothCandidatesRankEqually() {
+        val enabled = listOf(SourceId.LIBGEN, SourceId.ZLIBRARY)
+        val earliest = md5Item(SourceId.LIBGEN, DUNE_MD5, sourceRef = "libgen-earliest")
+        val later = md5Item(SourceId.LIBGEN, DUNE_MD5, sourceRef = "libgen-later")
+
+        val inArrivalOrder = SearchResultAccumulator(enabled).merge(listOf(earliest, later))
+        val reversed = SearchResultAccumulator(enabled).merge(listOf(later, earliest))
+
+        assertEquals(2, inArrivalOrder.single().occurrences.size)
+        assertEquals(2, reversed.single().occurrences.size)
+        assertEquals("libgen-earliest", inArrivalOrder.single().primary.item.sourceRef)
+        assertEquals("libgen-later", reversed.single().primary.item.sourceRef)
     }
 
     @Test
