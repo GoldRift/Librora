@@ -87,6 +87,8 @@
     <string name="downloads_keep_download">Keep download</string>
     <string name="downloads_cancel_confirm">Cancel download</string>
     <string name="downloads_dismiss">Dismiss</string>
+    <string name="torbox_picker_title">Choose a file</string>
+    <string name="torbox_picker_loading">Checking the files in this torrent.</string>
 
     <string name="nav_search">Search</string>
     <string name="nav_library">Library</string>
