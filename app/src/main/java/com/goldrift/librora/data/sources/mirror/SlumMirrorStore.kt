@@ -15,6 +15,12 @@ interface SlumMirrorStore {
     suspend fun load(): List<SlumMirror>
 
     suspend fun save(mirrors: List<SlumMirror>)
+
+    /**
+     * Epoch millis of the last successful save, or 0 when nothing was ever persisted. The
+     * catalogue uses it only to judge cold-start freshness; 0 means unknown, hence stale.
+     */
+    suspend fun savedAtMillis(): Long = 0L
 }
 
 class FileSlumMirrorStore(private val file: File) : SlumMirrorStore {
@@ -25,6 +31,10 @@ class FileSlumMirrorStore(private val file: File) : SlumMirrorStore {
             return@withContext emptyList()
         }
         SlumMirrorCodec.decode(text)
+    }
+
+    override suspend fun savedAtMillis(): Long = withContext(Dispatchers.IO) {
+        if (file.exists()) file.lastModified() else 0L
     }
 
     override suspend fun save(mirrors: List<SlumMirror>): Unit = withContext(Dispatchers.IO) {

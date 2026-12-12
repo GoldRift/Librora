@@ -57,6 +57,8 @@ internal fun buildCatalogue(
     store: SlumMirrorStore = MemorySlumMirrorStore(),
     clock: FakeClock = FakeClock(),
     validator: SourceUrlValidator = testValidator(),
+    refreshScope: kotlinx.coroutines.CoroutineScope =
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Unconfined),
 ): SlumMirrorCatalogue {
     val limiter = HostRateLimiter(
         rateForHost = { HostRateLimit(permitsPerSecond = 1_000.0, burst = 100) },
@@ -71,11 +73,15 @@ internal fun buildCatalogue(
         classifier = ResponseClassifier(retryPolicy = RetryPolicy(maxAttempts = 1)),
         transport = transport,
         sleep = {},
+        // Unconfined keeps background refreshes on the test scheduler instead of real IO threads.
+        validationDispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
     )
     return SlumMirrorCatalogue(
         client = client,
         parser = SlumMirrorParser(validator),
         store = store,
         nowMillis = { clock.now },
+        parseDispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
+        refreshScope = refreshScope,
     )
 }

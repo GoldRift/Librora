@@ -1,6 +1,9 @@
 package com.goldrift.librora.data.sources.mirror
 
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -81,7 +84,7 @@ class SlumMirrorCatalogueTest {
     fun successfulFetchIsCachedForTenMinutesAndForcedRefreshBypassesIt() = runTest {
         val clock = FakeClock()
         val transport = SlumTransport(fixturePages())
-        val catalogue = buildCatalogue(transport, clock = clock)
+        val catalogue = buildCatalogue(transport, clock = clock, refreshScope = CoroutineScope(coroutineContext + SupervisorJob()))
 
         val first = catalogue.mirrors()
         assertEquals(4, transport.requests.size)
@@ -91,11 +94,41 @@ class SlumMirrorCatalogueTest {
         assertEquals(4, transport.requests.size)
 
         clock.advance(2)
+        // Past the TTL the stale list is served at once and the refresh runs in the background.
+        assertEquals(first, catalogue.mirrors())
+        assertEquals(4, transport.requests.size)
+        advanceUntilIdle()
+        assertEquals(8, transport.requests.size)
         assertEquals(first, catalogue.mirrors())
         assertEquals(8, transport.requests.size)
 
         assertEquals(first, catalogue.mirrors(forceRefresh = true))
         assertEquals(12, transport.requests.size)
+    }
+
+    @Test
+    fun aCallerArrivingMidRefreshGetsTheStaleListWithoutWaiting() = runTest {
+        val clock = FakeClock()
+        val transport = SlumTransport(fixturePages())
+        val catalogue = buildCatalogue(
+            transport,
+            clock = clock,
+            refreshScope = CoroutineScope(coroutineContext + SupervisorJob()),
+        )
+
+        val first = catalogue.mirrors()
+        clock.advance(SlumMirrorCatalogue.CACHE_TTL_MILLIS)
+
+        // The first caller launches the background refresh; a second caller arriving while it
+        // is in flight gets the same stale list at once and starts no second refresh.
+        assertEquals(first, catalogue.mirrors())
+        assertEquals(first, catalogue.mirrors())
+        assertEquals(4, transport.requests.size)
+
+        advanceUntilIdle()
+        assertEquals(8, transport.requests.size)
+        assertEquals(first, catalogue.mirrors())
+        assertEquals(8, transport.requests.size)
     }
 
     @Test
@@ -130,7 +163,7 @@ class SlumMirrorCatalogueTest {
             fixturePages(),
             failing = mutableSetOf(MirrorService.LIBGEN),
         )
-        val catalogue = buildCatalogue(transport, clock = clock)
+        val catalogue = buildCatalogue(transport, clock = clock, refreshScope = CoroutineScope(coroutineContext + SupervisorJob()))
 
         val first = catalogue.mirrors()
 
@@ -144,11 +177,16 @@ class SlumMirrorCatalogueTest {
 
         clock.advance(1)
         transport.failing.remove(MirrorService.LIBGEN)
-        val retried = catalogue.mirrors()
+        // The partial stale list is served at once; only LIBGEN is due, so only it refetches.
+        val stale = catalogue.mirrors()
+        assertFalse(stale.any { it.service == MirrorService.LIBGEN })
+        assertEquals(4, transport.requests.size)
 
+        advanceUntilIdle()
         assertEquals(5, transport.requests.size)
         assertEquals(2, transport.requestsFor(MirrorService.LIBGEN))
         assertEquals(1, transport.requestsFor(MirrorService.ANNAS))
+        val retried = catalogue.mirrors()
         assertTrue(retried.any { it.service == MirrorService.LIBGEN })
 
         assertEquals(retried, catalogue.mirrors(forceRefresh = true))
@@ -160,17 +198,23 @@ class SlumMirrorCatalogueTest {
     fun oneServiceFailureKeepsThatServicesPreviousMirrors() = runTest {
         val clock = FakeClock()
         val transport = SlumTransport(fixturePages())
-        val catalogue = buildCatalogue(transport, clock = clock)
+        val catalogue = buildCatalogue(transport, clock = clock, refreshScope = CoroutineScope(coroutineContext + SupervisorJob()))
 
         val first = catalogue.mirrors()
         clock.advance(SlumMirrorCatalogue.CACHE_TTL_MILLIS)
         transport.failing += MirrorService.LIBGEN
 
-        val refreshed = catalogue.mirrors()
+        // Served stale at once; the background refresh fails for LIBGEN and keeps its old list.
+        val stale = catalogue.mirrors()
+        assertEquals(first.map { it.host }, stale.map { it.host })
+        assertEquals(1, transport.requestsFor(MirrorService.LIBGEN))
 
+        advanceUntilIdle()
+        assertEquals(2, transport.requestsFor(MirrorService.LIBGEN))
+
+        val refreshed = catalogue.mirrors()
         assertEquals(first.map { it.host }, refreshed.map { it.host })
         assertTrue(refreshed.any { it.host == "libgen.bz" })
-        assertEquals(2, transport.requestsFor(MirrorService.LIBGEN))
     }
 
     @Test
@@ -187,13 +231,44 @@ class SlumMirrorCatalogueTest {
         val restarted = buildCatalogue(
             transport = offlineTransport,
             store = FileSlumMirrorStore(file),
+            clock = FakeClock(file.lastModified()),
+        )
+
+        // Saved within the TTL, so the cold process serves the persisted list without fetching.
+        val restored = restarted.mirrors()
+
+        assertEquals(persisted.map { it.host }, restored.map { it.host })
+        assertTrue(restored.any { it.host == "libgen.li" })
+        assertEquals(0, offlineTransport.requests.size)
+    }
+
+    @Test
+    fun coldStartWithExpiredPersistedListServesItAtOnceAndRefreshesInBackground() = runTest {
+        val file = File(temporaryFolder.newFolder(), "slum_mirrors.txt")
+        val first = buildCatalogue(
+            transport = SlumTransport(fixturePages()),
+            store = FileSlumMirrorStore(file),
+        )
+        val persisted = first.mirrors()
+
+        val savedAt = file.lastModified() - SlumMirrorCatalogue.CACHE_TTL_MILLIS - 5
+        file.setLastModified(savedAt)
+        val transport = SlumTransport(fixturePages())
+        val restarted = buildCatalogue(
+            transport = transport,
+            store = FileSlumMirrorStore(file),
+            clock = FakeClock(savedAt + SlumMirrorCatalogue.CACHE_TTL_MILLIS + 5),
+            refreshScope = CoroutineScope(coroutineContext + SupervisorJob()),
         )
 
         val restored = restarted.mirrors()
 
         assertEquals(persisted.map { it.host }, restored.map { it.host })
-        assertTrue(restored.any { it.host == "libgen.li" })
-        assertEquals(4, offlineTransport.requests.size)
+        assertEquals(0, transport.requests.size)
+
+        advanceUntilIdle()
+        assertEquals(4, transport.requests.size)
+        assertEquals(persisted.map { it.host }, restarted.mirrors().map { it.host })
     }
 
     @Test
