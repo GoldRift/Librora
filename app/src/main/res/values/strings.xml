@@ -96,4 +96,15 @@
     <string name="library_title">Library</string>
     <string name="library_empty_title">Your library is empty</string>
     <string name="library_empty_body">Books you add will appear here.</string>
+    <string name="library_no_matches_title">No matches</string>
+    <string name="library_no_matches_body">No books match your search and filters.</string>
+    <string name="library_search_hint">Search title, author, or narrator</string>
+    <string name="library_narrator">Narrator: %1$s</string>
+    <string name="library_imported">Imported</string>
+    <string name="library_sort_label">Sort by</string>
+    <string name="library_sort_title">Title</string>
+    <string name="library_sort_author">Author</string>
+    <string name="library_sort_year">Year</string>
+    <string name="library_sort_recent">Recently added</string>
+    <string name="library_tags_label">Tags</string>
 </resources>

@@ -14,6 +14,7 @@ import com.goldrift.librora.core.design.LibroraTheme
 import com.goldrift.librora.data.settings.LibroraSettings
 import com.goldrift.librora.ui.LibroraNavHost
 import com.goldrift.librora.ui.downloads.DownloadsViewModel
+import com.goldrift.librora.ui.library.LibraryViewModel
 import com.goldrift.librora.ui.onboarding.OnboardingScreen
 import com.goldrift.librora.ui.search.SearchViewModel
 import kotlinx.coroutines.launch
@@ -27,6 +28,7 @@ fun LibroraApp(settings: LibroraSettings) {
     // The activity is the ViewModel owner, so the Hilt factory it installs resolves the ViewModel.
     val searchViewModel: SearchViewModel = viewModel()
     val downloadsViewModel: DownloadsViewModel = viewModel()
+    val libraryViewModel: LibraryViewModel = viewModel()
 
     val enabled = einkEnabled ?: false
 
@@ -49,6 +51,7 @@ fun LibroraApp(settings: LibroraSettings) {
                     navController = navController,
                     searchViewModel = searchViewModel,
                     downloadsViewModel = downloadsViewModel,
+                    libraryViewModel = libraryViewModel,
                     einkEnabled = enabled,
                     onEinkChange = { newValue -> scope.launch { settings.setEinkEnabled(newValue) } },
                 )

@@ -24,7 +24,8 @@ import com.goldrift.librora.core.design.LibroraIcons
 import com.goldrift.librora.core.design.libroraNavTransitions
 import com.goldrift.librora.ui.downloads.DownloadsRoute
 import com.goldrift.librora.ui.downloads.DownloadsViewModel
-import com.goldrift.librora.ui.library.LibraryScreen
+import com.goldrift.librora.ui.library.LibraryRoute
+import com.goldrift.librora.ui.library.LibraryViewModel
 import com.goldrift.librora.ui.search.SearchRoute
 import com.goldrift.librora.ui.search.SearchViewModel
 import com.goldrift.librora.ui.settings.SettingsScreen
@@ -33,6 +34,7 @@ internal object LibroraRoutes {
     const val Home = "home"
     const val Downloads = "downloads"
     const val Library = "library"
+    const val LibraryWork = "library/work/{workId}"
     const val Settings = "settings"
 }
 
@@ -60,6 +62,7 @@ fun LibroraNavHost(
     navController: NavHostController,
     searchViewModel: SearchViewModel,
     downloadsViewModel: DownloadsViewModel,
+    libraryViewModel: LibraryViewModel,
     einkEnabled: Boolean,
     onEinkChange: (Boolean) -> Unit,
 ) {
@@ -115,7 +118,10 @@ fun LibroraNavHost(
                 DownloadsRoute(viewModel = downloadsViewModel)
             }
             composable(LibroraRoutes.Library) {
-                LibraryScreen()
+                LibraryRoute(
+                    viewModel = libraryViewModel,
+                    onWorkClick = { navController.navigate("library/work/$it") },
+                )
             }
             composable(LibroraRoutes.Settings) {
                 SettingsScreen(
