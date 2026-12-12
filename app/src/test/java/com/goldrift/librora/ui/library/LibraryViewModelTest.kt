@@ -585,6 +585,7 @@ class LibraryViewModelTest {
         }.importState as LibraryImportState.Importing
         assertEquals(1, importing.current)
         assertEquals(2, importing.total)
+        assertEquals("", importing.currentFileName)
 
         gate.complete(Unit)
         val report = withTimeout(5_000) {

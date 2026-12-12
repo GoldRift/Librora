@@ -284,7 +284,6 @@ class LibraryViewModel @Inject constructor(
                 importStateFlow.value = LibraryImportState.Importing(
                     current = index + 1,
                     total = uris.size,
-                    currentFileName = uri.lastPathSegment.orEmpty(),
                 )
                 lines += importOutcomeLine(importer.import(uri))
             }

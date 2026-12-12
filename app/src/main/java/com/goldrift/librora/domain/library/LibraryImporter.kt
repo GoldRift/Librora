@@ -186,18 +186,21 @@ class LibraryImporter(
     private fun hashStream(input: InputStream, output: OutputStream?): Pair<String, Long> {
         val digest = MessageDigest.getInstance("MD5")
         var count = 0L
-        input.use {
-            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-            while (true) {
-                val read = input.read(buffer)
-                if (read < 0) break
-                if (read == 0) continue
-                output?.write(buffer, 0, read)
-                digest.update(buffer, 0, read)
-                count += read
+        try {
+            input.use {
+                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    if (read == 0) continue
+                    output?.write(buffer, 0, read)
+                    digest.update(buffer, 0, read)
+                    count += read
+                }
             }
+        } finally {
+            output?.close()
         }
-        output?.close()
         return digest.digest().joinToString("") { byte -> "%02x".format(byte) } to count
     }
 
