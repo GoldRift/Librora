@@ -149,6 +149,15 @@ class DownloadsUiStateTest {
         )
     }
 
+    @Test
+    fun folderBannerShowsWhenInaccessibleEvenWithJobs() {
+        val withJob = DownloadsUiState(active = listOf(row()), folderAccessible = false)
+        assertEquals(true, showFolderBanner(withJob))
+        assertEquals(true, showFolderBanner(DownloadsUiState(folderAccessible = false)))
+        assertEquals(false, showFolderBanner(DownloadsUiState(folderAccessible = true)))
+        assertEquals(false, showFolderBanner(withJob.copy(folderAccessible = true)))
+    }
+
     private fun row(
         state: DownloadState = DownloadState.DEVICE_DOWNLOADING,
         selection: Boolean = false,

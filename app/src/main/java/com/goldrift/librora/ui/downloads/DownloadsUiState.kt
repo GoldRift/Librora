@@ -44,6 +44,8 @@ data class DownloadsUiState(
     val folderMessage: DownloadsFolderMessage? = null,
 )
 
+internal fun showFolderBanner(state: DownloadsUiState): Boolean = !state.folderAccessible
+
 internal const val DOWNLOADS_CANCEL_TITLE = "Cancel download?"
 
 internal fun downloadsCancelBody(title: String): String =
