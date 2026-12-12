@@ -154,7 +154,7 @@ class DownloadReconcilerTest {
     }
 
     @Test
-    fun anOrphanDocumentIsDeletedAndCountedWhileASavedOneIsKept() = runBlocking {
+    fun anUnreferencedSuffixCarryingDocumentSurvivesReconcile() = runBlocking {
         seedQueueAsset(database, localState = LocalState.READY, localUri = QUEUE_DOC_URI)
         seedQueueJob(database, state = DownloadState.COMPLETE)
         documents.keep(QUEUE_DOC_URI)
@@ -162,10 +162,10 @@ class DownloadReconcilerTest {
 
         val report = reconciler().reconcile()
 
-        assertEquals(1, report.removedDocuments)
-        assertEquals(listOf(ORPHAN_DOC_URI), writer.deleted)
+        assertEquals(ReconcileReport(folderAccessible = true), report)
+        assertTrue(writer.deleted.isEmpty())
         assertTrue(documents.exists(QUEUE_DOC_URI))
-        assertFalse(documents.exists(ORPHAN_DOC_URI))
+        assertTrue(documents.exists(ORPHAN_DOC_URI))
         assertEquals(LocalState.READY, asset().localState)
         assertEquals(DownloadState.COMPLETE, job().state)
     }
@@ -177,12 +177,11 @@ class DownloadReconcilerTest {
         documents.keep(SAVED_TREE_DOC_URI)
         documents.keep(ORPHAN_TREE_DOC_URI)
 
-        val report = reconciler().reconcile()
+        reconciler().reconcile()
 
-        assertEquals(1, report.removedDocuments)
-        assertEquals(listOf(ORPHAN_TREE_DOC_URI), writer.deleted)
+        assertTrue(writer.deleted.isEmpty())
         assertTrue(documents.exists(SAVED_TREE_DOC_URI))
-        assertFalse(documents.exists(ORPHAN_TREE_DOC_URI))
+        assertTrue(documents.exists(ORPHAN_TREE_DOC_URI))
     }
 
     @Test
@@ -193,7 +192,7 @@ class DownloadReconcilerTest {
 
         val report = reconciler().reconcile()
 
-        assertEquals(0, report.removedDocuments)
+        assertFalse(report.folderAccessible)
         assertTrue(writer.deleted.isEmpty())
         assertTrue(documents.exists(ORPHAN_DOC_URI))
     }
@@ -212,8 +211,13 @@ class DownloadReconcilerTest {
         val first = reconciler.reconcile()
         val second = reconciler.reconcile()
 
-        assertEquals(1, first.removedDocuments)
+        assertEquals(
+            ReconcileReport(folderAccessible = true, resumedJobs = 1, removedParts = 1),
+            first,
+        )
         assertEquals(ReconcileReport(folderAccessible = true), second)
+        assertTrue(writer.deleted.isEmpty())
+        assertTrue(documents.exists(ORPHAN_DOC_URI))
     }
 
     private fun reconciler(): DownloadReconciler = DownloadReconciler(
@@ -221,7 +225,6 @@ class DownloadReconcilerTest {
         files = files,
         folder = folder,
         documents = documents,
-        writer = writer,
         now = { NOW },
     )
 

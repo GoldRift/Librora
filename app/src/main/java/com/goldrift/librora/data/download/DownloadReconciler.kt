@@ -17,13 +17,13 @@ data class ReconcileReport(
     val failedJobs: Int = 0,
     val resumedJobs: Int = 0,
     val removedParts: Int = 0,
-    val removedDocuments: Int = 0,
 )
 
 /**
  * Startup reconciliation, as ROADMAP 3.7 requires. The process can die between the SAF document and
- * the Room commit, and the user can revoke the folder, so this pass makes the rows, the documents
- * and the `.part` files agree again.
+ * the Room commit, and the user can revoke the folder, so this pass makes the rows and the `.part`
+ * files agree again. It never deletes a document: one the rows do not reference may be a file the
+ * import scan (step S8.5) is about to adopt.
  *
  * It never starts a download: it hands interrupted jobs back to the queue and lets the service run
  * them. It is idempotent, so a second pass at startup changes nothing.
@@ -33,7 +33,6 @@ class DownloadReconciler(
     private val files: DownloadFiles,
     private val folder: StorageFolder,
     private val documents: DocumentProbe,
-    private val writer: SafeDocumentWriter,
     private val now: () -> Long = { System.currentTimeMillis() },
 ) {
     private val jobs = database.downloadJobDao()
@@ -51,7 +50,6 @@ class DownloadReconciler(
             val parts = files.partFileIds().toSet()
             val resumable = jobRows.filter { it.state !in FINISHED_STATES }.map { it.id }.toSet()
             val resumedJobs = resumeInterruptedJobs(jobRows, parts)
-            val removedDocuments = removeOrphanDocuments(allAssets, accessible)
 
             var removedParts = 0
             parts.forEach { jobId ->
@@ -66,29 +64,8 @@ class DownloadReconciler(
                 failedJobs = failedJobs,
                 resumedJobs = resumedJobs,
                 removedParts = removedParts,
-                removedDocuments = removedDocuments,
             )
         }
-    }
-
-    /**
-     * The process can die between the SAF document and the Room commit, and no asset points at that
-     * document, so a retry would write a second copy. [DocumentProbe.list] only reports documents
-     * that carry the library filename suffix, so a file the user keeps in the same folder is never
-     * deleted, and an unreadable folder lists nothing to delete.
-     */
-    private suspend fun removeOrphanDocuments(rows: List<Asset>, accessible: Boolean): Int {
-        if (!accessible) return 0
-        // A saved asset holds the URI `createDocument` answered with while `list()` names the same
-        // document through its tree, so the two sides are compared by document id: comparing the
-        // strings would call every saved document an orphan and delete it.
-        val referenced = rows.mapNotNull { it.localUri }.map { documentIdentity(it) }.toSet()
-        var removed = 0
-        documents.list().forEach { uri ->
-            if (documentIdentity(uri) in referenced) return@forEach
-            if (writer.delete(uri)) removed++
-        }
-        return removed
     }
 
     /** A saved asset whose document is gone, or whose folder was revoked, is missing, not broken. */

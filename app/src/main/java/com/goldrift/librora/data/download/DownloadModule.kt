@@ -185,13 +185,11 @@ object DownloadModule {
         files: DownloadFiles,
         folder: StorageFolder,
         documents: DocumentProbe,
-        writer: SafeDocumentWriter,
     ): DownloadReconciler = DownloadReconciler(
         database = database,
         files = files,
         folder = folder,
         documents = documents,
-        writer = writer,
     )
 
     @Provides
