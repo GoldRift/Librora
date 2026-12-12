@@ -34,6 +34,12 @@ interface TagDao {
     @Query("SELECT * FROM tag ORDER BY name COLLATE NOCASE")
     fun observeAll(): Flow<List<Tag>>
 
+    @Query("SELECT * FROM work_tag ORDER BY workId, tagId")
+    suspend fun getAllWorkTags(): List<WorkTag>
+
+    @Query("SELECT * FROM work_tag ORDER BY workId, tagId")
+    fun observeAllWorkTags(): Flow<List<WorkTag>>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun addToWork(workTag: WorkTag)
 
