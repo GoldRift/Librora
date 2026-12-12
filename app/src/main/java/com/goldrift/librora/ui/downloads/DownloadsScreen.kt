@@ -59,7 +59,6 @@ import com.goldrift.librora.ui.eink.LibroraProgress
 @Composable
 fun DownloadsRoute(
     viewModel: DownloadsViewModel,
-    onChooseFile: (DownloadRow) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -89,11 +88,25 @@ fun DownloadsRoute(
         },
         onCancelRequest = { pendingCancel = it },
         onClearFinished = viewModel::clearFinished,
-        onChooseFile = onChooseFile,
+        onChooseFile = { row -> viewModel.openPicker(row.jobId, row.title) },
         onPickFolder = pickFolder,
         onDismissFolderMessage = viewModel::dismissFolderMessage,
         modifier = modifier,
     )
+
+    state.picker?.let { picker ->
+        TorBoxFilePicker(
+            picker = picker,
+            onPick = { fileId ->
+                if (!state.folderAccessible) pickFolder()
+                else {
+                    requestNotification()
+                    viewModel.pickCandidate(fileId)
+                }
+            },
+            onDismiss = { viewModel.closePicker() },
+        )
+    }
 
     pendingCancel?.let { row ->
         AlertDialog(
