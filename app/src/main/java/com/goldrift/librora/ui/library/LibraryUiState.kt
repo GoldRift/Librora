@@ -45,7 +45,7 @@ enum class LibraryMessage { FILE_NOT_FOUND, NO_APP_CAN_OPEN }
 enum class LibraryFolderMessage { REFUSED }
 
 sealed interface LibraryImportState {
-    data class Importing(val current: Int, val total: Int) : LibraryImportState
+    data class Importing(val current: Int, val total: Int, val currentFileName: String = "") : LibraryImportState
     data class Report(val lines: List<String>) : LibraryImportState
 }
 

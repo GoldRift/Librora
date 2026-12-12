@@ -23,6 +23,7 @@ import com.goldrift.librora.data.download.LibraryFileActions
 import com.goldrift.librora.data.download.StorageFolder
 import com.goldrift.librora.data.settings.LibroraSettings
 import com.goldrift.librora.domain.library.DeleteFromLibrary
+import com.goldrift.librora.domain.library.FolderClaim
 import com.goldrift.librora.domain.library.LibraryImport
 import com.goldrift.librora.domain.library.LibraryTags
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -48,6 +49,7 @@ data class LibraryViewModelState(
     // Raw works non-empty; asset-less works still count here though they yield no rows.
     val hasAnyWorks: Boolean = false,
     val folderAccessible: Boolean = false,
+    val folderCandidateCount: Int = 0,
     val folderMessage: LibraryFolderMessage? = null,
     val message: LibraryMessage? = null,
     val einkGrayscaleCovers: Boolean = true,
@@ -92,6 +94,7 @@ class LibraryViewModel @Inject constructor(
     private val documents: DocumentProbe,
     private val coverStore: CoverStore,
     private val importer: LibraryImport,
+    private val folderClaim: FolderClaim,
     settings: LibroraSettings,
 ) : ViewModel() {
 
@@ -102,12 +105,14 @@ class LibraryViewModel @Inject constructor(
     private val selectedWorkId = MutableStateFlow<String?>(null)
     private val grayscaleState = MutableStateFlow(true)
     private val importStateFlow = MutableStateFlow<LibraryImportState?>(null)
+    private val folderCandidateCountFlow = MutableStateFlow(0)
     private val coverFetchAttempted = mutableSetOf<String>()
 
     init {
         viewModelScope.launch {
             settings.einkGrayscaleCovers.collect { grayscaleState.value = it }
         }
+        refreshFolderCandidates()
     }
 
     // Cold flow, not a StateFlow with an empty initial value: downstream stateIn
@@ -133,7 +138,8 @@ class LibraryViewModel @Inject constructor(
             Triple(folderMessage, message, importState)
         },
         grayscaleState,
-    ) { (d, f), (folderMessage, message, importState), grayscale ->
+        folderCandidateCountFlow,
+    ) { (d, f), (folderMessage, message, importState), grayscale, folderCandidateCount ->
         // An unknown or unused tag id filters nothing, per the S8.2 acceptance criteria.
         val usedTagIds = d.workTags.map { it.tagId }.toSet()
         val effectiveTagId = f.tagId?.takeIf { it in usedTagIds }
@@ -157,6 +163,7 @@ class LibraryViewModel @Inject constructor(
             query = f.query,
             hasAnyWorks = d.works.isNotEmpty(),
             folderAccessible = folder.isAccessible(),
+            folderCandidateCount = folderCandidateCount,
             folderMessage = folderMessage,
             message = message,
             einkGrayscaleCovers = grayscale,
@@ -257,6 +264,7 @@ class LibraryViewModel @Inject constructor(
             val granted = folder.remember(treeUri)
             folderMessageState.value = if (granted) null else LibraryFolderMessage.REFUSED
             revision.value++
+            refreshFolderCandidatesNow()
         }
     }
 
@@ -273,10 +281,52 @@ class LibraryViewModel @Inject constructor(
         viewModelScope.launch {
             val lines = mutableListOf<String>()
             uris.forEachIndexed { index, uri ->
-                importStateFlow.value = LibraryImportState.Importing(current = index + 1, total = uris.size)
+                importStateFlow.value = LibraryImportState.Importing(
+                    current = index + 1,
+                    total = uris.size,
+                    currentFileName = uri.lastPathSegment.orEmpty(),
+                )
                 lines += importOutcomeLine(importer.import(uri))
             }
             importStateFlow.value = LibraryImportState.Report(lines.toList())
+        }
+    }
+
+    fun importFromFolder() {
+        if (importStateFlow.value is LibraryImportState.Importing) return
+        viewModelScope.launch {
+            if (!folder.isAccessible()) {
+                folderCandidateCountFlow.value = 0
+                return@launch
+            }
+            val candidates = withContext(Dispatchers.IO) { folderClaim.claimableCandidates() }
+            if (candidates.isEmpty()) {
+                folderCandidateCountFlow.value = 0
+                return@launch
+            }
+            val lines = mutableListOf<String>()
+            candidates.forEachIndexed { index, candidate ->
+                importStateFlow.value = LibraryImportState.Importing(
+                    current = index + 1,
+                    total = candidates.size,
+                    currentFileName = candidate.displayName,
+                )
+                lines += importOutcomeLine(withContext(Dispatchers.IO) { folderClaim.claim(candidate) })
+            }
+            importStateFlow.value = LibraryImportState.Report(lines.toList())
+            refreshFolderCandidatesNow()
+        }
+    }
+
+    private fun refreshFolderCandidates() {
+        viewModelScope.launch { refreshFolderCandidatesNow() }
+    }
+
+    private suspend fun refreshFolderCandidatesNow() {
+        folderCandidateCountFlow.value = if (folder.isAccessible()) {
+            withContext(Dispatchers.IO) { folderClaim.claimableCandidates().size }
+        } else {
+            0
         }
     }
 

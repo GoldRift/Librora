@@ -22,6 +22,7 @@ import com.goldrift.librora.core.model.MediaType
 import com.goldrift.librora.core.model.SourceId
 import com.goldrift.librora.data.download.DownloadActionIntents
 import com.goldrift.librora.data.download.DownloadController
+import com.goldrift.librora.data.download.FolderCandidate
 import com.goldrift.librora.data.download.DownloadEngine
 import com.goldrift.librora.data.download.DownloadLinkRefresher
 import com.goldrift.librora.data.download.DownloadNotifications
@@ -36,6 +37,7 @@ import com.goldrift.librora.data.download.LibraryFileActions
 import com.goldrift.librora.data.download.NetworkPolicy
 import com.goldrift.librora.data.settings.LibroraSettings
 import com.goldrift.librora.domain.library.DeleteFromLibrary
+import com.goldrift.librora.domain.library.FolderClaim
 import com.goldrift.librora.domain.library.ImportOutcome
 import com.goldrift.librora.domain.library.LibraryImport
 import com.goldrift.librora.domain.library.LibraryTags
@@ -595,6 +597,105 @@ class LibraryViewModelTest {
     }
 
     @Test
+    fun zeroFolderCandidatesKeepCountAtZero() = runBlocking {
+        seedWork("w-dune", "Dune", createdAt = 100L)
+        seedAsset("a-dune", "w-dune", MediaType.EBOOK)
+
+        val vm = viewModel(fakeFolderClaim = FakeFolderClaim(emptyList(), emptyMap()))
+        val state = withTimeout(5_000) { vm.state.first { it.rows.size == 1 } }
+        assertTrue(state.folderAccessible)
+        assertEquals(0, state.folderCandidateCount)
+    }
+
+    @Test
+    fun folderImportClaimsInNameOrderWithProgressAndReportThenCountDrops() = runBlocking {
+        val candidateA = FolderCandidate("content://folder/a", "a.epub", 10L)
+        val candidateB = FolderCandidate("content://folder/b", "b.epub", 20L)
+        val gateA = CompletableDeferred<Unit>()
+        val gateB = CompletableDeferred<Unit>()
+        val fake = FakeFolderClaim(
+            candidates = listOf(candidateB, candidateA),
+            outcomesByUri = mapOf(
+                candidateA.uri to ImportOutcome.Imported("a.epub"),
+                candidateB.uri to ImportOutcome.Imported("b.epub"),
+            ),
+            gatesByUri = mapOf(candidateA.uri to gateA, candidateB.uri to gateB),
+        )
+        val vm = viewModel(fakeFolderClaim = fake)
+        assertEquals(
+            2,
+            withTimeout(5_000) { vm.state.first { it.folderCandidateCount == 2 } }.folderCandidateCount,
+        )
+
+        vm.importFromFolder()
+
+        val first = withTimeout(5_000) {
+            vm.state.first {
+                (it.importState as? LibraryImportState.Importing)?.currentFileName == "a.epub"
+            }
+        }.importState as LibraryImportState.Importing
+        assertEquals(1, first.current)
+        assertEquals(2, first.total)
+        assertEquals("a.epub", first.currentFileName)
+
+        gateA.complete(Unit)
+        val second = withTimeout(5_000) {
+            vm.state.first {
+                (it.importState as? LibraryImportState.Importing)?.currentFileName == "b.epub"
+            }
+        }.importState as LibraryImportState.Importing
+        assertEquals(2, second.current)
+        assertEquals(2, second.total)
+        assertEquals("b.epub", second.currentFileName)
+
+        gateB.complete(Unit)
+        val report = withTimeout(5_000) {
+            vm.state.first { it.importState is LibraryImportState.Report }
+        }.importState as LibraryImportState.Report
+        assertEquals(listOf("a.epub: Imported", "b.epub: Imported"), report.lines)
+        assertEquals(listOf(candidateA.uri, candidateB.uri), fake.claimed)
+        assertEquals(
+            0,
+            withTimeout(5_000) { vm.state.first { it.folderCandidateCount == 0 } }.folderCandidateCount,
+        )
+    }
+
+    @Test
+    fun folderImportRefusedCandidateStaysListed() = runBlocking {
+        val candidateA = FolderCandidate("content://folder/a", "a.epub", 10L)
+        val candidateB = FolderCandidate("content://folder/b", "b.epub", 20L)
+        val fake = FakeFolderClaim(
+            candidates = listOf(candidateA, candidateB),
+            outcomesByUri = mapOf(
+                candidateA.uri to ImportOutcome.Imported("a.epub"),
+                candidateB.uri to ImportOutcome.Refused(
+                    "b.epub",
+                    "The file name hash does not match the file contents.",
+                ),
+            ),
+        )
+        val vm = viewModel(fakeFolderClaim = fake)
+        withTimeout(5_000) { vm.state.first { it.folderCandidateCount == 2 } }
+
+        vm.importFromFolder()
+
+        val report = withTimeout(5_000) {
+            vm.state.first { it.importState is LibraryImportState.Report }
+        }.importState as LibraryImportState.Report
+        assertEquals(
+            listOf(
+                "a.epub: Imported",
+                "b.epub: The file name hash does not match the file contents.",
+            ),
+            report.lines,
+        )
+        assertEquals(
+            1,
+            withTimeout(5_000) { vm.state.first { it.folderCandidateCount == 1 } }.folderCandidateCount,
+        )
+    }
+
+    @Test
     fun grayscaleSettingReachesLibraryState() = runBlocking {
         val vm = viewModel()
         assertTrue(withTimeout(5_000) { vm.state.first { it.einkGrayscaleCovers } }.einkGrayscaleCovers)
@@ -606,7 +707,10 @@ class LibraryViewModelTest {
     private fun LibraryDetailUiState.readyDetail(): LibraryWorkDetail? =
         (this as? LibraryDetailUiState.Ready)?.detail
 
-    private fun viewModel(fakeImport: LibraryImport = FakeLibraryImport(emptyMap())): LibraryViewModel {
+    private fun viewModel(
+        fakeImport: LibraryImport = FakeLibraryImport(emptyMap()),
+        fakeFolderClaim: FolderClaim = FakeFolderClaim(emptyList(), emptyMap()),
+    ): LibraryViewModel {
         val writer = FakeDocumentWriter()
         return LibraryViewModel(
             database = database,
@@ -618,6 +722,7 @@ class LibraryViewModelTest {
             documents = documents,
             coverStore = coverStore,
             importer = fakeImport,
+            folderClaim = fakeFolderClaim,
             settings = settings,
         )
     }
@@ -695,6 +800,28 @@ class LibraryViewModelTest {
             calls += uri.toString()
             gate?.await()
             return outcomesByUri.getValue(uri.toString())
+        }
+    }
+
+    private class FakeFolderClaim(
+        candidates: List<FolderCandidate>,
+        private val outcomesByUri: Map<String, ImportOutcome>,
+        private val gatesByUri: Map<String, CompletableDeferred<Unit>> = emptyMap(),
+    ) : FolderClaim {
+        private val claimable = candidates.toMutableList()
+        val claimed = mutableListOf<String>()
+
+        override suspend fun claimableCandidates(): List<FolderCandidate> =
+            claimable.sortedBy { it.displayName }
+
+        override suspend fun claim(candidate: FolderCandidate): ImportOutcome {
+            claimed += candidate.uri
+            gatesByUri[candidate.uri]?.await()
+            val outcome = outcomesByUri.getValue(candidate.uri)
+            if (outcome is ImportOutcome.Imported || outcome is ImportOutcome.Linked) {
+                claimable.remove(candidate)
+            }
+            return outcome
         }
     }
 

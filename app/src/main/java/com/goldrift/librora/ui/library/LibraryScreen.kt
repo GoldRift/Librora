@@ -107,6 +107,7 @@ fun LibraryRoute(
         onDismissFolderMessage = viewModel::dismissFolderMessage,
         onDismissMessage = viewModel::dismissMessage,
         onImportFiles = { importPicker.launch(SUPPORTED_IMPORT_MIME_TYPES) },
+        onImportFromFolder = viewModel::importFromFolder,
         onDismissImportReport = viewModel::dismissImportReport,
         onWorkClick = onWorkClick,
         modifier = modifier,
@@ -125,6 +126,7 @@ fun LibraryScreen(
     onDismissFolderMessage: () -> Unit,
     onDismissMessage: () -> Unit,
     onImportFiles: () -> Unit,
+    onImportFromFolder: () -> Unit,
     onDismissImportReport: () -> Unit,
     onWorkClick: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -141,6 +143,7 @@ fun LibraryScreen(
             onDismissFolderMessage = onDismissFolderMessage,
             onDismissMessage = onDismissMessage,
             onImportFiles = onImportFiles,
+            onImportFromFolder = onImportFromFolder,
             onDismissImportReport = onDismissImportReport,
             onWorkClick = onWorkClick,
             modifier = modifier,
@@ -186,6 +189,7 @@ fun LibraryScreen(
             onDismissFolderMessage = onDismissFolderMessage,
             onDismissMessage = onDismissMessage,
             onImportFiles = onImportFiles,
+            onImportFromFolder = onImportFromFolder,
             onDismissImportReport = onDismissImportReport,
             onWorkClick = onWorkClick,
             modifier = Modifier
@@ -210,6 +214,7 @@ private fun EinkLibraryLayout(
     onDismissFolderMessage: () -> Unit,
     onDismissMessage: () -> Unit,
     onImportFiles: () -> Unit,
+    onImportFromFolder: () -> Unit,
     onDismissImportReport: () -> Unit,
     onWorkClick: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -243,6 +248,7 @@ private fun EinkLibraryLayout(
                 onDismissFolderMessage = onDismissFolderMessage,
                 onDismissMessage = onDismissMessage,
                 onImportFiles = onImportFiles,
+                onImportFromFolder = onImportFromFolder,
                 onDismissImportReport = onDismissImportReport,
                 onWorkClick = onWorkClick,
                 modifier = Modifier.fillMaxSize(),
@@ -264,6 +270,7 @@ private fun LibraryLazyContent(
     onDismissFolderMessage: () -> Unit,
     onDismissMessage: () -> Unit,
     onImportFiles: () -> Unit,
+    onImportFromFolder: () -> Unit,
     onDismissImportReport: () -> Unit,
     onWorkClick: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -366,10 +373,28 @@ private fun LibraryLazyContent(
             }
         }
 
+        if (state.folderAccessible && state.folderCandidateCount > 0) {
+            item(key = "import_from_folder") {
+                LibroraOutlinedButton(
+                    text = stringResource(R.string.library_import_from_folder, state.folderCandidateCount),
+                    onClick = onImportFromFolder,
+                )
+            }
+        }
+
         when (val importState = state.importState) {
             is LibraryImportState.Importing -> item(key = "import_state") {
                 Text(
-                    text = stringResource(R.string.library_importing, importState.current, importState.total),
+                    text = if (importState.currentFileName.isBlank()) {
+                        stringResource(R.string.library_importing, importState.current, importState.total)
+                    } else {
+                        stringResource(
+                            R.string.library_importing_file,
+                            importState.current,
+                            importState.total,
+                            importState.currentFileName,
+                        )
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
