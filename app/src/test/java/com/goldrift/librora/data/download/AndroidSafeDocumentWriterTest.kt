@@ -101,6 +101,49 @@ class AndroidSafeDocumentWriterTest {
     }
 
     @Test
+    fun listCandidatesReportsOnlyLibraryFilesAtTheFolderRoot() = runTest {
+        ShadowContentResolver.registerProviderInternal(
+            AUTHORITY,
+            FakeDocumentsProvider(
+                listOf(
+                    LIBRARY_DOCUMENT_ID to LIBRARY_DOCUMENT_NAME,
+                    "primary:Books/Dune.epub" to "Dune.epub",
+                    "primary:Books/covers" to "covers",
+                    "primary:Books/suffix-dir" to
+                        "Frank Herbert - Dune (1965) [8982350c].epub",
+                ),
+                sizes = mapOf(LIBRARY_DOCUMENT_ID to 1234L),
+                directoryIds = setOf(
+                    "primary:Books/covers",
+                    "primary:Books/suffix-dir",
+                ),
+            ),
+        )
+
+        val candidates = writer(FakeStorageFolder(tree = TREE, accessible = true)).listCandidates()
+
+        assertEquals(
+            listOf(FolderCandidate(LIBRARY_DOCUMENT_URI, LIBRARY_DOCUMENT_NAME, 1234L)),
+            candidates,
+        )
+    }
+
+    @Test
+    fun aRevokedFolderListsNoCandidates() = runTest {
+        ShadowContentResolver.registerProviderInternal(
+            AUTHORITY,
+            FakeDocumentsProvider(listOf(LIBRARY_DOCUMENT_ID to LIBRARY_DOCUMENT_NAME)),
+        )
+        val revoked = writer(FakeStorageFolder(tree = TREE, accessible = false))
+
+        assertEquals(emptyList<FolderCandidate>(), revoked.listCandidates())
+        assertEquals(
+            emptyList<FolderCandidate>(),
+            writer(FakeStorageFolder(tree = null, accessible = true)).listCandidates(),
+        )
+    }
+
+    @Test
     fun aRevokedFolderListsNothing() = runTest {
         ShadowContentResolver.registerProviderInternal(
             AUTHORITY,
@@ -123,6 +166,8 @@ class AndroidSafeDocumentWriterTest {
     /** One tree root of two documents, so a test can see which of them [AndroidSafeDocumentWriter.list] reports. */
     private class FakeDocumentsProvider(
         private val rows: List<Pair<String, String>>,
+        private val sizes: Map<String, Long> = emptyMap(),
+        private val directoryIds: Set<String> = emptySet(),
     ) : ContentProvider() {
         override fun onCreate(): Boolean = true
 
@@ -139,6 +184,13 @@ class AndroidSafeDocumentWriterTest {
                         when (column) {
                             DocumentsContract.Document.COLUMN_DOCUMENT_ID -> id
                             DocumentsContract.Document.COLUMN_DISPLAY_NAME -> name
+                            DocumentsContract.Document.COLUMN_SIZE -> sizes[id] ?: 0L
+                            DocumentsContract.Document.COLUMN_MIME_TYPE ->
+                                if (id in directoryIds) {
+                                    DocumentsContract.Document.MIME_TYPE_DIR
+                                } else {
+                                    "application/epub+zip"
+                                }
                             else -> null
                         }
                     },
