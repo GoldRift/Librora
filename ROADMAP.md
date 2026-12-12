@@ -231,7 +231,7 @@ Decisions from planning this phase: a bottom bar with Search, Downloads and Libr
   - `./gradlew :app:testDebugUnitTest`
   - `./gradlew :app:assembleDebug`
 
-### - [ ] Step S7.2: Downloads screen, bottom bar and folder picker (`step-s7-2-downloads-screen`)
+### - [x] Step S7.2: Downloads screen, bottom bar and folder picker (`step-s7-2-downloads-screen`)
 
 - **Goal:** A user sees every job, controls it, and can pick the library folder when none is set.
 - **In Scope:**
