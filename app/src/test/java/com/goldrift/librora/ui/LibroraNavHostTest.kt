@@ -1,0 +1,38 @@
+package com.goldrift.librora.ui
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LibroraNavHostTest {
+
+    @Test
+    fun bottomBarShowsOnEachTopLevelRoute() {
+        assertTrue(showBottomBar(LibroraRoutes.Home))
+        assertTrue(showBottomBar(LibroraRoutes.Downloads))
+        assertTrue(showBottomBar(LibroraRoutes.Library))
+    }
+
+    @Test
+    fun bottomBarHidesOnSettingsAndUnknownRoutes() {
+        assertFalse(showBottomBar(LibroraRoutes.Settings))
+        assertFalse(showBottomBar(null))
+        assertFalse(showBottomBar("unknown"))
+    }
+
+    @Test
+    fun topLevelDestinationsAreSearchDownloadsLibraryInOrder() {
+        assertEquals(
+            listOf(LibroraRoutes.Home, LibroraRoutes.Downloads, LibroraRoutes.Library),
+            TOP_LEVEL_DESTINATIONS.map { it.route },
+        )
+    }
+
+    @Test
+    fun topLevelRoutesAreDistinctAndStartWithHome() {
+        assertEquals(3, TOP_LEVEL_ROUTES.size)
+        assertEquals(TOP_LEVEL_ROUTES.distinct(), TOP_LEVEL_ROUTES)
+        assertEquals(LibroraRoutes.Home, TOP_LEVEL_ROUTES.first())
+    }
+}

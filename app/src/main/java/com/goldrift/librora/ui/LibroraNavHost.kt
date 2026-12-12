@@ -1,51 +1,129 @@
 package com.goldrift.librora.ui
 
-import androidx.compose.runtime.Composable
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import com.goldrift.librora.R
+import com.goldrift.librora.core.design.LibroraIcons
 import com.goldrift.librora.core.design.libroraNavTransitions
+import com.goldrift.librora.ui.downloads.DownloadsRoute
+import com.goldrift.librora.ui.downloads.DownloadsViewModel
+import com.goldrift.librora.ui.library.LibraryScreen
 import com.goldrift.librora.ui.search.SearchRoute
 import com.goldrift.librora.ui.search.SearchViewModel
 import com.goldrift.librora.ui.settings.SettingsScreen
 
-private object LibroraRoutes {
+internal object LibroraRoutes {
     const val Home = "home"
+    const val Downloads = "downloads"
+    const val Library = "library"
     const val Settings = "settings"
 }
+
+internal data class TopLevelDestination(
+    val route: String,
+    @StringRes val labelRes: Int,
+    val icon: ImageVector,
+)
+
+// Home keeps its "home" route string as the start destination (Search tab).
+// No download icon exists in LibroraIcons yet, so Downloads reuses AutoStories
+// as a placeholder until the S8/S9 icon pass.
+internal val TOP_LEVEL_DESTINATIONS = listOf(
+    TopLevelDestination(LibroraRoutes.Home, R.string.nav_search, LibroraIcons.Search),
+    TopLevelDestination(LibroraRoutes.Downloads, R.string.downloads_title, LibroraIcons.AutoStories),
+    TopLevelDestination(LibroraRoutes.Library, R.string.nav_library, LibroraIcons.LibraryBooks),
+)
+
+internal val TOP_LEVEL_ROUTES: List<String> = TOP_LEVEL_DESTINATIONS.map { it.route }
+
+internal fun showBottomBar(route: String?): Boolean = route in TOP_LEVEL_ROUTES
 
 @Composable
 fun LibroraNavHost(
     navController: NavHostController,
     searchViewModel: SearchViewModel,
+    downloadsViewModel: DownloadsViewModel,
     einkEnabled: Boolean,
     onEinkChange: (Boolean) -> Unit,
 ) {
     val transitions = libroraNavTransitions(einkEnabled, MaterialTheme.motionScheme)
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStackEntry?.destination?.route
 
-    NavHost(
-        navController = navController,
-        startDestination = LibroraRoutes.Home,
-        enterTransition = { transitions.enter },
-        exitTransition = { transitions.exit },
-        popEnterTransition = { transitions.popEnter },
-        popExitTransition = { transitions.popExit },
-    ) {
-        composable(LibroraRoutes.Home) {
-            SearchRoute(
-                viewModel = searchViewModel,
-                onOpenSettings = {
-                    navController.navigate(LibroraRoutes.Settings) { launchSingleTop = true }
-                },
-            )
-        }
-        composable(LibroraRoutes.Settings) {
-            SettingsScreen(
-                einkEnabled = einkEnabled,
-                onEinkChange = onEinkChange,
-                onBack = { navController.popBackStack() },
-            )
+    // No topBar here: each screen draws its own. Ripple is already disabled
+    // globally in e-ink mode by LibroraTheme (LocalRippleConfiguration = null).
+    Scaffold(
+        bottomBar = {
+            if (showBottomBar(currentRoute)) {
+                NavigationBar(tonalElevation = if (einkEnabled) 0.dp else 3.dp) {
+                    TOP_LEVEL_DESTINATIONS.forEach { destination ->
+                        val selected = currentRoute == destination.route
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = {
+                                navController.navigate(destination.route) {
+                                    popUpTo(navController.graph.findStartDestination().id) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                            icon = { Icon(destination.icon, contentDescription = null) },
+                            label = { Text(text = stringResource(destination.labelRes)) },
+                        )
+                    }
+                }
+            }
+        },
+    ) { padding ->
+        NavHost(
+            navController = navController,
+            startDestination = LibroraRoutes.Home,
+            enterTransition = { transitions.enter },
+            exitTransition = { transitions.exit },
+            popEnterTransition = { transitions.popEnter },
+            popExitTransition = { transitions.popExit },
+            modifier = Modifier.padding(padding),
+        ) {
+            composable(LibroraRoutes.Home) {
+                SearchRoute(
+                    viewModel = searchViewModel,
+                    onOpenSettings = {
+                        navController.navigate(LibroraRoutes.Settings) { launchSingleTop = true }
+                    },
+                )
+            }
+            composable(LibroraRoutes.Downloads) {
+                DownloadsRoute(viewModel = downloadsViewModel)
+            }
+            composable(LibroraRoutes.Library) {
+                LibraryScreen()
+            }
+            composable(LibroraRoutes.Settings) {
+                SettingsScreen(
+                    einkEnabled = einkEnabled,
+                    onEinkChange = onEinkChange,
+                    onBack = { navController.popBackStack() },
+                )
+            }
         }
     }
 }
