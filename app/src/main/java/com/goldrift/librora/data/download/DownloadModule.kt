@@ -56,6 +56,11 @@ object DownloadModule {
 
     @Provides
     @Singleton
+    fun provideLibraryFileActions(@ApplicationContext context: Context): LibraryFileActions =
+        AndroidLibraryFileActions(context)
+
+    @Provides
+    @Singleton
     fun provideDownloadTransport(): DownloadTransport = OkHttpDownloadTransport()
 
     @Provides
