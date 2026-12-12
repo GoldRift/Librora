@@ -10,7 +10,7 @@
 - [x] S5 — Z-Library, the native DiamWall solver and the ebook download path (contracts below)
 - [x] S6 — Unified search: fan-out, merge, provenance, pagination and the Search screen (contracts below)
 - [x] S7 — Build the Downloads screen: progress, controls and resume (contracts below)
-- [ ] S8 — Build the library: import, tags, sort/filter, open, export and delete
+- [x] S8 — Build the library: import, tags, sort/filter, open, export and delete
 - [ ] S9 — Build the full e-ink profile and device detection
 - [ ] S10 — Build settings, source health, backup and the in-app APK updater
 - [ ] S11 — Harden security, privacy, legal notices and failure handling
@@ -389,7 +389,7 @@ Decisions from planning this phase: rows are per Work, with one badge per held a
   - `./gradlew :app:testDebugUnitTest`
   - `./gradlew :app:assembleDebug`
 
-### - [ ] Step S8.5: Import from folder scan and the reconciler change (`step-s8-5-import-scan`)
+### - [x] Step S8.5: Import from folder scan and the reconciler change (`step-s8-5-import-scan`)
 
 - **Goal:** Files dropped into the library folder in Librora naming are claimed into the library on demand, and startup reconciliation stops deleting them first.
 - **In Scope:**
