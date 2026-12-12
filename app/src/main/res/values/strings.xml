@@ -68,4 +68,30 @@
 
     <string name="download_channel_name">Downloads</string>
     <string name="download_channel_description">Progress of the files you download.</string>
+
+    <string name="downloads_title">Downloads</string>
+    <string name="downloads_active">Active</string>
+    <string name="downloads_failed">Failed</string>
+    <string name="downloads_finished">Finished</string>
+    <string name="downloads_clear_finished">Clear finished</string>
+    <string name="downloads_empty_title">No downloads yet</string>
+    <string name="downloads_empty_body">Downloads you start from Search will appear here.</string>
+    <string name="downloads_folder_banner_body">Choose a library folder so finished downloads can be saved there.</string>
+    <string name="downloads_choose_folder">Choose library folder</string>
+    <string name="downloads_folder_refused">That folder could not be accessed. Choose another folder.</string>
+    <string name="downloads_choose_file">Choose file</string>
+    <string name="downloads_pause">Pause</string>
+    <string name="downloads_resume">Resume</string>
+    <string name="downloads_retry">Retry</string>
+    <string name="downloads_cancel">Cancel</string>
+    <string name="downloads_keep_download">Keep download</string>
+    <string name="downloads_cancel_confirm">Cancel download</string>
+    <string name="downloads_dismiss">Dismiss</string>
+
+    <string name="nav_search">Search</string>
+    <string name="nav_library">Library</string>
+
+    <string name="library_title">Library</string>
+    <string name="library_empty_title">Your library is empty</string>
+    <string name="library_empty_body">Books you add will appear here.</string>
 </resources>

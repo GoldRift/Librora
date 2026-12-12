@@ -88,6 +88,7 @@ import com.goldrift.librora.domain.search.SearchOccurrence
 import com.goldrift.librora.domain.search.SearchResult
 import com.goldrift.librora.domain.search.SourceFailureReason
 import com.goldrift.librora.domain.search.SourceSearchStatus
+import com.goldrift.librora.ui.downloads.rememberNotificationPermissionRequest
 import com.goldrift.librora.ui.eink.LibroraLoadingIndicator
 
 private val MediaScopeLabels = listOf(
@@ -102,6 +103,7 @@ fun SearchRoute(
     onOpenSettings: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val requestNotification = rememberNotificationPermissionRequest()
     SearchScreen(
         state = state,
         onQueryChange = viewModel::onQueryChange,
@@ -111,7 +113,10 @@ fun SearchRoute(
         onToggleSource = viewModel::toggleSource,
         onSetMediaTypes = viewModel::setMediaTypes,
         onRetrySource = viewModel::retrySource,
-        onAddResult = viewModel::addResult,
+        onAddResult = { result ->
+            requestNotification()
+            viewModel.addResult(result)
+        },
         onDismissNotice = viewModel::dismissNotice,
         onOpenSettings = onOpenSettings,
     )

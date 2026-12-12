@@ -3,6 +3,7 @@ package com.goldrift.librora.ui.downloads
 import com.goldrift.librora.core.database.Asset
 import com.goldrift.librora.core.database.DownloadJob
 import com.goldrift.librora.core.database.Work
+import com.goldrift.librora.core.model.AssetFormat
 import com.goldrift.librora.core.model.DownloadKind
 import com.goldrift.librora.core.model.DownloadState
 
@@ -27,14 +28,79 @@ data class DownloadRow(
     val createdAt: Long,
     val updatedAt: Long,
     val noFolderSet: Boolean,
+    val format: AssetFormat? = null,
+    val assetSizeBytes: Long? = null,
 )
+
+enum class DownloadControl { PAUSE, RESUME, RETRY, CANCEL, CHOOSE_FILE }
+
+enum class DownloadsFolderMessage { REFUSED }
 
 data class DownloadsUiState(
     val active: List<DownloadRow> = emptyList(),
     val failed: List<DownloadRow> = emptyList(),
     val finished: List<DownloadRow> = emptyList(),
     val folderAccessible: Boolean = false,
+    val folderMessage: DownloadsFolderMessage? = null,
 )
+
+internal fun showFolderBanner(state: DownloadsUiState): Boolean = !state.folderAccessible
+
+internal const val DOWNLOADS_CANCEL_TITLE = "Cancel download?"
+
+internal fun downloadsCancelBody(title: String): String =
+    "Cancel ${title.ifBlank { "this download" }}? The downloaded part will be deleted."
+
+internal fun downloadControls(row: DownloadRow): Set<DownloadControl> = when {
+    row.isSelectionRequired -> setOf(DownloadControl.CHOOSE_FILE, DownloadControl.CANCEL)
+    row.state == DownloadState.PAUSED -> setOf(DownloadControl.RESUME, DownloadControl.CANCEL)
+    row.state == DownloadState.FAILED -> setOf(DownloadControl.RETRY, DownloadControl.CANCEL)
+    row.state == DownloadState.COMPLETE || row.state == DownloadState.CANCELLED -> emptySet()
+    else -> setOf(DownloadControl.PAUSE, DownloadControl.CANCEL)
+}
+
+internal fun downloadPercent(row: DownloadRow): Int? {
+    row.progress?.let { fraction ->
+        // Floor to the whole-percent bucket so 42.1% and 42.9% both read 42; epsilon fixes float error at exact percents.
+        return ((fraction.coerceIn(0f, 1f) * 100f) + 0.001f).toInt().coerceIn(0, 100)
+    }
+    val total = row.bytesTotal ?: row.assetSizeBytes
+    val downloaded = row.bytesDownloaded
+    if (total == null || total <= 0L || downloaded == null) return null
+    return (downloaded * 100L / total).coerceIn(0L, 100L).toInt()
+}
+
+internal fun einkPercent(row: DownloadRow): Int? = downloadPercent(row)
+
+internal fun formatDownloadSize(bytes: Long): String = when {
+    bytes < 1_024L -> "$bytes B"
+    bytes < 1_048_576L -> "${bytes / 1_024L} KB"
+    bytes < 1_073_741_824L -> "${bytes / 1_048_576L} MB"
+    else -> "${bytes / 1_073_741_824L} GB"
+}
+
+internal fun downloadSizeText(row: DownloadRow): String {
+    val total = row.bytesTotal ?: row.assetSizeBytes
+    val downloaded = row.bytesDownloaded
+    return when {
+        total != null -> "${formatDownloadSize(downloaded ?: 0L)} of ${formatDownloadSize(total)}"
+        downloaded != null -> formatDownloadSize(downloaded)
+        else -> ""
+    }
+}
+
+internal fun downloadProgressText(row: DownloadRow): String {
+    val percent = downloadPercent(row)
+    if (percent != null) return "$percent%"
+    val downloaded = row.bytesDownloaded ?: return ""
+    return formatDownloadSize(downloaded)
+}
+
+internal fun downloadSpeedText(row: DownloadRow): String? {
+    val speed = row.speedBytesPerSecond
+    if (speed == null || speed <= 0L) return null
+    return "${formatDownloadSize(speed)} / sec"
+}
 
 internal fun downloadPhaseText(job: DownloadJob): String {
     if (job.state == DownloadState.PAUSED && job.errorCode == TORBOX_SELECTION_REQUIRED) {
@@ -66,6 +132,7 @@ internal fun buildDownloadsUiState(
     works: List<Work>,
     folderAccessible: Boolean,
     speedFor: (DownloadJob) -> Long?,
+    folderMessage: DownloadsFolderMessage? = null,
 ): DownloadsUiState {
     val assetsById = assets.associateBy { it.id }
     val worksById = works.associateBy { it.id }
@@ -93,6 +160,8 @@ internal fun buildDownloadsUiState(
             createdAt = job.createdAt,
             updatedAt = job.updatedAt,
             noFolderSet = noFolderSet,
+            format = asset?.format,
+            assetSizeBytes = asset?.sizeBytes,
         )
     }
 
@@ -102,6 +171,7 @@ internal fun buildDownloadsUiState(
         failed = rows.filter { it.state == DownloadState.FAILED }.sortedByDescending { it.updatedAt },
         finished = rows.filter { it.state in FINISHED_STATES }.sortedByDescending { it.updatedAt },
         folderAccessible = folderAccessible,
+        folderMessage = folderMessage,
     )
 }
 

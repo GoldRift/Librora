@@ -61,6 +61,26 @@ class DownloadSpeedTrackerTest {
     }
 
     @Test
+    fun shortWindowAfterComputedSpeedStillReportsLastSpeed() {
+        val tracker = DownloadSpeedTracker()
+
+        assertNull(tracker.speedFor(job(bytes = 1_000L), nowMs = 0L))
+        assertEquals(2_000L, tracker.speedFor(job(bytes = 7_000L), nowMs = 3_000L))
+        // 400ms later with more bytes: keep showing the last computed speed, do not flicker to null.
+        assertEquals(2_000L, tracker.speedFor(job(bytes = 7_800L), nowMs = 3_500L))
+    }
+
+    @Test
+    fun unchangedBytesAfterComputedSpeedReportLastSpeed() {
+        val tracker = DownloadSpeedTracker()
+
+        assertNull(tracker.speedFor(job(bytes = 1_000L), nowMs = 0L))
+        assertEquals(2_000L, tracker.speedFor(job(bytes = 7_000L), nowMs = 3_000L))
+        // Unchanged bytes on a >=1s window: keep the last speed instead of flickering to null.
+        assertEquals(2_000L, tracker.speedFor(job(bytes = 7_000L), nowMs = 5_000L))
+    }
+
+    @Test
     fun torboxDownloadingNeverReportsSpeed() {
         val tracker = DownloadSpeedTracker()
 

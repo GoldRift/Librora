@@ -279,6 +279,95 @@ class DownloadsViewModelTest {
         assertEquals(2_000L, speeding.active.single().speedBytesPerSecond)
     }
 
+    @Test
+    fun refusedFolderPickSetsMessageAndKeepsTreeAndDismissClears() = runBlocking {
+        folder = FakeStorageFolder(tree = null, accessible = false, rememberSucceeds = false)
+        seed(suffix = "p1", title = "Paused Book", state = DownloadState.PAUSED, createdAt = 100L, updatedAt = 100L)
+
+        val vm = viewModel()
+        withTimeout(5_000) { vm.state.first { it.active.isNotEmpty() && !it.folderAccessible } }
+
+        vm.onFolderPicked("content://tree/refused")
+        withTimeout(5_000) { vm.state.first { it.folderMessage == DownloadsFolderMessage.REFUSED } }
+
+        assertNull(folder.treeUri())
+        assertFalse(vm.state.value.folderAccessible)
+
+        vm.dismissFolderMessage()
+        withTimeout(5_000) { vm.state.first { it.folderMessage == null && it.active.isNotEmpty() } }
+        assertNull(vm.state.value.folderMessage)
+    }
+
+    @Test
+    fun grantedFolderPickMakesAccessibleWithoutDbChangeAndEnablesResume() = runBlocking {
+        folder = FakeStorageFolder(tree = null, accessible = false)
+        seed(suffix = "p1", title = "Paused Book", state = DownloadState.PAUSED, createdAt = 100L, updatedAt = 100L)
+
+        val vm = viewModel()
+        val before = withTimeout(5_000) { vm.state.first { it.active.isNotEmpty() } }
+        assertFalse(before.folderAccessible)
+        assertTrue(before.active.single().noFolderSet)
+
+        vm.onFolderPicked("content://tree/granted")
+        val after = withTimeout(5_000) { vm.state.first { it.folderAccessible } }
+        assertTrue(after.folderAccessible)
+        assertNull(after.folderMessage)
+        assertFalse(after.active.single().noFolderSet)
+        assertEquals(DownloadState.PAUSED, database.downloadJobDao().getById("job-p1")?.state)
+
+        vm.resume("job-p1")
+        awaitDbState("job-p1", DownloadState.QUEUED)
+        awaitStarterCalls(1)
+    }
+
+    @Test
+    fun resumeOnDownloadingJobIsNoOpAndDoesNotStartService() = runBlocking {
+        seed(
+            suffix = "d1", title = "Downloading Book", state = DownloadState.DEVICE_DOWNLOADING,
+            createdAt = 100L, updatedAt = 100L, bytesDownloaded = 12L,
+        )
+        val vm = viewModel()
+        withTimeout(5_000) { vm.state.first { it.active.isNotEmpty() } }
+
+        vm.resume("job-d1")
+        delay(200)
+
+        assertEquals(DownloadState.DEVICE_DOWNLOADING, database.downloadJobDao().getById("job-d1")?.state)
+        assertTrue(starter.calls.isEmpty())
+    }
+
+    @Test
+    fun resumeOnSelectionRequiredJobIsNoOpAndDoesNotStartService() = runBlocking {
+        seed(
+            suffix = "sel", title = "Selection Book", state = DownloadState.PAUSED,
+            createdAt = 100L, updatedAt = 100L, errorCode = "TORBOX_SELECTION_REQUIRED",
+        )
+        val vm = viewModel()
+        withTimeout(5_000) { vm.state.first { it.active.isNotEmpty() } }
+
+        vm.resume("job-sel")
+        delay(200)
+
+        assertEquals(DownloadState.PAUSED, database.downloadJobDao().getById("job-sel")?.state)
+        assertTrue(starter.calls.isEmpty())
+    }
+
+    @Test
+    fun retryOnCompleteAndQueuedJobsIsNoOpAndDoesNotStartService() = runBlocking {
+        seed(suffix = "c1", title = "Complete Book", state = DownloadState.COMPLETE, createdAt = 100L, updatedAt = 100L)
+        seed(suffix = "q1", title = "Queued Book", state = DownloadState.QUEUED, createdAt = 200L, updatedAt = 200L)
+        val vm = viewModel()
+        withTimeout(5_000) { vm.state.first { it.active.isNotEmpty() || it.finished.isNotEmpty() } }
+
+        vm.retry("job-c1")
+        vm.retry("job-q1")
+        delay(200)
+
+        assertEquals(DownloadState.COMPLETE, database.downloadJobDao().getById("job-c1")?.state)
+        assertEquals(DownloadState.QUEUED, database.downloadJobDao().getById("job-q1")?.state)
+        assertTrue(starter.calls.isEmpty())
+    }
+
     private fun viewModel(): DownloadsViewModel = DownloadsViewModel(
         controller = controller(),
         database = database,

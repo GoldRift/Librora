@@ -79,10 +79,12 @@ internal suspend fun seedQueueJob(
 internal class FakeStorageFolder(
     private var tree: String? = QUEUE_TREE,
     private var accessible: Boolean = true,
+    private val rememberSucceeds: Boolean = true,
 ) : StorageFolder {
     override suspend fun treeUri(): String? = tree
 
     override suspend fun remember(treeUri: String): Boolean {
+        if (!rememberSucceeds) return false
         tree = treeUri
         accessible = true
         return true
