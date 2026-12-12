@@ -8,6 +8,9 @@ import com.goldrift.librora.core.model.DownloadState
 import com.goldrift.librora.data.download.DownloadController
 import com.goldrift.librora.data.download.DownloadServiceStarter
 import com.goldrift.librora.data.download.StorageFolder
+import com.goldrift.librora.data.torbox.TorBoxFileSelection
+import com.goldrift.librora.data.torbox.TorBoxJobManager
+import com.goldrift.librora.data.torbox.TorBoxPollOutcome
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -65,20 +68,25 @@ class DownloadsViewModel @Inject constructor(
     private val database: LibroraDatabase,
     private val starter: DownloadServiceStarter,
     private val folder: StorageFolder,
+    private val torbox: TorBoxJobManager,
     private val now: () -> Long = { System.currentTimeMillis() },
 ) : ViewModel() {
 
     private val tracker = DownloadSpeedTracker()
     private val revision = MutableStateFlow(0)
     private val folderMessageState = MutableStateFlow<DownloadsFolderMessage?>(null)
+    private val pickerState = MutableStateFlow<TorBoxPickerUiState?>(null)
+    private var pendingSelection: TorBoxFileSelection? = null
 
     val state: StateFlow<DownloadsUiState> = combine(
-        controller.observeJobs(),
-        database.assetDao().observeAll(),
-        database.workDao().observeAll(),
-        revision,
-        folderMessageState,
-    ) { jobs, assets, works, _, folderMessage ->
+        combine(
+            controller.observeJobs(),
+            database.assetDao().observeAll(),
+            database.workDao().observeAll(),
+            revision,
+        ) { jobs, assets, works, _ -> Triple(jobs, assets, works) },
+        combine(folderMessageState, pickerState) { folderMessage, picker -> folderMessage to picker },
+    ) { (jobs, assets, works), (folderMessage, picker) ->
         tracker.retain(jobs.map { it.id }.toSet())
         buildDownloadsUiState(
             jobs = jobs,
@@ -87,8 +95,59 @@ class DownloadsViewModel @Inject constructor(
             folderAccessible = folder.isAccessible(),
             speedFor = { tracker.speedFor(it, now()) },
             folderMessage = folderMessage,
+            picker = picker,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DownloadsUiState())
+
+    fun openPicker(jobId: String, title: String = "") {
+        viewModelScope.launch {
+            pendingSelection = null
+            pickerState.value = TorBoxPickerUiState(jobId, title, emptyList(), isLoading = true)
+            when (val outcome = torbox.poll(jobId)) {
+                is TorBoxPollOutcome.ChoiceRequired -> {
+                    pendingSelection = outcome.selection
+                    pickerState.value = torBoxPickerState(jobId, title, outcome.selection, isLoading = false)
+                }
+
+                is TorBoxPollOutcome.Ready -> {
+                    pickerState.value = null
+                    if (folder.isAccessible()) starter.start(jobId)
+                }
+
+                else -> {
+                    pickerState.value = null
+                    revision.value++
+                }
+            }
+        }
+    }
+
+    fun pickCandidate(fileId: Long) {
+        viewModelScope.launch {
+            val picker = pickerState.value ?: return@launch
+            val selection = pendingSelection ?: return@launch
+            // Gate before selectFile: with no folder, nothing is written and the runner never starts.
+            if (!folder.isAccessible()) return@launch
+            when (torbox.selectFile(picker.jobId, fileId, selection)) {
+                is TorBoxPollOutcome.Ready -> {
+                    pickerState.value = null
+                    pendingSelection = null
+                    starter.start(picker.jobId)
+                }
+
+                else -> {
+                    pickerState.value = null
+                    pendingSelection = null
+                    revision.value++
+                }
+            }
+        }
+    }
+
+    fun closePicker() {
+        pickerState.value = null
+        pendingSelection = null
+    }
 
     fun onFolderPicked(treeUri: String) {
         viewModelScope.launch {

@@ -28,6 +28,15 @@ import com.goldrift.librora.data.download.FreeSpaceProbe
 import com.goldrift.librora.data.download.NetworkPolicy
 import com.goldrift.librora.data.download.NOW
 import com.goldrift.librora.data.settings.LibroraSettings
+import com.goldrift.librora.data.torbox.BOOK_HASH
+import com.goldrift.librora.data.torbox.TorBoxJobManager
+import com.goldrift.librora.data.torbox.TorBoxServer
+import com.goldrift.librora.data.torbox.fileJson
+import com.goldrift.librora.data.torbox.filesJson
+import com.goldrift.librora.data.torbox.torBoxClient
+import com.goldrift.librora.data.torbox.torrentArray
+import com.goldrift.librora.data.torbox.torrentJson
+import com.goldrift.librora.domain.library.AssetMergeRepository
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -71,6 +80,7 @@ class DownloadsViewModelTest {
     private var fakeNow = 10_000L
     private val starter = RecordingStarter()
     private var folder: FakeStorageFolder = FakeStorageFolder()
+    private var torboxServer: TorBoxServer = TorBoxServer()
 
     @Before
     fun setUp() {
@@ -89,6 +99,7 @@ class DownloadsViewModelTest {
         starter.result = true
         starter.calls.clear()
         folder = FakeStorageFolder()
+        torboxServer = TorBoxServer()
         fakeNow = 10_000L
     }
 
@@ -368,11 +379,191 @@ class DownloadsViewModelTest {
         assertTrue(starter.calls.isEmpty())
     }
 
+    @Test
+    fun multiFilePollShowsEveryAudioCandidateAndPickingSecondStartsOnce() = runBlocking {
+        torboxServer = multiFileServer()
+        seedTorBoxSelection(title = "Multi Book")
+
+        val vm = viewModel()
+        vm.openPicker("job-sel", "Multi Book")
+
+        val shown = withTimeout(5_000) {
+            vm.state.first { it.picker != null && !it.picker!!.isLoading }
+        }
+        val picker = shown.picker!!
+        assertEquals("job-sel", picker.jobId)
+        assertEquals("Multi Book", picker.title)
+        assertEquals(listOf(2L, 4L), picker.candidates.map { it.id })
+        assertEquals(listOf("part 01.mp3", "part 02.m4b"), picker.candidates.map { it.name })
+        assertEquals(listOf("1 KB", "2 KB"), picker.candidates.map { it.sizeText })
+
+        vm.pickCandidate(4L)
+        awaitDbState("job-sel", DownloadState.READY)
+        withTimeout(5_000) {
+            while (database.downloadJobDao().getById("job-sel")?.torboxFileId != 4L) delay(10)
+        }
+        awaitStarterCalls(1)
+
+        val job = database.downloadJobDao().getById("job-sel")!!
+        assertEquals(4L, job.torboxFileId)
+        assertEquals(listOf("job-sel"), starter.calls)
+        val asset = database.assetDao().getById(job.assetId)!!
+        assertTrue(asset.contentKey.endsWith(":4"))
+        withTimeout(5_000) { vm.state.first { it.picker == null } }
+        assertNull(vm.state.value.picker)
+    }
+
+    @Test
+    fun pickWithFolderInaccessibleNeverStartsServiceAndWritesNothing() = runBlocking {
+        folder = FakeStorageFolder(accessible = false)
+        torboxServer = multiFileServer()
+        seedTorBoxSelection(title = "Multi Book")
+
+        val vm = viewModel()
+        vm.openPicker("job-sel", "Multi Book")
+        withTimeout(5_000) { vm.state.first { it.picker != null && !it.picker!!.isLoading } }
+
+        vm.pickCandidate(4L)
+        delay(200)
+
+        assertTrue(starter.calls.isEmpty())
+        val job = database.downloadJobDao().getById("job-sel")!!
+        assertEquals(DownloadState.PAUSED, job.state)
+        assertEquals("TORBOX_SELECTION_REQUIRED", job.errorCode)
+        assertNull(job.torboxFileId)
+    }
+
+    @Test
+    fun pollReturningReadyStartsServiceAndShowsNoPicker() = runBlocking {
+        torboxServer = TorBoxServer(
+            torrents = torrentArray(
+                torrentJson(
+                    id = 42L, hash = BOOK_HASH, state = "completed", downloadFinished = true,
+                    progress = "1",
+                    files = filesJson(
+                        fileJson(1L, "cover.jpg", 100L),
+                        fileJson(2L, "book.mp3", 2_000L),
+                    ),
+                ),
+            ),
+        )
+        seedTorBoxSelection(title = "Single Book")
+
+        val vm = viewModel()
+        vm.openPicker("job-sel", "Single Book")
+
+        awaitDbState("job-sel", DownloadState.READY)
+        awaitStarterCalls(1)
+
+        val job = database.downloadJobDao().getById("job-sel")!!
+        assertEquals(2L, job.torboxFileId)
+        assertEquals(listOf("job-sel"), starter.calls)
+        val state = withTimeout(5_000) { vm.state.first { it.picker == null && it.active.isNotEmpty() } }
+        assertNull(state.picker)
+    }
+
+    @Test
+    fun failedPickSurfacesRedactedMessageAndLeavesRetryableRow() = runBlocking {
+        torboxServer = multiFileServer()
+        seedTorBoxSelection(title = "Multi Book")
+
+        val vm = viewModel()
+        vm.openPicker("job-sel", "Multi Book")
+        withTimeout(5_000) { vm.state.first { it.picker != null && !it.picker!!.isLoading } }
+
+        vm.pickCandidate(1L)
+        awaitDbState("job-sel", DownloadState.FAILED)
+
+        val job = database.downloadJobDao().getById("job-sel")!!
+        assertEquals("That file is not an audio file in this torrent.", job.errorMessage)
+        assertFalse(job.errorMessage!!.contains("http", ignoreCase = true))
+        assertTrue(starter.calls.isEmpty())
+
+        val state = withTimeout(5_000) {
+            vm.state.first { s -> s.picker == null && s.failed.any { it.jobId == "job-sel" } }
+        }
+        assertNull(state.picker)
+        val row = state.failed.single { it.jobId == "job-sel" }
+        assertEquals("That file is not an audio file in this torrent.", row.errorMessage)
+        assertTrue(downloadControls(row).contains(DownloadControl.RETRY))
+    }
+
+    @Test
+    fun closingPickerWritesNothing() = runBlocking {
+        torboxServer = multiFileServer()
+        seedTorBoxSelection(title = "Multi Book")
+
+        val vm = viewModel()
+        vm.openPicker("job-sel", "Multi Book")
+        withTimeout(5_000) { vm.state.first { it.picker != null && !it.picker!!.isLoading } }
+        val before = database.downloadJobDao().getById("job-sel")!!
+
+        vm.closePicker()
+        withTimeout(5_000) { vm.state.first { it.picker == null } }
+        delay(200)
+
+        val job = database.downloadJobDao().getById("job-sel")!!
+        assertEquals(DownloadState.PAUSED, job.state)
+        assertEquals("TORBOX_SELECTION_REQUIRED", job.errorCode)
+        assertNull(job.torboxFileId)
+        assertEquals(before.updatedAt, job.updatedAt)
+        assertTrue(starter.calls.isEmpty())
+    }
+
+    private fun multiFileServer(): TorBoxServer = TorBoxServer(
+        torrents = torrentArray(
+            torrentJson(
+                id = 42L, hash = BOOK_HASH, state = "completed", downloadFinished = true,
+                progress = "1",
+                files = filesJson(
+                    fileJson(1L, "cover.jpg", 100L),
+                    fileJson(2L, "part 01.mp3", 2_000L),
+                    fileJson(3L, "sample.mp3", 500L),
+                    fileJson(4L, "part 02.m4b", 3_000L),
+                    fileJson(5L, "notes.txt", 100L),
+                ),
+            ),
+        ),
+    )
+
+    private suspend fun seedTorBoxSelection(title: String) {
+        database.workDao().insert(
+            Work(id = "work-sel", title = title, createdAt = 100L, updatedAt = 100L),
+        )
+        database.assetDao().insert(
+            Asset(
+                id = "asset-sel",
+                workId = "work-sel",
+                mediaType = MediaType.AUDIOBOOK,
+                format = AssetFormat.M4B,
+                canonicalHashType = HashType.BTIH,
+                canonicalHashValue = BOOK_HASH,
+                contentKey = "AUDIOBOOK:BTIH:$BOOK_HASH",
+                createdAt = 100L,
+                updatedAt = 100L,
+            ),
+        )
+        database.downloadJobDao().insert(
+            DownloadJob(
+                id = "job-sel",
+                assetId = "asset-sel",
+                kind = DownloadKind.TORBOX,
+                createdAt = 100L,
+                updatedAt = 100L,
+                state = DownloadState.PAUSED,
+                errorCode = "TORBOX_SELECTION_REQUIRED",
+                errorMessage = "Choose which file to download.",
+                torboxTorrentId = 42L,
+            ),
+        )
+    }
+
     private fun viewModel(): DownloadsViewModel = DownloadsViewModel(
         controller = controller(),
         database = database,
         starter = starter,
         folder = folder,
+        torbox = TorBoxJobManager(torBoxClient(torboxServer), database, AssetMergeRepository(database)),
         now = { fakeNow },
     )
 

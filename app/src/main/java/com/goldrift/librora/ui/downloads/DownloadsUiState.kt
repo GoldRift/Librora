@@ -6,6 +6,7 @@ import com.goldrift.librora.core.database.Work
 import com.goldrift.librora.core.model.AssetFormat
 import com.goldrift.librora.core.model.DownloadKind
 import com.goldrift.librora.core.model.DownloadState
+import com.goldrift.librora.data.torbox.TorBoxFileSelection
 
 internal const val TORBOX_SELECTION_REQUIRED = "TORBOX_SELECTION_REQUIRED"
 
@@ -36,12 +37,36 @@ enum class DownloadControl { PAUSE, RESUME, RETRY, CANCEL, CHOOSE_FILE }
 
 enum class DownloadsFolderMessage { REFUSED }
 
+data class TorBoxPickerCandidateUi(val id: Long, val name: String, val sizeText: String)
+
+data class TorBoxPickerUiState(
+    val jobId: String,
+    val title: String,
+    val candidates: List<TorBoxPickerCandidateUi>,
+    val isLoading: Boolean,
+)
+
 data class DownloadsUiState(
     val active: List<DownloadRow> = emptyList(),
     val failed: List<DownloadRow> = emptyList(),
     val finished: List<DownloadRow> = emptyList(),
     val folderAccessible: Boolean = false,
     val folderMessage: DownloadsFolderMessage? = null,
+    val picker: TorBoxPickerUiState? = null,
+)
+
+internal fun torBoxPickerState(
+    jobId: String,
+    title: String,
+    selection: TorBoxFileSelection,
+    isLoading: Boolean,
+): TorBoxPickerUiState = TorBoxPickerUiState(
+    jobId = jobId,
+    title = title,
+    candidates = selection.candidates.map {
+        TorBoxPickerCandidateUi(id = it.id, name = it.name, sizeText = formatDownloadSize(it.size))
+    },
+    isLoading = isLoading,
 )
 
 internal fun showFolderBanner(state: DownloadsUiState): Boolean = !state.folderAccessible
@@ -133,6 +158,7 @@ internal fun buildDownloadsUiState(
     folderAccessible: Boolean,
     speedFor: (DownloadJob) -> Long?,
     folderMessage: DownloadsFolderMessage? = null,
+    picker: TorBoxPickerUiState? = null,
 ): DownloadsUiState {
     val assetsById = assets.associateBy { it.id }
     val worksById = works.associateBy { it.id }
@@ -172,6 +198,7 @@ internal fun buildDownloadsUiState(
         finished = rows.filter { it.state in FINISHED_STATES }.sortedByDescending { it.updatedAt },
         folderAccessible = folderAccessible,
         folderMessage = folderMessage,
+        picker = picker,
     )
 }
 
