@@ -207,6 +207,31 @@ class DownloadControllerTest {
         assertFalse(posted.extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE))
     }
 
+    @Test
+    fun clearFinishedDeletesOnlyCompleteAndCancelledJobs() = runBlocking {
+        seedQueueAsset(database, assetId = "asset-complete", contentKey = "EBOOK:MD5:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+        seedQueueAsset(database, assetId = "asset-cancelled", contentKey = "EBOOK:MD5:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
+        seedQueueAsset(database, assetId = "asset-failed", contentKey = "EBOOK:MD5:cccccccccccccccccccccccccccccccc")
+        seedQueueAsset(database, assetId = "asset-paused", contentKey = "EBOOK:MD5:dddddddddddddddddddddddddddddddd")
+        seedQueueJob(database, jobId = "job-complete", assetId = "asset-complete", state = DownloadState.COMPLETE)
+        seedQueueJob(database, jobId = "job-cancelled", assetId = "asset-cancelled", state = DownloadState.CANCELLED)
+        val failedJob = seedQueueJob(database, jobId = "job-failed", assetId = "asset-failed", state = DownloadState.FAILED)
+        val pausedJob = seedQueueJob(database, jobId = "job-paused", assetId = "asset-paused", state = DownloadState.PAUSED)
+        files.partFile("job-complete").writeBytes(BOOK_BYTES)
+        val controller = controller()
+        controller.occupy(DownloadSlot("job-complete", "EBOOK:MD5:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "libgen.is"))
+
+        controller.clearFinished()
+
+        assertNull(database.downloadJobDao().getById("job-complete"))
+        assertNull(database.downloadJobDao().getById("job-cancelled"))
+        assertEquals(failedJob, database.downloadJobDao().getById("job-failed"))
+        assertEquals(pausedJob, database.downloadJobDao().getById("job-paused"))
+        assertEquals(4, database.assetDao().getAll().size)
+        assertTrue(files.partFile("job-complete").exists())
+        assertTrue(controller.activeSlots().none { it.jobId == "job-complete" })
+    }
+
     private fun controller(): DownloadController = DownloadController(
         database = database,
         settings = settings,

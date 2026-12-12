@@ -148,6 +148,13 @@ class DownloadController(
         return saved(job.copy(state = DownloadState.QUEUED, nextAttemptAt = null, updatedAt = now()))
     }
 
+    suspend fun clearFinished() {
+        listOf(DownloadState.COMPLETE, DownloadState.CANCELLED).forEach { state ->
+            jobs.getByState(state).forEach { release(it.id) }
+            jobs.deleteByState(state)
+        }
+    }
+
     private suspend fun markAsset(asset: Asset, state: LocalState) {
         if (asset.localState == LocalState.READY || asset.localState == state) return
         assets.update(asset.copy(localState = state, updatedAt = now()))
