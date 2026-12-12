@@ -337,7 +337,7 @@ Decisions from planning this phase: rows are per Work, with one badge per held a
   - `./gradlew :app:testDebugUnitTest`
   - `./gradlew :app:assembleDebug`
 
-### - [ ] Step S8.3: Search result detail and detail covers (`step-s8-3-result-detail`)
+### - [x] Step S8.3: Search result detail and detail covers (`step-s8-3-result-detail`)
 
 - **Goal:** Tapping a Search result opens a live detail page that can add the result, and both detail screens show the book cover, with held books reading their copy from the library folder so it works offline.
 - **In Scope:**
