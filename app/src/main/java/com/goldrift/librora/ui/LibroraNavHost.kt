@@ -18,7 +18,9 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.NavType
 import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.navArgument
 import com.goldrift.librora.R
 import com.goldrift.librora.core.design.LibroraIcons
 import com.goldrift.librora.core.design.libroraNavTransitions
@@ -26,6 +28,7 @@ import com.goldrift.librora.ui.downloads.DownloadsRoute
 import com.goldrift.librora.ui.downloads.DownloadsViewModel
 import com.goldrift.librora.ui.library.LibraryRoute
 import com.goldrift.librora.ui.library.LibraryViewModel
+import com.goldrift.librora.ui.library.LibraryWorkRoute
 import com.goldrift.librora.ui.search.SearchRoute
 import com.goldrift.librora.ui.search.SearchViewModel
 import com.goldrift.librora.ui.settings.SettingsScreen
@@ -56,6 +59,8 @@ internal val TOP_LEVEL_DESTINATIONS = listOf(
 internal val TOP_LEVEL_ROUTES: List<String> = TOP_LEVEL_DESTINATIONS.map { it.route }
 
 internal fun showBottomBar(route: String?): Boolean = route in TOP_LEVEL_ROUTES
+
+internal fun libraryWorkRoute(workId: String): String = "library/work/$workId"
 
 @Composable
 fun LibroraNavHost(
@@ -120,7 +125,27 @@ fun LibroraNavHost(
             composable(LibroraRoutes.Library) {
                 LibraryRoute(
                     viewModel = libraryViewModel,
-                    onWorkClick = { navController.navigate("library/work/$it") },
+                    onWorkClick = { navController.navigate(libraryWorkRoute(it)) },
+                )
+            }
+            composable(
+                route = LibroraRoutes.LibraryWork,
+                arguments = listOf(navArgument("workId") { type = NavType.StringType }),
+            ) { backStackEntry ->
+                val workId = backStackEntry.arguments?.getString("workId").orEmpty()
+                LibraryWorkRoute(
+                    viewModel = libraryViewModel,
+                    workId = workId,
+                    onBack = { navController.popBackStack() },
+                    onViewInDownloads = {
+                        navController.navigate(LibroraRoutes.Downloads) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
                 )
             }
             composable(LibroraRoutes.Settings) {

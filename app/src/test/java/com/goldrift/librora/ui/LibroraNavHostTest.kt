@@ -30,6 +30,18 @@ class LibroraNavHostTest {
     }
 
     @Test
+    fun libraryWorkRouteBuildsDestinationWithWorkIdArg() {
+        assertEquals("library/work/{workId}", LibroraRoutes.LibraryWork)
+        assertEquals("library/work/w-1", libraryWorkRoute("w-1"))
+    }
+
+    @Test
+    fun bottomBarHidesOnLibraryWorkRoute() {
+        assertFalse(showBottomBar(LibroraRoutes.LibraryWork))
+        assertFalse(showBottomBar(libraryWorkRoute("w-1")))
+    }
+
+    @Test
     fun topLevelRoutesAreDistinctAndStartWithHome() {
         assertEquals(3, TOP_LEVEL_ROUTES.size)
         assertEquals(TOP_LEVEL_ROUTES.distinct(), TOP_LEVEL_ROUTES)

@@ -107,4 +107,23 @@
     <string name="library_sort_year">Year</string>
     <string name="library_sort_recent">Recently added</string>
     <string name="library_tags_label">Tags</string>
+    <string name="library_detail_unavailable">This book is no longer available</string>
+    <string name="library_detail_unavailable_body">It may have been deleted from your library.</string>
+    <string name="library_language">Language: %1$s</string>
+    <string name="library_publisher">Publisher: %1$s</string>
+    <string name="library_year">Year: %1$s</string>
+    <string name="library_assets_label">Files</string>
+    <string name="library_tag_hint">Add a tag</string>
+    <string name="library_tag_add">Add tag</string>
+    <string name="library_tag_remove">Remove tag %1$s</string>
+    <string name="library_action_open">Open</string>
+    <string name="library_action_share">Share</string>
+    <string name="library_copy_magnet">Copy magnet link</string>
+    <string name="library_action_view_in_downloads">View in Downloads</string>
+    <string name="library_action_delete">Delete</string>
+    <string name="library_delete_book">Delete book</string>
+    <string name="library_delete_asset_title">Delete file?</string>
+    <string name="library_delete_asset_body">This deletes the file from your device and removes it from your library.</string>
+    <string name="library_delete_book_title">Delete book?</string>
+    <string name="library_delete_book_body">This deletes every file for this book from your device and removes the book from your library.</string>
 </resources>
