@@ -71,12 +71,14 @@ internal fun md5Item(
 internal class FakeSearchAdapter(
     override val sourceId: SourceId,
     override val searchFilterDimensions: Set<FilterDimension> = emptySet(),
+    private val detailRespond: suspend (SourceItem) -> SourceResult = { SourceResult.Empty },
     private val respond: suspend (SourceSearchRequest) -> SourceResult,
 ) : SourceAdapter {
     override val capabilities: Set<SourceCapability> =
         setOf(SourceCapability.SEARCH, SourceCapability.DETAIL)
 
     val requests = mutableListOf<SourceSearchRequest>()
+    val detailRequests = mutableListOf<SourceItem>()
 
     var completed: Boolean = false
         private set
@@ -94,7 +96,10 @@ internal class FakeSearchAdapter(
         }
     }
 
-    override suspend fun detail(item: SourceItem): SourceResult = SourceResult.Empty
+    override suspend fun detail(item: SourceItem): SourceResult {
+        detailRequests += item
+        return detailRespond(item)
+    }
 }
 
 internal class FakeSourceStateDao(initial: List<SourceState>) : SourceStateDao {

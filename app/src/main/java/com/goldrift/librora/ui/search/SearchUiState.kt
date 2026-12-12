@@ -3,8 +3,10 @@ package com.goldrift.librora.ui.search
 import com.goldrift.librora.core.model.MediaType
 import com.goldrift.librora.core.model.SourceId
 import com.goldrift.librora.data.download.DownloadRefusal
+import com.goldrift.librora.data.sources.SourceItem
 import com.goldrift.librora.domain.search.SearchResult
 import com.goldrift.librora.domain.search.SourceSearchStatus
+import java.net.URI
 
 /**
  * Everything the search screen shows, with no Android type in it. [selectedSources] starts as every
@@ -25,7 +27,30 @@ data class SearchUiState(
     val page: Int = 0,
     val canLoadMore: Boolean = false,
     val notice: SearchNotice? = null,
+    val detail: SearchDetailUiState? = null,
+    val einkGrayscaleCovers: Boolean = true,
 )
+
+sealed interface SearchDetailUiState {
+    data class Loading(val result: SearchResult) : SearchDetailUiState
+
+    data class Ready(
+        val result: SearchResult,
+        val displayedItem: SourceItem,
+        val detailsUnavailable: Boolean,
+        val storedCoverUri: String?,
+        val magnetUri: String?,
+    ) : SearchDetailUiState
+
+    data class Unavailable(val contentKey: String) : SearchDetailUiState
+}
+
+/** Occurrence source URLs that are strict HTTPS, in occurrence order. */
+fun httpsSourceUrls(result: SearchResult): List<String> =
+    result.occurrences.map { it.item.sourceUrl }.filter { url ->
+        val uri = runCatching { URI(url) }.getOrNull()
+        uri?.scheme.equals("https", ignoreCase = true) && uri?.host != null
+    }
 
 /** A message the screen shows inline until the user dismisses it. */
 sealed interface SearchNotice {

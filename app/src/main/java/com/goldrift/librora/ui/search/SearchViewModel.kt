@@ -2,12 +2,17 @@ package com.goldrift.librora.ui.search
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.goldrift.librora.core.model.HashType
+import com.goldrift.librora.core.model.MagnetUri
 import com.goldrift.librora.core.model.MediaType
 import com.goldrift.librora.core.model.SourceId
+import com.goldrift.librora.data.download.CoverStore
 import com.goldrift.librora.data.download.DownloadServiceStarter
 import com.goldrift.librora.data.download.StorageFolder
+import com.goldrift.librora.data.settings.LibroraSettings
 import com.goldrift.librora.data.sources.SearchFilters
 import com.goldrift.librora.data.sources.SourceRegistry
+import com.goldrift.librora.data.sources.SourceResult
 import com.goldrift.librora.domain.library.AddOutcome
 import com.goldrift.librora.domain.library.LibraryAdd
 import com.goldrift.librora.domain.search.SearchPipeline
@@ -17,12 +22,14 @@ import com.goldrift.librora.domain.search.SearchUpdate
 import com.goldrift.librora.domain.search.SourceSearchStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Drives one search screen. Every intent that reaches the pipeline cancels the search in flight, so
@@ -35,9 +42,11 @@ import kotlinx.coroutines.launch
 class SearchViewModel @Inject constructor(
     private val pipeline: SearchPipeline,
     private val library: LibraryAdd,
-    registry: SourceRegistry,
+    private val registry: SourceRegistry,
     private val starter: DownloadServiceStarter,
     private val folder: StorageFolder,
+    private val coverStore: CoverStore,
+    settings: LibroraSettings,
 ) : ViewModel() {
 
     private val availableSources = registry.all().map { it.sourceId }
@@ -49,6 +58,15 @@ class SearchViewModel @Inject constructor(
     val state: StateFlow<SearchUiState> = _state.asStateFlow()
 
     private var searchJob: Job? = null
+    private var detailJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            settings.einkGrayscaleCovers.collect { grayscale ->
+                _state.update { it.copy(einkGrayscaleCovers = grayscale) }
+            }
+        }
+    }
 
     fun onQueryChange(query: String) {
         _state.update { it.copy(query = query) }
@@ -103,14 +121,74 @@ class SearchViewModel @Inject constructor(
         )
     }
 
-    fun addResult(result: SearchResult) {
-        viewModelScope.launch {
-            val outcome = library.add(result)
-            if (outcome is AddOutcome.Queued && folder.isAccessible()) {
-                starter.start(outcome.jobId)
-            }
-            _state.update { it.copy(notice = outcome.toNotice()) }
+    fun openDetail(contentKey: String) {
+        val result = _state.value.results.firstOrNull { it.contentKey.value == contentKey }
+        if (result == null) {
+            detailJob?.cancel()
+            _state.update { it.copy(detail = SearchDetailUiState.Unavailable(contentKey)) }
+            return
         }
+        detailJob?.cancel()
+        _state.update { it.copy(detail = SearchDetailUiState.Loading(result)) }
+        detailJob = viewModelScope.launch {
+            val primary = result.primary.item
+            val adapter = registry.find(primary.sourceId)
+            val fetched = try {
+                adapter?.let {
+                    withTimeoutOrNull(10_000L) {
+                        (it.detail(primary) as? SourceResult.Success)?.items?.firstOrNull()
+                    }
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (failure: Exception) {
+                null
+            }
+            val displayedItem = fetched ?: primary
+            val storedCoverUri = displayedItem.coverUrl?.let {
+                runCatching { coverStore.uriFor(it) }.getOrNull()
+            }
+            val magnetUri = if (primary.hashType == HashType.BTIH) {
+                primary.hashValue?.let { MagnetUri.btih(it, displayedItem.title) }
+            } else {
+                null
+            }
+            _state.update {
+                it.copy(
+                    detail = SearchDetailUiState.Ready(
+                        result = result,
+                        displayedItem = displayedItem,
+                        detailsUnavailable = fetched == null,
+                        storedCoverUri = storedCoverUri,
+                        magnetUri = magnetUri,
+                    ),
+                )
+            }
+        }
+    }
+
+    fun addResult(result: SearchResult) {
+        viewModelScope.launch { executeAdd(result) }
+    }
+
+    fun addDetailResult(onOutcome: (AddOutcome) -> Unit) {
+        val ready = _state.value.detail as? SearchDetailUiState.Ready ?: return
+        viewModelScope.launch { onOutcome(executeAdd(ready.result)) }
+    }
+
+    private suspend fun executeAdd(result: SearchResult): AddOutcome {
+        val outcome = library.add(result)
+        if (outcome is AddOutcome.Queued && folder.isAccessible()) {
+            starter.start(outcome.jobId)
+        }
+        if (outcome is AddOutcome.Queued || outcome is AddOutcome.Remote) {
+            val url = result.primary.item.coverUrl
+            if (!url.isNullOrBlank()) {
+                viewModelScope.launch { runCatching { coverStore.fetchAndStore(url) } }
+            }
+        }
+        _state.update { it.copy(notice = outcome.toNotice()) }
+        return outcome
     }
 
     fun dismissNotice() {

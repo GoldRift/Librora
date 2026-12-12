@@ -1,9 +1,16 @@
 package com.goldrift.librora.ui.search
 
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import com.goldrift.librora.core.model.DownloadKind
+import com.goldrift.librora.core.model.HashType
+import com.goldrift.librora.core.model.MediaType
 import com.goldrift.librora.core.model.SourceId
 import com.goldrift.librora.core.network.ChallengeProvider
 import com.goldrift.librora.core.network.ChallengeSignal
+import com.goldrift.librora.data.download.CoverStore
+import com.goldrift.librora.data.settings.LibroraSettings
 import com.goldrift.librora.data.sources.SearchFilters
 import com.goldrift.librora.data.sources.SourceAdapter
 import com.goldrift.librora.data.sources.SourceResult
@@ -32,10 +39,13 @@ import com.goldrift.librora.domain.search.searchRegistry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -344,10 +354,314 @@ class SearchViewModelTest {
         assertEquals(setOf(com.goldrift.librora.core.model.MediaType.EBOOK), fixture.state().mediaTypes)
     }
 
+    @Test
+    fun knownKeyFetchesRicherDetail() = runTest(dispatcher) {
+        val searchItem = md5Item(SourceId.LIBGEN, DUNE_MD5)
+            .copy(description = "Search description", publisher = "Search Publisher")
+        val richItem = searchItem.copy(description = "Rich description", publisher = "Rich Publisher")
+        val adapter = FakeSearchAdapter(
+            SourceId.LIBGEN,
+            detailRespond = { SourceResult.Success(listOf(richItem), 1) },
+        ) { SourceResult.Success(listOf(searchItem), 1) }
+        val fixture = Fixture(adapter)
+
+        fixture.viewModel.onQueryChange("dune")
+        fixture.viewModel.submit()
+        advanceUntilIdle()
+        val original = fixture.state().results.single()
+
+        fixture.viewModel.openDetail(original.contentKey.value)
+        advanceUntilIdle()
+
+        val ready = fixture.state().detail as SearchDetailUiState.Ready
+        assertEquals("Rich description", ready.displayedItem.description)
+        assertEquals("Rich Publisher", ready.displayedItem.publisher)
+        assertFalse(ready.detailsUnavailable)
+        assertEquals(original, ready.result)
+    }
+
+    @Test
+    fun blockedDetailFallsBack() = runTest(dispatcher) {
+        val challenge = ChallengeSignal(ChallengeProvider.DIAMWALL, "diamwall-proof-of-work", solvable = true)
+        val searchItem = md5Item(SourceId.LIBGEN, DUNE_MD5)
+            .copy(description = "Search description", publisher = "Search Publisher")
+        val adapter = FakeSearchAdapter(
+            SourceId.LIBGEN,
+            detailRespond = { SourceResult.Blocked(challenge) },
+        ) { SourceResult.Success(listOf(searchItem), 1) }
+        val library = FakeLibraryAdd(AddOutcome.Queued(DownloadKind.HTTP, jobId = "job-1"))
+        val fixture = Fixture(adapter, library = library)
+
+        fixture.viewModel.onQueryChange("dune")
+        fixture.viewModel.submit()
+        advanceUntilIdle()
+        val original = fixture.state().results.single()
+
+        fixture.viewModel.openDetail(original.contentKey.value)
+        advanceUntilIdle()
+
+        val ready = fixture.state().detail as SearchDetailUiState.Ready
+        assertEquals("Search description", ready.displayedItem.description)
+        assertEquals("Search Publisher", ready.displayedItem.publisher)
+        assertTrue(ready.detailsUnavailable)
+
+        fixture.viewModel.addDetailResult { }
+        advanceUntilIdle()
+
+        assertEquals(listOf(original), library.added)
+    }
+
+    @Test
+    fun hangingDetailFallsBackAfterTimeout() = runTest(dispatcher) {
+        val searchItem = md5Item(SourceId.LIBGEN, DUNE_MD5)
+            .copy(description = "Search description", publisher = "Search Publisher")
+        val adapter = FakeSearchAdapter(
+            SourceId.LIBGEN,
+            detailRespond = {
+                delay(60_000)
+                SourceResult.Success(listOf(it.copy(description = "Rich description")), 1)
+            },
+        ) { SourceResult.Success(listOf(searchItem), 1) }
+        val fixture = Fixture(adapter)
+
+        fixture.viewModel.onQueryChange("dune")
+        fixture.viewModel.submit()
+        advanceUntilIdle()
+        val original = fixture.state().results.single()
+
+        fixture.viewModel.openDetail(original.contentKey.value)
+        advanceTimeBy(10_000)
+        runCurrent()
+
+        val ready = fixture.state().detail as SearchDetailUiState.Ready
+        assertEquals("Search description", ready.displayedItem.description)
+        assertEquals("Search Publisher", ready.displayedItem.publisher)
+        assertTrue(ready.detailsUnavailable)
+    }
+
+    @Test
+    fun fetchedItemWithDifferentKeyDoesNotChangeAdd() = runTest(dispatcher) {
+        val searchItem = md5Item(SourceId.LIBGEN, DUNE_MD5)
+        val otherItem = md5Item(SourceId.LIBGEN, MESSIAH_MD5, title = "Other Book")
+        val adapter = FakeSearchAdapter(
+            SourceId.LIBGEN,
+            detailRespond = { SourceResult.Success(listOf(otherItem), 1) },
+        ) { SourceResult.Success(listOf(searchItem), 1) }
+        val library = FakeLibraryAdd(AddOutcome.Queued(DownloadKind.HTTP, jobId = "job-1"))
+        val fixture = Fixture(adapter, library = library)
+
+        fixture.viewModel.onQueryChange("dune")
+        fixture.viewModel.submit()
+        advanceUntilIdle()
+        val original = fixture.state().results.single()
+
+        fixture.viewModel.openDetail(original.contentKey.value)
+        advanceUntilIdle()
+
+        val ready = fixture.state().detail as SearchDetailUiState.Ready
+        assertEquals(original.contentKey, ready.result.contentKey)
+        assertEquals("Other Book", ready.displayedItem.title)
+
+        fixture.viewModel.addDetailResult { }
+        advanceUntilIdle()
+
+        assertEquals(listOf(original), library.added)
+    }
+
+    @Test
+    fun unknownKeyIsUnavailable() = runTest(dispatcher) {
+        val adapter = FakeSearchAdapter(SourceId.LIBGEN) {
+            SourceResult.Success(listOf(md5Item(SourceId.LIBGEN, DUNE_MD5)), 1)
+        }
+        val fixture = Fixture(adapter)
+
+        fixture.viewModel.onQueryChange("dune")
+        fixture.viewModel.submit()
+        advanceUntilIdle()
+
+        fixture.viewModel.openDetail("EBOOK:MD5:ffffffffffffffffffffffffffffffff")
+
+        assertEquals(
+            SearchDetailUiState.Unavailable("EBOOK:MD5:ffffffffffffffffffffffffffffffff"),
+            fixture.state().detail,
+        )
+        assertEquals(emptyList<com.goldrift.librora.data.sources.SourceItem>(), adapter.detailRequests)
+    }
+
+    @Test
+    fun addFromDetailWithFolderStartsServiceOnceAndSetsAddedNotice() = runTest(dispatcher) {
+        val coverUrl = "https://example.invalid/dune-cover.jpg"
+        val searchItem = md5Item(SourceId.LIBGEN, DUNE_MD5).copy(coverUrl = coverUrl)
+        val adapter = FakeSearchAdapter(SourceId.LIBGEN) {
+            SourceResult.Success(listOf(searchItem), 1)
+        }
+        val fixture = Fixture(
+            adapter,
+            library = FakeLibraryAdd(AddOutcome.Queued(DownloadKind.HTTP, jobId = "job-1")),
+            folderAccessible = true,
+        )
+
+        fixture.viewModel.onQueryChange("dune")
+        fixture.viewModel.submit()
+        advanceUntilIdle()
+        val original = fixture.state().results.single()
+        fixture.viewModel.openDetail(original.contentKey.value)
+        advanceUntilIdle()
+
+        fixture.viewModel.addDetailResult { }
+        advanceUntilIdle()
+
+        assertEquals(listOf("job-1"), fixture.starterCalls)
+        assertEquals(SearchNotice.Added, fixture.state().notice)
+        assertEquals(listOf(coverUrl), fixture.coverStore.fetchCalls)
+    }
+
+    @Test
+    fun addFromDetailWithoutFolderNeverStartsService() = runTest(dispatcher) {
+        val searchItem = md5Item(SourceId.LIBGEN, DUNE_MD5)
+        val adapter = FakeSearchAdapter(SourceId.LIBGEN) {
+            SourceResult.Success(listOf(searchItem), 1)
+        }
+        val fixture = Fixture(
+            adapter,
+            library = FakeLibraryAdd(AddOutcome.Queued(DownloadKind.HTTP, jobId = "job-1")),
+            folderAccessible = false,
+        )
+
+        fixture.viewModel.onQueryChange("dune")
+        fixture.viewModel.submit()
+        advanceUntilIdle()
+        val original = fixture.state().results.single()
+        fixture.viewModel.openDetail(original.contentKey.value)
+        advanceUntilIdle()
+
+        fixture.viewModel.addDetailResult { }
+        advanceUntilIdle()
+
+        assertEquals(emptyList<String?>(), fixture.starterCalls)
+    }
+
+    @Test
+    fun refusedAddFromDetailFetchesNoCoverAndStaysReady() = runTest(dispatcher) {
+        val coverUrl = "https://example.invalid/dune-cover.jpg"
+        val searchItem = md5Item(SourceId.LIBGEN, DUNE_MD5).copy(coverUrl = coverUrl)
+        val adapter = FakeSearchAdapter(SourceId.LIBGEN) {
+            SourceResult.Success(listOf(searchItem), 1)
+        }
+        val refusalOutcome = AddOutcome.Refused(AddRefusal.NO_OCCURRENCE)
+        val fixture = Fixture(
+            adapter,
+            library = FakeLibraryAdd(refusalOutcome),
+            folderAccessible = true,
+        )
+
+        fixture.viewModel.onQueryChange("dune")
+        fixture.viewModel.submit()
+        advanceUntilIdle()
+        val original = fixture.state().results.single()
+        fixture.viewModel.openDetail(original.contentKey.value)
+        advanceUntilIdle()
+
+        val outcomes = mutableListOf<AddOutcome>()
+        fixture.viewModel.addDetailResult { outcomes += it }
+        advanceUntilIdle()
+
+        assertEquals(listOf(refusalOutcome), outcomes)
+        assertEquals(SearchNotice.Refused, fixture.state().notice)
+        assertTrue(fixture.state().detail is SearchDetailUiState.Ready)
+        assertEquals(emptyList<String>(), fixture.coverStore.fetchCalls)
+    }
+
+    @Test
+    fun listAddQueuedFetchesCover() = runTest(dispatcher) {
+        val coverUrl = "https://example.invalid/dune-cover.jpg"
+        val item = md5Item(SourceId.LIBGEN, DUNE_MD5).copy(coverUrl = coverUrl)
+        val result = SearchResult(
+            contentKey = item.contentKey,
+            occurrences = listOf(SearchOccurrence(item, isPrimary = true)),
+        )
+        val fixture = Fixture(
+            FakeSearchAdapter(SourceId.LIBGEN) { SourceResult.Empty },
+            library = FakeLibraryAdd(AddOutcome.Queued(DownloadKind.HTTP, jobId = "job-1")),
+        )
+
+        fixture.viewModel.addResult(result)
+        advanceUntilIdle()
+
+        assertEquals(listOf(coverUrl), fixture.coverStore.fetchCalls)
+    }
+
+    @Test
+    fun noKeyAudiobookDetailShowsMagnet() = runTest(dispatcher) {
+        val audiobook = md5Item(
+            SourceId.ABB,
+            DUNE_MD5,
+            title = "Dune",
+            mediaType = MediaType.AUDIOBOOK,
+        ).copy(hashType = HashType.BTIH, hashValue = "0123456789abcdef0123456789abcdef01234567")
+        val adapter = FakeSearchAdapter(SourceId.ABB) {
+            SourceResult.Success(listOf(audiobook), 1)
+        }
+        val fixture = Fixture(adapter)
+
+        fixture.viewModel.onQueryChange("dune")
+        fixture.viewModel.submit()
+        advanceUntilIdle()
+        val original = fixture.state().results.single()
+
+        fixture.viewModel.openDetail(original.contentKey.value)
+        advanceUntilIdle()
+
+        val ready = fixture.state().detail as SearchDetailUiState.Ready
+        assertEquals(
+            "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Dune",
+            ready.magnetUri,
+        )
+    }
+
+    @Test
+    fun httpsSourceUrlsFiltersToHttpsOnly() {
+        val httpItem = md5Item(
+            SourceId.LIBGEN,
+            DUNE_MD5,
+            sourceRef = "book-a",
+            sourceUrl = "http://example.invalid/book-a",
+        )
+        val httpsItem = md5Item(
+            SourceId.ZLIBRARY,
+            DUNE_MD5,
+            sourceRef = "book-b",
+            sourceUrl = "https://example.invalid/book-b",
+        )
+        val result = SearchResult(
+            contentKey = httpItem.contentKey,
+            occurrences = listOf(
+                SearchOccurrence(httpItem, isPrimary = true),
+                SearchOccurrence(httpsItem, isPrimary = false),
+            ),
+        )
+
+        assertEquals(listOf("https://example.invalid/book-b"), httpsSourceUrls(result))
+    }
+
+    @Test
+    fun grayscaleSettingReachesState() = runTest(dispatcher) {
+        val fixture = Fixture(FakeSearchAdapter(SourceId.LIBGEN) { SourceResult.Empty })
+
+        assertTrue(fixture.state().einkGrayscaleCovers)
+
+        fixture.settings.setEinkGrayscaleCovers(false)
+        advanceUntilIdle()
+
+        assertFalse(fixture.state().einkGrayscaleCovers)
+    }
+
     private class Fixture(
         vararg adapters: SourceAdapter,
         val library: FakeLibraryAdd = FakeLibraryAdd(),
         folderAccessible: Boolean = false,
+        val coverStore: FakeCoverStore = FakeCoverStore(),
+        val settings: LibroraSettings = LibroraSettings(FakePreferencesDataStore()),
     ) {
         val starterCalls = mutableListOf<String?>()
         private val starter = DownloadServiceStarter { jobId -> starterCalls += jobId; true }
@@ -369,11 +683,45 @@ class SearchViewModelTest {
             registry = registry,
             starter = starter,
             folder = folder,
+            coverStore = coverStore,
+            settings = settings,
         )
 
         fun state(): SearchUiState = viewModel.state.value
 
         fun titles(): List<String> = state().results.map { it.primary.item.title }
+    }
+
+    private class FakeCoverStore(
+        private val uriByUrl: Map<String, String> = emptyMap(),
+    ) : CoverStore {
+        val fetchCalls = mutableListOf<String>()
+        val deleteCalls = mutableListOf<String>()
+
+        override suspend fun fetchAndStore(url: String): String? {
+            fetchCalls += url
+            return uriByUrl[url]
+        }
+
+        override suspend fun uriFor(url: String): String? = uriByUrl[url]
+
+        override suspend fun deleteFor(url: String) {
+            deleteCalls += url
+        }
+    }
+
+    private class FakePreferencesDataStore : DataStore<Preferences> {
+        private val flow = MutableStateFlow(emptyPreferences())
+
+        override val data: Flow<Preferences> = flow
+
+        override suspend fun updateData(
+            transform: suspend (t: Preferences) -> Preferences,
+        ): Preferences {
+            val updated = transform(flow.value)
+            flow.value = updated
+            return updated
+        }
     }
 
     private class FakeLibraryAdd(
