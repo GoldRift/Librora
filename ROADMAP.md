@@ -277,11 +277,144 @@ Decisions from planning this phase: a bottom bar with Search, Downloads and Libr
   - `./gradlew :app:testDebugUnitTest`
   - `./gradlew :app:assembleDebug`
 
-## Phase 4 and later
+## Phase 4 — S8: Library
+
+The Library tab is a placeholder (`ui/library/LibraryScreen.kt`). Room already holds everything it needs: `Work`/`Asset`/`AssetSource`/`Tag`/`WorkTag` and their DAOs exist, `SafeDocumentWriter.delete` and `DocumentProbe` exist, and `AddToLibrary` already writes rows from Search. What is missing is every library operation: list, tags, open, share, delete, import, and the result detail screen S6.4 leaves out.
+
+Decisions from planning this phase: rows are per Work, with one badge per held asset; there are two detail screens (a live Search result detail and a Room-only Library Work detail); export is the share sheet; delete removes the SAF file and the rows; covers shown on the detail screens only come from a copy saved in a `covers/` subfolder of the library folder when the book is added to the library (HTTPS fetch at add time, badge fallback, grayscale in e-ink), so a held book shows its cover offline too; import has two halves, a picker copy-in first and a folder scan that claims files, with the startup reconciler stopping its orphan deletion in the scan step. No schema migration: imported Works carry `metadataSource = "IMPORT"` and no `AssetSource` row. The encrypted backup remains S10.
+
+### - [ ] Step S8.1: Library state, tags, delete and file-operation seams (`step-s8-1-library-state`)
+
+- **Goal:** Held books reach a pure UI state with sort, filter and tags, and delete/open/share exist as tested seams before any screen is built.
+- **In Scope:**
+  - `TagDao` gains `observeAllWorkTags()` / `getAllWorkTags()` returning every `WorkTag` row, so the state builder can join tags for all Works in one flow.
+  - `ui/library/LibraryUiState.kt`: a pure `buildLibraryUiState(works, assets, tags, workTags, jobs, sort, mediaType, tagId, query)` in the `buildDownloadsUiState` pattern. One row per Work: title, author, narrator, year, tag names, an `imported` flag (`Work.metadataSource == "IMPORT"`), and one summary per asset (format, `LocalState`, size, has-URI, has-open-job from the joined jobs). Works with no assets never appear.
+  - Sorts: TITLE (`sortTitle` then title, case-insensitive, then id), AUTHOR (author case-insensitive with nulls last, then title), YEAR (year ascending with nulls last, then title), RECENT (`Work.createdAt` descending, then title). Filters: media type (a Work matches when any held asset has it), one tag, and free text matching title, author or narrator case-insensitively. All choices are ViewModel state in S8.2; nothing is persisted.
+  - A pure asset status mapping for all six `LocalState` values ("Downloaded", "Not downloaded", "Queued", "Downloading", "Failed", "File not found"), following the Downloads phase-text precedent.
+  - Tag operations in `domain/library`: get-or-create by name (trimmed; blank is refused and writes nothing; an existing tag matched case-insensitively is reused, so "Fiction" and "fiction" are one tag), assign to a Work (idempotent), remove from a Work. Tag rows are never deleted here. The filter list offers only tags with at least one `WorkTag`.
+  - Delete in `domain/library`: `deleteAsset(assetId)` cancels every open job for the asset through `DownloadController.cancel` (which drops the `.part`), deletes the SAF document through `SafeDocumentWriter.delete` when a URI is stored (best effort: a failed document delete still deletes the rows, and the leftover file becomes claimable by the S8.5 scan), then deletes the Asset in a Room transaction (jobs and sources cascade). When that was the Work's last asset, the Work and its `WorkTag` rows go too; `Tag` rows survive. `deleteWork(workId)` applies the same steps to every asset. No TorBox remote call is made for a deleted torrent.
+  - File actions seam in `data/download`: `LibraryFileActions` (`open(uri, mimeType): Boolean`, `share(uri, mimeType, title): Boolean`) with an Android implementation using the application context. Open fires `ACTION_VIEW` behind a chooser; Share fires `ACTION_SEND` with a `ClipData` label; both carry `FLAG_GRANT_READ_URI_PERMISSION` and the mime type from `DownloadMimeTypes.of(format)`. Both return false when no app handles the intent.
+- **Out of Scope:**
+  - The Library and Work detail screens (S8.2), covers and Coil (S8.3), import (S8.4, S8.5), any schema change, tag rename/delete UI.
+- **Acceptance Criteria:**
+  - [ ] Builder tests with known rows pin the join: one row per Work, asset summaries carry format/state/size, and an `IMPORT` Work is flagged while a search-added Work is not.
+  - [ ] Each sort orders a fixture set by a literal expected title list, including null author and null year sorting last and RECENT breaking ties by title.
+  - [ ] Media, tag and text filters each include and exclude the expected Works; clearing them restores the full list; a Work with no assets appears under no sort or filter.
+  - [ ] Get-or-create with " Fiction " creates one tag named "Fiction"; a second call with "fiction" returns the same id; a blank name writes no row; assign twice keeps one `WorkTag`.
+  - [ ] A tag with no `WorkTag` rows is absent from the filter list; removing the last assignment removes it from the list while the `Tag` row remains.
+  - [ ] Deleting an asset with an open job cancels that job, calls the document delete with its URI, and removes the Asset, its jobs and its sources; the Work survives while another asset remains.
+  - [ ] Deleting the last asset of a Work removes the Work and its `WorkTag` rows and keeps the `Tag` row; `deleteWork` does the same for every asset and file of the Work.
+  - [ ] The status mapping returns the six literal labels; `assembleDebug` resolves the new DAO method and seam bindings.
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.ui.library.*' --tests 'com.goldrift.librora.domain.library.*' --tests 'com.goldrift.librora.data.download.*'`
+  - `./gradlew :app:testDebugUnitTest`
+  - `./gradlew :app:assembleDebug`
+
+### - [ ] Step S8.2: Library list and Work detail screens (`step-s8-2-library-screens`)
+
+- **Goal:** A user browses held books, filters and sorts them, tags them, and opens, shares or deletes each file from the Work detail.
+- **In Scope:**
+  - `ui/library/LibraryViewModel` (`@HiltViewModel`, created in `LibroraApp` beside the Search and Downloads ViewModels and passed into `LibroraNavHost`, the S7.2 pattern): combines `WorkDao.observeAll()`, `AssetDao.observeAll()`, `TagDao.observeAll()`, `TagDao.observeAllWorkTags()` and `DownloadController.observeJobs()` through the S8.1 builder, with sort/media/tag/query state kept in memory only. It exposes the tag, delete and file-action operations from S8.1 and the S7.2 folder pattern: `folder.isAccessible()` in state, `onFolderPicked(treeUri)` through `StorageFolder.remember`, and a revision bump after a pick.
+  - `LibraryScreen` replaces the placeholder: title bar, a text field (title/author/narrator), media scope chips (All, Ebooks, Audiobooks, the Search pattern), single-select tag chips (All plus used tags), a sort control offering the four S8.1 sorts, and one row per Work (title, author, narrator and year when present, tag names, an "Imported" label for imported Works, and one badge per asset with format and status text). Tapping a row opens the Work detail. The e-ink branch renders the same controls as static rows with 56dp targets, no ripple and no animated modifiers.
+  - Empty states stay distinct: no Works at all shows the existing library empty copy, and a filter matching nothing says so and offers no rows.
+  - Folder banner: while `StorageFolder.isAccessible()` is false, the list shows a Choose library folder action (OpenDocumentTree at the route level, the Downloads pattern). A refused pick shows a message and stores nothing; a granted pick clears the banner. Open and Share are not offered for an asset whose document no longer exists: the ViewModel checks `DocumentProbe.exists` first and reports "File not found" instead of firing an intent.
+  - Work detail route `library/work/{workId}` (bottom bar hidden, like Settings), fed by the nav argument as the source of truth: `LibraryViewModel.setWork(workId)` selects the Work, and an unknown or deleted id renders a "no longer available" state with back. Contents: the metadata the Work carries (description, language, publisher, year, narrator when present), a tags editor (chips with remove, a text field and Add; blank is ignored and a duplicate add is a no-op), and one section per asset with format, size, status text, its `AssetSource` provenance as source labels, and actions: Open on a READY asset with an existing document, Share on the same terms, Copy magnet on a REMOTE BTIH asset (built with `MagnetUri` from the stored info hash and Work title, copied to the clipboard the way Search does), View in Downloads when the asset has an open or failed job (switches to the Downloads tab), and Delete for the asset behind a confirm dialog that names the file deletion. A Delete book action behind the same confirm deletes the whole Work. A false return from `LibraryFileActions` shows "No app can open this file" and changes nothing else.
+  - E-ink Work detail is a full-screen static page with simple confirm dialogs only: no bottom sheet, no animation, no ripple, 56dp targets.
+  - All new copy goes to `res/values/strings.xml` (§2 localization).
+- **Out of Scope:**
+  - Covers (S8.3 replaces the detail badge spot), import buttons (wired in S8.4 and S8.5, the S7.3 tap-target precedent: no dead buttons land here), the Search result detail (S8.3), tag rename/delete, grid layout, Settings rows for the folder (S10).
+- **Acceptance Criteria:**
+  - [ ] ViewModel tests prove sort, media, tag and text changes reshape the emitted rows, and an unknown tag id or blank query behaves as no filter.
+  - [ ] Adding a tag by name from the detail state creates and assigns it; adding it again keeps one chip; removing it clears the chip and the filter list entry.
+  - [ ] Open on a missing document reports "File not found" and never calls the file-actions seam; a seam returning false reports "No app can open this file" and leaves every row unchanged.
+  - [ ] A REMOTE BTIH asset offers Copy magnet with the exact `magnet:?xt=urn:btih:...` string for the fixture hash and title; a READY asset offers no magnet action.
+  - [ ] Deleting one asset from a multi-asset Work leaves the Work and its other asset; deleting the last asset (or the whole Work) lands the detail on the unavailable state.
+  - [ ] Nav tests prove the Work detail route pushes from the Library row, hides the bottom bar, and pops back to the list; the three top-level routes still switch as before.
+  - [ ] The e-ink branches render the same states with static text and no animated modifiers, and the existing e-ink tests still pass.
+  - [ ] Manual on device: add an ebook and an audiobook of one title in Search, see one Library row with two badges, open the ebook in a reader, share it, retag the Work, then delete the audiobook asset.
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.ui.library.*' --tests 'com.goldrift.librora.ui.*'`
+  - `./gradlew :app:testDebugUnitTest`
+  - `./gradlew :app:assembleDebug`
+
+### - [ ] Step S8.3: Search result detail and detail covers (`step-s8-3-result-detail`)
+
+- **Goal:** Tapping a Search result opens a live detail page that can add the result, and both detail screens show the book cover, with held books reading their copy from the library folder so it works offline.
+- **In Scope:**
+  - Coil joins the catalog: a `coil` version and `coil-compose` library in `gradle/libs.versions.toml`, wired into `app/build.gradle.kts`. No custom `ImageLoader` beyond Coil defaults.
+  - `CoverStore` in `data/download`: persists one cover per URL as a document in a `covers/` subfolder of the user's library folder, named by the SHA-256 hex of the URL plus an image extension from the response content type (jpeg, png, webp, gif; default jpg), behind a fun-interface fetch seam so tests never touch the network. `fetchAndStore(url)` returns the existing document URI without fetching when `covers/` already lists that name; otherwise it streams the HTTPS URL through the shared OkHttp client with a 5 MB cap straight into a new document in `covers/` (creating the subfolder when missing), deleting the partial document on any failure (non-HTTPS URL, oversize, HTTP error, IO error) and returning null. `uriFor(url)` finds the existing document by listing `covers/`, and `deleteFor(url)` removes it. The subfolder name carries no library hash suffix and scans list the folder root only, so covers are invisible to reconciliation and import claiming at every point in this phase.
+  - A shared cover composable for the two detail screens: it loads the `covers/` document URI when `CoverStore` has one (the held-book case: no network needed), otherwise the URL only when it parses as HTTPS; anything else, a missing URL or a failed load shows the existing media-type shape badge. In e-ink with the `einkGrayscaleCovers` setting on, the image gets a saturation-0 `ColorMatrix` color filter; otherwise it renders in color. The setting reaches the detail state from `LibroraSettings` in the ViewModels. List rows in Search and Library stay badge-only.
+  - Search detail route `search/detail/{contentKey}` with the key URL-encoded as one argument (bottom bar hidden). `SearchViewModel` gains detail state: `openDetail(contentKey)` looks the result up in the current results (an unknown key, including after process death, is the "no longer available" state with back), then fetches `SourceRegistry` detail for the primary occurrence under the same 10 second timeout as search. A `Success` supplies the displayed metadata; Blocked, RateLimited, Refused, Error or timeout fall back to the search item's own metadata with a "details unavailable" note. Identity, occurrences and the add action always stay with the original `SearchResult`, even when the fetched item's key differs.
+  - The Search detail screen (`ui/search`): cover, title, author, description, language, publisher and year when present, format and size line, the provenance list (one entry per occurrence with its source label and format/size when known), a source page link per occurrence whose URL is HTTPS (opened in the external browser with `ACTION_VIEW`; non-HTTPS occurrences render no link), Copy magnet when the primary item is BTIH, and the Add action. Add reuses `LibraryAdd`, the folder gate and `DownloadServiceStarter` exactly as `addResult` does today: Queued and Remote(magnet) pop back to the Search list with the existing notice set; Refused stays on the detail with its message. On a Queued or Remote outcome (from the Search list add or this detail), the ViewModel also launches `CoverStore.fetchAndStore` for the primary item's cover URL in its scope, failure silent, so the copy sits in `covers/` before the book download finishes (no accessible folder at add time just skips it; the detail retry covers that case); a Refused add fetches nothing. Opening the Library Work detail retries that fetch once per URL per ViewModel instance when `covers/` has no document for it yet.
+  - Tapping a Search result card opens the detail in both modes; the Add button keeps its own click and does not also open the detail.
+  - The Library Work detail from S8.2 swaps its badge spot for the same cover composable fed by `Work.coverUrl` and its `covers/` document, so a held book shows its cover with no network. Deleting a whole Work also deletes its cover document (best effort, after the S8.2 delete succeeds); deleting one asset of a surviving Work keeps it. Imported Works (no cover URL) keep the badge.
+- **Out of Scope:**
+  - Covers on list rows, cover extraction from EPUB/audio files, OpenLibrary enrichment, any change to adapters or `AddToLibrary`, Settings cover controls (S10).
+- **Acceptance Criteria:**
+  - [ ] ViewModel tests: `openDetail` for a known key fetches the fake adapter's richer detail and the state shows its literal description/publisher; a Blocked fake and a hanging fake (past the timeout) both fall back to the search item's literal metadata with the unavailable note, and Add still targets the original result.
+  - [ ] A fetched item whose contentKey differs from the search result does not change what Add writes: the fake `LibraryAdd` receives the original `SearchResult` for that contentKey.
+  - [ ] An unknown key renders the unavailable state and offers back; encoded keys containing colons round-trip through the route.
+  - [ ] Cover presentation tests pin the URL rule: an `https://` URL loads, `http://`, blank and malformed values fall back to the badge, and grayscale is on only when e-ink and the setting are both on.
+  - [ ] CoverStore tests with a fake fetcher and document store pin the literal `covers/<sha256 of the fixture URL>.jpg` name, the short-circuit (a second `fetchAndStore` makes no fetch call), non-HTTPS and oversize refusals leaving no document, a mid-stream failure deleting the partial document, and `uriFor`/`deleteFor` matching by name.
+  - [ ] Add from the detail with an accessible folder calls the starter once and lands on the list notice; with no folder it never starts the service; a no-key audiobook shows the magnet notice on the list, and Copy magnet on the detail copies the exact magnet string.
+  - [ ] Source links list only the HTTPS occurrence URLs from a fixture result with one HTTP and one HTTPS occurrence.
+  - [ ] Manual on device: tap a LibGen result, watch the detail load, add it, land back on the list with the Added notice; on the Library Work detail, confirm the cover shows in color on a phone and in grayscale with e-ink on, then enable airplane mode and confirm the same cover still shows from `covers/` in the library folder (check with a file manager that the subfolder sits beside the book file).
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.ui.search.*' --tests 'com.goldrift.librora.ui.library.*'`
+  - `./gradlew :app:testDebugUnitTest`
+  - `./gradlew :app:assembleDebug`
+
+### - [ ] Step S8.4: Import files by picker (`step-s8-4-import-picker`)
+
+- **Goal:** A user picks book and audio files outside the app and they land in the library folder as READY assets, hashed and deduplicated.
+- **In Scope:**
+  - `LibraryFilename.parse(name)` in `core/model`: strips the extension, then reads an optional trailing `[hash8]` fragment with optional `(n)` collision counter, an optional `(Year)` before it, and an optional `Author - ` prefix before the title. Returns author, title, year, hash fragment and extension, or null when the title is blank or the extension is empty. A name that does not match the pattern still parses with the whole stem as the title.
+  - Extension mapping in the importer, the inverse of `DownloadMimeTypes`: epub and pdf are ebooks; m4b, m4a, mp3, flac, opus, ogg, wav and aac are audiobooks. Every other extension (zip included) is refused for that file and named in the report.
+  - A picked-document seam in `data/download`: `PickedDocuments` with `displayName(uri): String?` (via `OpenableColumns.DISPLAY_NAME`) and `open(uri): InputStream?` (via the content resolver), Android implementation beside `AndroidStorageFolder`.
+  - `LibraryImporter` in `domain/library`: copies the picked stream into an app-private temp file while computing the MD5 and byte count in the same pass, then derives `ContentKey.md5(mediaType, md5)`. If that key exists and its asset is READY with a document that `DocumentProbe.exists` confirms, the outcome is AlreadyHeld and nothing is copied to the folder. If the key exists but the asset is not live, the temp file is written through `SafeDocumentWriter` with a `LibraryFilename.create` name and the existing asset is updated in one transaction (localUri, READY, size, fileMd5); outcome Linked. Otherwise the temp file is written the same way, then a Work (`metadataSource = "IMPORT"`, parsed fields) and a READY Asset are inserted in one transaction with no `AssetSource` row; outcome Imported. A SAF write failure is Refused with the writer's redacted message; a Room failure after a successful SAF write deletes the just-written document and is Refused; a stream that cannot be opened or fails mid-copy is Refused. The temp file is deleted on every outcome. The write order mirrors the download engine: document first, Room second, cleanup deletions last.
+  - `LibraryViewModel.importUris(uris)` behind a narrow seam the ViewModel tests fake: files are processed in pick order, state shows importing with the current count, and the finished report lists each file name with its outcome (Imported, Linked, Already in library, or the refusal reason) until dismissed. The Library list gains an Import files button (multiple-pick launcher for the supported mime types at the route level), shown only while the folder is accessible; the e-ink branch shows the same button and a plain static report.
+- **Out of Scope:**
+  - Folder scanning and any reconciler change (S8.5), metadata editing before insert, subfolder picking, cover extraction, starting any download service.
+- **Acceptance Criteria:**
+  - [ ] Importer tests on known bytes: a picked epub named in Librora form imports with the literal author, title and year parsed, a READY asset whose URI is the fake writer's, size equal to the byte count, and contentKey `EBOOK:MD5:<literal MD5 of the fixture bytes>`.
+  - [ ] The same bytes under a plain name import with the whole stem as the title and no author or year; a name with only an extension is refused and writes nothing.
+  - [ ] Picking the same bytes twice: the second import is AlreadyHeld, the writer's `write` is never called for it, and exactly one Work and one Asset exist.
+  - [ ] Importing bytes whose MD5 matches a held REMOTE asset returns Linked: the same asset id gains the writer URI, READY state and size, and no new Work is created.
+  - [ ] A `.zip` pick, a null stream and a stream throwing mid-copy are each Refused with the file named, leave zero new rows, and delete their temp files (the temp factory's files are all gone after every outcome).
+  - [ ] A fake writer failure writes no Room rows and surfaces the writer's redacted message in the outcome.
+  - [ ] ViewModel tests pin the report: a three-file pick (imported, already held, refused) renders the three literal outcome lines in pick order and clears on dismiss.
+  - [ ] Manual on device: pick an EPUB from outside the library folder, find it READY in the Library and open it in a reader; pick it again and read "Already in library".
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.domain.library.*' --tests 'com.goldrift.librora.ui.library.*' --tests 'com.goldrift.librora.core.model.*'`
+  - `./gradlew :app:testDebugUnitTest`
+  - `./gradlew :app:assembleDebug`
+
+### - [ ] Step S8.5: Import from folder scan and the reconciler change (`step-s8-5-import-scan`)
+
+- **Goal:** Files dropped into the library folder in Librora naming are claimed into the library on demand, and startup reconciliation stops deleting them first.
+- **In Scope:**
+  - `DocumentProbe` gains `listCandidates(): List<FolderCandidate>` (uri, display name, size bytes) with a default empty implementation; `AndroidSafeDocumentWriter` implements it over the tree-root child query it already uses, keeping only names that `LibraryFilename.carriesHashSuffix` accepts. Unreadable or revoked folder lists nothing.
+  - `DownloadReconciler` loses the orphan-document deletion pass and the `removedDocuments` field from `ReconcileReport`: startup deletes no document, suffix-carrying or not. Missing-asset marking, phantom-job failure and interrupted-job resume are unchanged. The reconciler tests that pinned deletion are rewritten to pin that documents survive, and a second pass still reports no changes.
+  - Claiming reuses the S8.4 importer core with two differences: the document is already in the folder, so no copy happens (`SafeDocumentWriter.write` is never called), and the parsed hash fragment must equal the computed MD5's first eight characters or the file is refused as a hash mismatch and left in place. Candidates are the probe list minus documents already referenced by an asset, compared by document id the way the reconciler compared them. Files are claimed in name order. Outcomes are the S8.4 set: Imported inserts Work (`IMPORT`) and READY Asset pointing at the candidate URI with no `AssetSource` row; Linked updates a non-live existing asset to the candidate URI; AlreadyHeld (READY live asset under the same contentKey at a different URI) and hash mismatches leave the file untouched and are reported by name.
+  - The Library shows Import from folder only while the folder is accessible and at least one unreferenced candidate exists. Tapping it claims sequentially with static progress (current file name and done/total counts, the e-ink form included), then shows the same outcome report as the picker. Claimed files are referenced afterwards, so a second scan does not list them; mismatched and already-held files stay listed for the next scan.
+- **Out of Scope:**
+  - Automatic claiming at startup or on tab open, recursive subfolder scans, deleting mismatched files, claiming files without the hash suffix, any other reconciler behavior change.
+- **Acceptance Criteria:**
+  - [ ] Reconciler tests: an unreferenced suffix-carrying document survives `reconcile()` (the fake writer's `delete` is never called), the report carries no removed count, and the second pass changes nothing; the missing/phantom/resume cases pass unchanged.
+  - [ ] Claim tests on known bytes: a candidate in Librora form whose fragment matches the computed MD5 imports READY with the candidate URI and the literal contentKey; a wrong fragment is a named mismatch refusal with zero rows written and the document delete never called.
+  - [ ] A candidate whose contentKey matches a live READY asset at another URI is AlreadyHeld and left in place; one matching a REMOTE asset is Linked to the candidate URI with no writer call and no new Work.
+  - [ ] A candidate already referenced by an asset is excluded before any hashing; a file without the hash suffix never reaches the claim list.
+  - [ ] ViewModel tests with a fake probe: with zero candidates the action is hidden, with two it claims in name order, progress counts 1 of 2 then 2 of 2, and the report lists both outcomes.
+  - [ ] Manual on device: copy a Librora-named EPUB into the library folder with a file manager, restart the app and confirm the file survives startup, then Library shows Import from folder (1); claim it and open it. Rename one copy's hash fragment wrong and confirm the claim reports the mismatch and leaves the file.
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.data.download.*' --tests 'com.goldrift.librora.domain.library.*' --tests 'com.goldrift.librora.ui.library.*'`
+  - `./gradlew :app:testDebugUnitTest`
+  - `./gradlew :app:assembleDebug`
+
+## Phase 5 and later
 
 Contracts are expanded into the format above just before each phase starts. Until then these are scope outlines.
 
-- [ ] **S8 — Library.** Import, tags, sort and filter, open, export and delete, plus the result detail screen that S6.4 leaves out.
 - [ ] **S9 — E-ink completion.** Device detection and the screenshot pass, closing the gaps the earlier screens leave.
 - [ ] **S10 — Settings, source health, backup and the in-app updater.** §3.11, §3.12 and the encrypted export/import container, plus the onboarding steps beyond legal and e-ink (folder, TorBox key, source toggles).
 - [ ] **S11 — Hardening.** Redaction proof across every persisted field, `allowBackup=false`, TLS, SSRF, legal notices, failure handling (§3.13), and the periodic WorkManager reconciler deferred from S7 (15-minute minimum, reconcile only, never starts the foreground service).
