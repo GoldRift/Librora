@@ -30,6 +30,7 @@ import com.goldrift.librora.data.download.FakeDownloadTransport
 import com.goldrift.librora.data.download.FakeStorageFolder
 import com.goldrift.librora.data.download.FileSystemDownloadFiles
 import com.goldrift.librora.data.download.FreeSpaceProbe
+import com.goldrift.librora.data.download.CoverStore
 import com.goldrift.librora.data.download.LibraryFileActions
 import com.goldrift.librora.data.download.NetworkPolicy
 import com.goldrift.librora.data.settings.LibroraSettings
@@ -72,6 +73,8 @@ class LibraryViewModelTest {
     val temporaryFolder = TemporaryFolder()
 
     private lateinit var database: LibroraDatabase
+    private lateinit var settings: LibroraSettings
+    private lateinit var coverStore: FakeCoverStore
     private lateinit var settingsScope: CoroutineScope
     private lateinit var controller: DownloadController
     private lateinit var documents: FakeDocuments
@@ -85,12 +88,13 @@ class LibraryViewModelTest {
         database = Room.inMemoryDatabaseBuilder(context, LibroraDatabase::class.java).build()
         val files = FileSystemDownloadFiles(temporaryFolder.newFolder("parts"))
         settingsScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-        val settings = LibroraSettings(
+        settings = LibroraSettings(
             PreferenceDataStoreFactory.create(
                 scope = settingsScope,
                 produceFile = { File(temporaryFolder.root, "settings.preferences_pb") },
             ),
         )
+        coverStore = FakeCoverStore()
         val notifications = DownloadNotifications(context, DownloadActionIntents { _, _ -> null })
         val writer = FakeDocumentWriter()
         controller = DownloadController(
@@ -423,6 +427,109 @@ class LibraryViewModelTest {
         )
     }
 
+    @Test
+    fun workDetailExposesCoverUrlAndStoredUri() = runBlocking {
+        val url = "https://example.invalid/covers/dune.jpg"
+        seedWork("w-dune", "Dune", createdAt = 100L, coverUrl = url)
+        seedAsset("a-dune", "w-dune", MediaType.EBOOK)
+        coverStore.uris[url] = "content://library/covers/abc.jpg"
+
+        val vm = viewModel()
+        vm.setWork("w-dune")
+        val detail = withTimeout(5_000) { vm.detail.first { it.readyDetail()?.workId == "w-dune" } }.readyDetail()!!
+
+        assertEquals(url, detail.coverUrl)
+        assertEquals("content://library/covers/abc.jpg", detail.storedCoverUri)
+    }
+
+    @Test
+    fun openingWorkDetailRetriesCoverFetchOncePerUrl() = runBlocking {
+        val url = "https://example.invalid/covers/dune.jpg"
+        seedWork("w-dune", "Dune", createdAt = 100L, coverUrl = url)
+        seedAsset("a-dune", "w-dune", MediaType.EBOOK)
+
+        val vm = viewModel()
+        vm.setWork("w-dune")
+        withTimeout(5_000) { vm.detail.first { it.readyDetail()?.storedCoverUri != null } }
+        vm.setWork("w-dune")
+        val detail = withTimeout(5_000) {
+            vm.detail.first { it.readyDetail()?.storedCoverUri == "content://library/covers/cover.jpg" }
+        }.readyDetail()!!
+
+        assertEquals(listOf(url), coverStore.fetchCalls)
+        assertEquals("content://library/covers/cover.jpg", detail.storedCoverUri)
+    }
+
+    @Test
+    fun deletingWholeWorkDeletesItsCover() = runBlocking {
+        val url = "https://example.invalid/covers/dune.jpg"
+        seedWork("w-dune", "Dune", createdAt = 100L, coverUrl = url)
+        seedAsset("a-dune", "w-dune", MediaType.EBOOK)
+        coverStore.uris[url] = "content://library/covers/abc.jpg"
+
+        val vm = viewModel()
+        vm.setWork("w-dune")
+        withTimeout(5_000) { vm.detail.first { it.readyDetail()?.workId == "w-dune" } }
+
+        vm.deleteWork("w-dune")
+        assertEquals(
+            LibraryDetailUiState.Unavailable("w-dune"),
+            withTimeout(5_000) { vm.detail.first { it is LibraryDetailUiState.Unavailable } },
+        )
+        withTimeout(5_000) { vm.state.first { it.rows.isEmpty() } }
+        // deleteFor runs after the Room delete; wait until it is recorded.
+        withTimeout(5_000) {
+            while (coverStore.deleteCalls.isEmpty()) {
+                kotlinx.coroutines.delay(10)
+            }
+            coverStore.deleteCalls
+        }
+        assertEquals(listOf(url), coverStore.deleteCalls)
+    }
+
+    @Test
+    fun deletingOneAssetOfSurvivingWorkKeepsCover() = runBlocking {
+        val url = "https://example.invalid/covers/dune.jpg"
+        seedWork("w-dune", "Dune", createdAt = 100L, coverUrl = url)
+        seedAsset("a-one", "w-dune", MediaType.EBOOK, hashValue = "aaaa")
+        seedAsset("a-two", "w-dune", MediaType.AUDIOBOOK, format = AssetFormat.M4B, hashValue = "bbbb")
+        coverStore.uris[url] = "content://library/covers/abc.jpg"
+
+        val vm = viewModel()
+        vm.setWork("w-dune")
+        withTimeout(5_000) { vm.detail.first { it.readyDetail()?.assets?.size == 2 } }
+
+        vm.deleteAsset("a-one")
+        withTimeout(5_000) {
+            vm.detail.first { it.readyDetail()?.assets?.map { a -> a.assetId } == listOf("a-two") }
+        }
+
+        assertEquals(emptyList<String>(), coverStore.deleteCalls)
+    }
+
+    @Test
+    fun importedWorkWithoutCoverUrlFetchesNothing() = runBlocking {
+        seedWork("w-dune", "Dune", createdAt = 100L, coverUrl = null)
+        seedAsset("a-dune", "w-dune", MediaType.EBOOK)
+
+        val vm = viewModel()
+        vm.setWork("w-dune")
+        val detail = withTimeout(5_000) { vm.detail.first { it.readyDetail()?.workId == "w-dune" } }.readyDetail()!!
+
+        assertNull(detail.coverUrl)
+        assertNull(detail.storedCoverUri)
+        assertEquals(emptyList<String>(), coverStore.fetchCalls)
+    }
+
+    @Test
+    fun grayscaleSettingReachesLibraryState() = runBlocking {
+        val vm = viewModel()
+        assertTrue(withTimeout(5_000) { vm.state.first { it.einkGrayscaleCovers } }.einkGrayscaleCovers)
+
+        settings.setEinkGrayscaleCovers(false)
+        assertFalse(withTimeout(5_000) { vm.state.first { !it.einkGrayscaleCovers } }.einkGrayscaleCovers)
+    }
+
     private fun LibraryDetailUiState.readyDetail(): LibraryWorkDetail? =
         (this as? LibraryDetailUiState.Ready)?.detail
 
@@ -436,6 +543,8 @@ class LibraryViewModelTest {
             delete = DeleteFromLibrary(database = database, downloads = controller, documents = writer),
             fileActions = actions,
             documents = documents,
+            coverStore = coverStore,
+            settings = settings,
         )
     }
 
@@ -445,9 +554,13 @@ class LibraryViewModelTest {
         author: String? = null,
         year: Int? = null,
         createdAt: Long,
+        coverUrl: String? = null,
     ) {
         database.workDao().insert(
-            Work(id = id, title = title, author = author, year = year, createdAt = createdAt, updatedAt = createdAt),
+            Work(
+                id = id, title = title, author = author, year = year,
+                createdAt = createdAt, updatedAt = createdAt, coverUrl = coverUrl,
+            ),
         )
     }
 
@@ -476,6 +589,26 @@ class LibraryViewModelTest {
                 localState = localState,
             ),
         )
+    }
+
+    private class FakeCoverStore : CoverStore {
+        val fetchCalls = mutableListOf<String>()
+        val deleteCalls = mutableListOf<String>()
+        val uris = mutableMapOf<String, String>()
+
+        override suspend fun fetchAndStore(url: String): String? {
+            fetchCalls += url
+            val uri = "content://library/covers/cover.jpg"
+            uris[url] = uri
+            return uri
+        }
+
+        override suspend fun uriFor(url: String): String? = uris[url]
+
+        override suspend fun deleteFor(url: String) {
+            deleteCalls += url
+            uris.remove(url)
+        }
     }
 
     private class RecordingFileActions : LibraryFileActions {

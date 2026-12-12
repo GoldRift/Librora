@@ -43,6 +43,8 @@ import com.goldrift.librora.core.design.LibroraScreen
 import com.goldrift.librora.core.design.LibroraSectionHeader
 import com.goldrift.librora.core.design.LibroraShapes
 import com.goldrift.librora.core.design.LocalEinkEnabled
+import com.goldrift.librora.core.model.MediaType
+import com.goldrift.librora.ui.cover.LibroraCoverImage
 import com.goldrift.librora.ui.downloads.formatDownloadSize
 
 @Composable
@@ -64,6 +66,7 @@ fun LibraryWorkRoute(
         workId = workId,
         detailState = detail,
         message = state.message,
+        einkGrayscaleCovers = state.einkGrayscaleCovers,
         onDismissMessage = viewModel::dismissMessage,
         onBack = onBack,
         onAddTag = { viewModel.addTagByName(workId, it) },
@@ -128,6 +131,7 @@ fun LibraryWorkDetailScreen(
     workId: String,
     detailState: LibraryDetailUiState,
     message: LibraryMessage?,
+    einkGrayscaleCovers: Boolean = true,
     onDismissMessage: () -> Unit,
     onBack: () -> Unit,
     onAddTag: (String) -> Unit,
@@ -184,6 +188,14 @@ fun LibraryWorkDetailScreen(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
             message?.let { LibraryDetailMessage(message = it, onDismiss = onDismissMessage, eink = eink) }
+
+            LibroraCoverImage(
+                coverUrl = detail.coverUrl,
+                storedUri = detail.storedCoverUri,
+                mediaType = detail.assets.firstOrNull()?.mediaType ?: MediaType.EBOOK,
+                einkGrayscaleCovers = einkGrayscaleCovers,
+                modifier = Modifier.size(width = 140.dp, height = 200.dp),
+            )
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!detail.author.isNullOrBlank()) {

@@ -88,6 +88,8 @@ data class LibraryWorkDetail(
     val year: Int?,
     val tags: List<Tag>,
     val assets: List<LibraryAssetDetail>,
+    val coverUrl: String? = null,
+    val storedCoverUri: String? = null,
 )
 
 internal fun libraryAssetStatusText(state: LocalState): String = when (state) {
