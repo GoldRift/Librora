@@ -5,6 +5,14 @@ import java.util.Locale
 object LibraryFilename {
     const val MAX_LENGTH = 180
 
+    data class ParsedFilename(
+        val author: String?,
+        val title: String,
+        val year: Int?,
+        val hashFragment: String?,
+        val extension: String,
+    )
+
     fun create(
         author: String?,
         title: String,
@@ -50,6 +58,52 @@ object LibraryFilename {
         return HASH_SUFFIX.containsMatchIn(stem)
     }
 
+    /**
+     * Reads back the [create] form `"Author - Title (Year) [hash8].ext"`. Every part after the
+     * title is optional, so a plain picked file parses with the whole stem as its title. Returns
+     * null when the extension is empty or the title left after stripping is blank.
+     */
+    fun parse(name: String): ParsedFilename? {
+        val rawExtension = name.substringAfterLast('.', missingDelimiterValue = "")
+        if (rawExtension.isEmpty()) return null
+        val stem = name.substringBeforeLast('.', missingDelimiterValue = "")
+        if (stem.isBlank()) return null
+
+        var remaining = stem
+        var hashFragment: String? = null
+        HASH_FRAGMENT_SUFFIX.find(remaining)?.let { match ->
+            hashFragment = match.groupValues[1]
+            remaining = remaining.substring(0, match.range.first)
+        }
+
+        var year: Int? = null
+        YEAR_SUFFIX.find(remaining)?.let { match ->
+            year = match.groupValues[1].toIntOrNull()
+            remaining = remaining.substring(0, match.range.first)
+        }
+
+        val separatorIndex = remaining.indexOf(" - ")
+        val author = if (separatorIndex >= 0) {
+            remaining.substring(0, separatorIndex).trim().ifBlank { null }
+        } else {
+            null
+        }
+        val title = if (separatorIndex >= 0) {
+            remaining.substring(separatorIndex + 3).trim()
+        } else {
+            remaining.trim()
+        }
+        if (title.isBlank()) return null
+
+        return ParsedFilename(
+            author = author,
+            title = title,
+            year = year,
+            hashFragment = hashFragment,
+            extension = rawExtension.lowercase(Locale.ROOT),
+        )
+    }
+
     private fun assemble(stem: String, tail: String): String {
         val available = MAX_LENGTH - tail.length
         require(available >= 1) { "The extension is too long for the filename limit" }
@@ -70,3 +124,7 @@ private val EXTENSION_PATTERN = Regex("^[a-z0-9]+$")
 
 /** `" [01234567]"` or `" [zlib-123] (2)"`: the fragment is the sanitized hash, at most eight. */
 private val HASH_SUFFIX = Regex(""" \[[\w.-]{1,8}]( \(\d+\))?$""")
+
+private val HASH_FRAGMENT_SUFFIX = Regex(""" \[([\w.-]{1,8})]( \(\d+\))?$""")
+
+private val YEAR_SUFFIX = Regex("""\((\d{4})\)$""")

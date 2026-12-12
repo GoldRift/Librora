@@ -2,6 +2,8 @@ package com.goldrift.librora.core.model
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -132,6 +134,98 @@ class LibraryFilenameTest {
         )
         assertFalse(LibraryFilename.carriesHashSuffix("Frank Herbert - Dune (1965) [012345678].epub"))
         assertFalse(LibraryFilename.carriesHashSuffix("Dune"))
+    }
+
+    @Test
+    fun parsesLibroraForm() {
+        val parsed = LibraryFilename.parse("Frank Herbert - Dune (1965) [01234567].epub")
+
+        assertNotNull(parsed)
+        assertEquals("Frank Herbert", parsed?.author)
+        assertEquals("Dune", parsed?.title)
+        assertEquals(1965, parsed?.year)
+        assertEquals("01234567", parsed?.hashFragment)
+        assertEquals("epub", parsed?.extension)
+    }
+
+    @Test
+    fun parsesLibroraFormWithCollisionCounter() {
+        val parsed = LibraryFilename.parse("Frank Herbert - Dune (1965) [01234567] (2).epub")
+
+        assertNotNull(parsed)
+        assertEquals("Frank Herbert", parsed?.author)
+        assertEquals("Dune", parsed?.title)
+        assertEquals(1965, parsed?.year)
+        assertEquals("01234567", parsed?.hashFragment)
+        assertEquals("epub", parsed?.extension)
+    }
+
+    @Test
+    fun parsesPlainNameWithWholeStemAsTitle() {
+        val plain = LibraryFilename.parse("Dune.epub")
+        val spaced = LibraryFilename.parse("My Book.epub")
+
+        assertNotNull(plain)
+        assertNull(plain?.author)
+        assertEquals("Dune", plain?.title)
+        assertNull(plain?.year)
+        assertNull(plain?.hashFragment)
+        assertEquals("epub", plain?.extension)
+        assertNotNull(spaced)
+        assertNull(spaced?.author)
+        assertEquals("My Book", spaced?.title)
+        assertNull(spaced?.year)
+        assertNull(spaced?.hashFragment)
+    }
+
+    @Test
+    fun parsesYearWithoutHashAndAuthorWithoutYearOrHash() {
+        val withYear = LibraryFilename.parse("Dune (1965).epub")
+        val withAuthor = LibraryFilename.parse("Frank Herbert - Dune.epub")
+
+        assertNotNull(withYear)
+        assertNull(withYear?.author)
+        assertEquals("Dune", withYear?.title)
+        assertEquals(1965, withYear?.year)
+        assertNull(withYear?.hashFragment)
+        assertNotNull(withAuthor)
+        assertEquals("Frank Herbert", withAuthor?.author)
+        assertEquals("Dune", withAuthor?.title)
+        assertNull(withAuthor?.year)
+        assertNull(withAuthor?.hashFragment)
+    }
+
+    @Test
+    fun parseReturnsNullForMissingExtensionOrBlankTitle() {
+        assertNull(LibraryFilename.parse(".epub"))
+        assertNull(LibraryFilename.parse("Dune"))
+        assertNull(LibraryFilename.parse("Dune."))
+        assertNull(LibraryFilename.parse("   .epub"))
+        assertNull(LibraryFilename.parse(" [abc12345].epub"))
+        assertNull(LibraryFilename.parse("Author - (1965) [abc12345].epub"))
+    }
+
+    @Test
+    fun parseRoundTripsCreateOutput() {
+        val name = LibraryFilename.create("Frank Herbert", "Dune", 1965, "epub", md5)
+        val parsed = LibraryFilename.parse(name)
+
+        assertEquals("Frank Herbert - Dune (1965) [01234567].epub", name)
+        assertNotNull(parsed)
+        assertEquals("Frank Herbert", parsed?.author)
+        assertEquals("Dune", parsed?.title)
+        assertEquals(1965, parsed?.year)
+        assertEquals("01234567", parsed?.hashFragment)
+        assertEquals("epub", parsed?.extension)
+    }
+
+    @Test
+    fun parseLowercasesUppercaseExtension() {
+        val parsed = LibraryFilename.parse("Dune.EPUB")
+
+        assertNotNull(parsed)
+        assertEquals("Dune", parsed?.title)
+        assertEquals("epub", parsed?.extension)
     }
 
     @Test
