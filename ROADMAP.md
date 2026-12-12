@@ -364,7 +364,7 @@ Decisions from planning this phase: rows are per Work, with one badge per held a
   - `./gradlew :app:testDebugUnitTest`
   - `./gradlew :app:assembleDebug`
 
-### - [ ] Step S8.4: Import files by picker (`step-s8-4-import-picker`)
+### - [x] Step S8.4: Import files by picker (`step-s8-4-import-picker`)
 
 - **Goal:** A user picks book and audio files outside the app and they land in the library folder as READY assets, hashed and deduplicated.
 - **In Scope:**
