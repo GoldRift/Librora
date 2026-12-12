@@ -130,6 +130,12 @@ object DownloadModule {
 
     @Provides
     @Singleton
+    fun provideDownloadServiceStarter(
+        @ApplicationContext context: Context,
+    ): DownloadServiceStarter = AndroidDownloadServiceStarter(context)
+
+    @Provides
+    @Singleton
     fun provideDownloadController(
         database: LibroraDatabase,
         settings: LibroraSettings,

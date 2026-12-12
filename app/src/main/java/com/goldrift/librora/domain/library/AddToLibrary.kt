@@ -22,8 +22,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 sealed interface AddOutcome {
-    /** Library rows written and an HTTP job queued. */
-    data class Queued(val kind: DownloadKind) : AddOutcome
+    /** Library rows written and a job queued. */
+    data class Queued(val kind: DownloadKind, val jobId: String? = null) : AddOutcome
 
     /**
      * Library rows written, no job created: either the torrent has no TorBox key, so [magnet] is
@@ -53,7 +53,8 @@ fun interface LibraryAdd {
  * [AssetMergeRepository.insertOrMerge] so a hash that is already held merges instead of
  * duplicating, then hands the asset to the download path that its source can serve.
  *
- * It starts no foreground service and touches no notification: the Downloads screen owns that.
+ * It starts no foreground service and touches no notification: the caller owns starting the
+ * service for the [AddOutcome.Queued.jobId] it returns.
  */
 @Singleton
 class AddToLibrary @Inject constructor(
@@ -136,9 +137,8 @@ class AddToLibrary @Inject constructor(
             val started = torbox.startBtihDownload(assetId, infoHash, item.title, magnet)
             return when (started) {
                 is TorBoxStartOutcome.MagnetOnly -> AddOutcome.Remote(magnet = started.magnet)
-                is TorBoxStartOutcome.Started, is TorBoxStartOutcome.Queued ->
-                    AddOutcome.Queued(DownloadKind.TORBOX)
-
+                is TorBoxStartOutcome.Started -> AddOutcome.Queued(DownloadKind.TORBOX, started.job.id)
+                is TorBoxStartOutcome.Queued -> AddOutcome.Queued(DownloadKind.TORBOX, started.job.id)
                 is TorBoxStartOutcome.Failed -> AddOutcome.Remote(magnet = magnet)
             }
         }
@@ -147,7 +147,7 @@ class AddToLibrary @Inject constructor(
             DownloadStart(assetId = assetId, host = hostOf(item.sourceUrl), kind = DownloadKind.HTTP),
         )
         return when (started) {
-            is DownloadStartResult.Queued -> AddOutcome.Queued(DownloadKind.HTTP)
+            is DownloadStartResult.Queued -> AddOutcome.Queued(DownloadKind.HTTP, started.job.id)
             is DownloadStartResult.Refused -> AddOutcome.Remote(refusal = started.reason)
         }
     }
