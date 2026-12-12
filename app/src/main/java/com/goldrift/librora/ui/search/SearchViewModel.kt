@@ -149,7 +149,7 @@ class SearchViewModel @Inject constructor(
                 runCatching { coverStore.uriFor(it) }.getOrNull()
             }
             val magnetUri = if (primary.hashType == HashType.BTIH) {
-                primary.hashValue?.let { MagnetUri.btih(it, displayedItem.title) }
+                primary.hashValue?.let { MagnetUri.btih(it, primary.title) }
             } else {
                 null
             }

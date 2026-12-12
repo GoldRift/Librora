@@ -164,12 +164,13 @@ class DefaultCoverStore(
     }
 }
 
-/** Production fetcher over the shared client, following redirects the shared client refuses. */
+/** Production fetcher over the shared client, following same-scheme redirects the shared client refuses. */
 class OkHttpCoverFetcher(
     private val client: OkHttpClient = SharedHttpClient.create()
         .newBuilder()
         .followRedirects(true)
-        .followSslRedirects(true)
+        // Cross-scheme redirects stay off, so an https cover cannot downgrade to http.
+        .followSslRedirects(false)
         .build(),
 ) : CoverFetcher {
     override suspend fun fetch(url: String): CoverFetch? = withContext(Dispatchers.IO) {
