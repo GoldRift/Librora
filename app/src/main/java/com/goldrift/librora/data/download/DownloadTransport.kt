@@ -28,7 +28,9 @@ interface DownloadTransport {
 }
 
 class OkHttpDownloadTransport(
-    private val client: OkHttpClient = SharedHttpClient.create(),
+    // No whole-call timeout: a large file legitimately streams for minutes. The read timeout
+    // still bounds a stalled connection, and the engine owns overall retry policy.
+    private val client: OkHttpClient = SharedHttpClient.create(callTimeout = false),
 ) : DownloadTransport {
     override suspend fun open(request: HttpRequest): DownloadStreamResponse =
         withContext(Dispatchers.IO) {

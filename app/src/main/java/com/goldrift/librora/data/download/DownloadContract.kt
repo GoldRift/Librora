@@ -16,6 +16,8 @@ data class DownloadRequest(
     val expectedSize: Long? = null,
     val expectedSha256: String? = null,
     val wifiOnly: Boolean = false,
+    /** Headers the link host requires (e.g. a solved challenge cookie). In-memory only. */
+    val headers: Map<String, String> = emptyMap(),
 )
 
 enum class DownloadRefusal {

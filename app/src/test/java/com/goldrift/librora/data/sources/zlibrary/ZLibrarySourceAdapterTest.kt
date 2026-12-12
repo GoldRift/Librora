@@ -329,6 +329,57 @@ class ZLibrarySourceAdapterTest {
     }
 
     @Test
+    fun resolveDownloadCarriesTheSolvedCookieToTheFileLinkOnTheSameHost() = runBlocking {
+        val transport = ZLibraryTransport { request ->
+            if (transportCookie(request.headers).isEmpty()) {
+                zLibraryResponse(
+                    request.url,
+                    status = 503,
+                    body = diamWallFixture("diamwall_503.html"),
+                )
+            } else {
+                zLibraryResponse(request.url, body = zLibraryFixture("book.html"))
+            }
+        }
+        val harness = harness(transport = transport)
+
+        val result = harness.adapter.resolveDownload(
+            SourceResolutionTarget("11735659", BOOK_PAGE_URL),
+        )
+
+        val download = (result as SourceResult.Resolved).resolution as SourceResolution.Download
+        assertEquals("https://z-lib.gd/dl/11735659/6ed06d", download.url)
+        assertTrue(SOLVED_COOKIE.matches(download.headers.getValue("Cookie")))
+    }
+
+    @Test
+    fun resolveDownloadWithholdsTheSolvedCookieFromALinkOnAnotherHost() = runBlocking {
+        val transport = ZLibraryTransport { request ->
+            if (transportCookie(request.headers).isEmpty()) {
+                zLibraryResponse(
+                    request.url,
+                    status = 503,
+                    body = diamWallFixture("diamwall_503.html"),
+                )
+            } else {
+                zLibraryResponse(
+                    request.url,
+                    body = bookPageWithFileLink("https://z-lib.sk/dl/11735659/6ed06d"),
+                )
+            }
+        }
+        val harness = harness(mirrors = listOf(ZLIBRARY_GD, ZLIBRARY_SK), transport = transport)
+
+        val result = harness.adapter.resolveDownload(
+            SourceResolutionTarget("11735659", BOOK_PAGE_URL),
+        )
+
+        val download = (result as SourceResult.Resolved).resolution as SourceResolution.Download
+        assertEquals("https://z-lib.sk/dl/11735659/6ed06d", download.url)
+        assertEquals(emptyMap<String, String>(), download.headers)
+    }
+
+    @Test
     fun anInjectedDownloadLinkIsRefusedBeforeTheEngineSeesIt() = runBlocking {
         val injectedLinks = listOf(
             "https://evil.example/dl/11735659/6ed06d",

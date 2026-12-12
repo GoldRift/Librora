@@ -136,6 +136,7 @@ class DownloadEngine(
             ),
         )
         var link = request.link
+        var linkHeaders = request.headers
         var resumeByte = (current.resumeByte ?: 0L).coerceAtLeast(0L)
         var total = request.expectedSize ?: current.bytesTotal
         var attempt = current.attempts.coerceAtLeast(0)
@@ -147,7 +148,7 @@ class DownloadEngine(
             attempt++
 
             val response = try {
-                open(link, resumeByte, current)
+                open(link, resumeByte, current, linkHeaders)
             } catch (halt: DownloadHalt) {
                 return fail(current.copy(attempts = attempt), halt.code, halt.detail)
             } catch (failure: IOException) {
@@ -266,7 +267,10 @@ class DownloadEngine(
                     }
                     refreshes++
                     when (val refresh = refresher.refresh(current)) {
-                        is DownloadLinkRefresh.Refreshed -> link = refresh.link
+                        is DownloadLinkRefresh.Refreshed -> {
+                            link = refresh.link
+                            linkHeaders = refresh.headers
+                        }
                         is DownloadLinkRefresh.Unavailable -> return fail(
                             current.copy(attempts = attempt),
                             LINK_EXPIRED,
@@ -456,6 +460,7 @@ class DownloadEngine(
         link: String,
         resumeByte: Long,
         job: DownloadJob,
+        linkHeaders: Map<String, String> = emptyMap(),
     ): DownloadStreamResponse {
         // Structure only for the first hop: a signed link must not be plaintext or carry user info.
         var url = when (val validation = validator.validateStructure(link)) {
@@ -465,7 +470,14 @@ class DownloadEngine(
         val visited = mutableSetOf(url)
         var hops = 0
         while (true) {
-            val response = transport.open(HttpRequest(url = url, headers = rangeHeaders(resumeByte, job)))
+            // Link headers (a solved challenge cookie) ride the first request only. After any
+            // redirect they are dropped: following hops go to hosts that never issued them.
+            val hopHeaders = if (hops == 0) {
+                linkHeaders + rangeHeaders(resumeByte, job)
+            } else {
+                rangeHeaders(resumeByte, job)
+            }
+            val response = transport.open(HttpRequest(url = url, headers = hopHeaders))
             if (response.status !in REDIRECT_STATUSES) return response
             closeQuietly(response.body)
             val location = response.header("location")
@@ -497,11 +509,16 @@ class DownloadEngine(
     private suspend fun challengeProbe(response: DownloadStreamResponse): String? {
         if (response.status !in CHALLENGE_STATUSES) return null
         val head = ByteArray(CHALLENGE_PROBE_BYTES)
-        val read = try {
-            response.body.read(head)
+        var read = 0
+        try {
+            // A network stream may return short reads; loop until the prefix is full or EOF.
+            while (read < head.size) {
+                val chunk = response.body.read(head, read, head.size - read)
+                if (chunk <= 0) break
+                read += chunk
+            }
         } catch (failure: IOException) {
             currentCoroutineContext().ensureActive()
-            -1
         }
         return if (read > 0) String(head, 0, read, Charsets.UTF_8) else null
     }
@@ -657,7 +674,9 @@ class DownloadEngine(
 
     private companion object {
         const val BUFFER_BYTES = 64 * 1024
-        const val CHALLENGE_PROBE_BYTES = 4 * 1024
+        // Challenge markers can sit past 6 KB into a proof-of-work page (the c_token=/c_time=
+        // strings live deep in its config array), so the probe must reach them.
+        const val CHALLENGE_PROBE_BYTES = 8 * 1024
         const val MAX_LINK_REFRESHES = 2
         const val MAX_REDIRECTS = 5
         const val HTTP_PARTIAL = 206

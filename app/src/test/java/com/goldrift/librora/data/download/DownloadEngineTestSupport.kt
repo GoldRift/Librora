@@ -51,6 +51,7 @@ internal fun downloadRequest(
     expectedSize: Long? = null,
     expectedSha256: String? = null,
     wifiOnly: Boolean = false,
+    headers: Map<String, String> = emptyMap(),
 ): DownloadRequest = DownloadRequest(
     jobId = JOB_ID,
     link = link,
@@ -58,6 +59,7 @@ internal fun downloadRequest(
     expectedSize = expectedSize,
     expectedSha256 = expectedSha256,
     wifiOnly = wifiOnly,
+    headers = headers,
 )
 
 internal class FakeDownloadTransport(
@@ -83,6 +85,22 @@ internal fun streamResponse(
 )
 
 internal fun bodyStream(bytes: ByteArray = BOOK_BYTES): InputStream = bytes.inputStream()
+
+/** A stream that never returns more than [chunk] bytes per read, like a network socket can. */
+internal fun shortReadStream(bytes: ByteArray, chunk: Int = 257): InputStream = object : InputStream() {
+    private var position = 0
+
+    override fun read(): Int =
+        if (position >= bytes.size) -1 else bytes[position++].toInt() and 0xFF
+
+    override fun read(target: ByteArray, offset: Int, length: Int): Int {
+        if (position >= bytes.size) return -1
+        val count = minOf(chunk, length, bytes.size - position)
+        bytes.copyInto(target, offset, position, position + count)
+        position += count
+        return count
+    }
+}
 
 /** Hands out one byte per read so a test can act between the engine's chunks. */
 internal fun trickleStream(

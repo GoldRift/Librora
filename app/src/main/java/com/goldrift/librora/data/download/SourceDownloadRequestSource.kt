@@ -14,6 +14,7 @@ import com.goldrift.librora.data.sources.SourceRegistry
 import com.goldrift.librora.data.sources.SourceResolution
 import com.goldrift.librora.data.sources.SourceResolutionTarget
 import com.goldrift.librora.data.sources.SourceResult
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** What a source-backed HTTP job resolved to, or why it could not. */
 internal sealed interface SourceDownloadResolution {
@@ -55,7 +56,12 @@ internal class SourceDownloadResolver(
             return unavailable(NO_DOWNLOAD_CODE, NO_DOWNLOAD_MESSAGE)
         }
 
-        return when (val result = adapter.resolveDownload(target)) {
+        // A source that never answers must fail the job, not hold RESOLVING open for ever.
+        val result = withTimeoutOrNull(RESOLVE_TIMEOUT_MILLIS) {
+            adapter.resolveDownload(target)
+        } ?: return unavailable(TIMEOUT_CODE, TIMEOUT_MESSAGE)
+
+        return when (result) {
             is SourceResult.Resolved -> when (val resolution = result.resolution) {
                 is SourceResolution.Download ->
                     SourceDownloadResolution.Resolved(asset, work, resolution, source.sourceRef)
@@ -84,6 +90,10 @@ internal class SourceDownloadResolver(
         SourceDownloadResolution.Unavailable(code, message)
 
     private companion object {
+        const val RESOLVE_TIMEOUT_MILLIS = 45_000L
+
+        const val TIMEOUT_CODE = "SOURCE_TIMEOUT"
+        const val TIMEOUT_MESSAGE = "The source took too long to hand over the file."
         const val ASSET_MISSING_CODE = "SOURCE_ASSET_MISSING"
         const val ASSET_MISSING_MESSAGE = "This download no longer points at a library file."
         const val NO_PRIMARY_CODE = "SOURCE_NO_PRIMARY"
@@ -139,6 +149,7 @@ class SourceDownloadRequestSource internal constructor(
                 // Only an exact figure the page published is a promise the verifier can hold; a
                 // display size such as "1.85 MB" would fail a good file as a size mismatch.
                 expectedSize = resolution.download.sizeBytes,
+                headers = resolution.download.headers,
             )
 
             // A job nothing can serve would otherwise be retried for ever, so it is failed here.

@@ -21,8 +21,10 @@ import java.time.Duration
 import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -66,19 +68,22 @@ class ZLibrarySourceAdapter @Inject constructor(
         var lastError: Fetch.Failure.Failed? = null
         var lastRefused: Fetch.Failure.Refused? = null
 
-        return coroutineScope {
-            val outcomes = Channel<MirrorSearch>(Channel.UNLIMITED)
-            val jobs = mirrors.mapNotNull { mirror ->
-                val url = searchUrl(mirror, request) ?: return@mapNotNull null
-                launch { outcomes.send(searchMirror(client, url)) }
-            }
-            try {
+        // Losers run in a detached scope on purpose: a mirror stuck in a blocking HTTP call
+        // cannot be cancelled, and awaiting it would delay the winner's page until its call
+        // timeout. Cancelled losers finish into the buffered channel nobody reads any more.
+        val raceScope = CoroutineScope(currentCoroutineContext() + SupervisorJob())
+        val outcomes = Channel<MirrorSearch>(Channel.UNLIMITED)
+        val jobs = mirrors.mapNotNull { mirror ->
+            val url = searchUrl(mirror, request) ?: return@mapNotNull null
+            raceScope.launch { outcomes.send(searchMirror(client, url)) }
+        }
+        try {
                 var remaining = jobs.size
                 while (remaining > 0) {
                     when (val outcome = outcomes.receive()) {
                         is MirrorSearch.Page -> {
                             jobs.forEach { it.cancel() }
-                            return@coroutineScope when (val page = outcome.page) {
+                            return when (val page = outcome.page) {
                                 is ZLibrarySearchPage.Results -> {
                                     sourceStateRepository.recordSuccess(
                                         sourceId,
@@ -120,10 +125,9 @@ class ZLibrarySourceAdapter @Inject constructor(
                         SourceHealth.BLOCKED,
                     )
                 }
-                result
-            } finally {
-                jobs.forEach { it.cancel() }
-            }
+                return result
+        } finally {
+            jobs.forEach { it.cancel() }
         }
     }
 
@@ -156,17 +160,27 @@ class ZLibrarySourceAdapter @Inject constructor(
 
         val client = httpClientProvider.forHosts(allowedHosts)
         val page = when (val fetch = fetch(client, target.sourceUrl)) {
-            is Fetch.Page -> fetch.response
+            is Fetch.Page -> fetch
             is Fetch.Failure -> return fetch.toSourceResult()
         }
 
-        val link = parser.parseFileLink(page.body, page.url, target.sourceRef)
+        val link = parser.parseFileLink(page.response.body, page.response.url, target.sourceRef)
             ?: return SourceResult.Refused("no download link")
         // The page decides the link; a foreign host, a non-443 port or userinfo is refused rather
         // than repaired, so the engine only ever fetches a host the mirror selection named.
         if (!isOnMirror(link, allowedHosts)) return SourceResult.Refused(LINK_OUTSIDE)
 
-        return SourceResult.Resolved(SourceResolution.Download(link))
+        // A solved challenge cookie is scoped to the host that issued it. The file link sits
+        // behind the same challenge, so the engine needs the pair, but only on that host.
+        val solvedHost = page.response.url.toHttpUrlOrNull()?.host
+        val linkHost = link.toHttpUrlOrNull()?.host
+        val headers = if (solvedHost != null && solvedHost.equals(linkHost, ignoreCase = true)) {
+            page.headers
+        } else {
+            emptyMap()
+        }
+
+        return SourceResult.Resolved(SourceResolution.Download(link, headers = headers))
     }
 
     private suspend fun searchMirror(client: SourceHttpClient, url: String): MirrorSearch =
@@ -215,7 +229,7 @@ class ZLibrarySourceAdapter @Inject constructor(
 
         val headers = DiamWallChallengeHeaders.build(answer.answer, answer.elapsedSeconds)
         return when (val replay = client.get(url, headers)) {
-            is HttpResult.Success -> Fetch.Page(replay.response)
+            is HttpResult.Success -> Fetch.Page(replay.response, headers)
             is HttpResult.Blocked -> Fetch.Failure.Blocked(replay.challenge)
             is HttpResult.RateLimited -> rateLimited(replay)
             is HttpResult.Refused -> refused(replay)
@@ -278,7 +292,11 @@ class ZLibrarySourceAdapter @Inject constructor(
     }
 
     private sealed interface Fetch {
-        data class Page(val response: HttpResponse) : Fetch
+        /** [headers] carries the solved-challenge cookie pair when the page needed a solve. */
+        data class Page(
+            val response: HttpResponse,
+            val headers: Map<String, String> = emptyMap(),
+        ) : Fetch
 
         sealed interface Failure : Fetch {
             data class Blocked(val challenge: ChallengeSignal) : Failure

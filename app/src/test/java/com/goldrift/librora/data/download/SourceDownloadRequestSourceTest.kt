@@ -19,7 +19,9 @@ import com.goldrift.librora.data.sources.libgen.LibGenTransport
 import com.goldrift.librora.data.sources.libgen.libGenFixture
 import com.goldrift.librora.data.sources.libgen.libGenResponse
 import java.time.Duration
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -70,6 +72,24 @@ class SourceDownloadRequestSourceTest {
         assertEquals(27_585_735L, request.expectedSize)
         assertEquals(listOf(LIBGEN_EDITION_URL), transport.requests)
         assertEquals(seeded.job, database.downloadJobDao().getById(seeded.job.id))
+    }
+
+    @Test
+    fun resolutionHeadersRideTheDownloadRequest() = runBlocking {
+        val seeded = seedSourceJob(database)
+        val headers = mapOf("Cookie" to "c_token=abc123; c_time=1")
+        val adapter = FakeDownloadSource(SourceId.LIBGEN, DOWNLOAD_CAPABILITIES) {
+            SourceResult.Resolved(
+                SourceResolution.Download(
+                    url = "https://libgen.li/get.php?md5=e0d1e178d828288622b7ee6b8dc4dfbe",
+                    headers = headers,
+                ),
+            )
+        }
+
+        val request = source(adapter).request(seeded.job, size = null)
+
+        assertEquals(headers, request!!.headers)
     }
 
     @Test
@@ -134,6 +154,23 @@ class SourceDownloadRequestSourceTest {
         assertFalse(failed.errorMessage.orEmpty().contains("QQQIHBCT9YEUQDIA"))
         assertNull(failed.nextAttemptAt)
         assertEquals(NOW, failed.updatedAt)
+    }
+
+    @Test
+    fun aSourceThatNeverAnswersTimesOutAndFailsTheJob() = runTest {
+        val seeded = seedSourceJob(database)
+        val adapter = FakeDownloadSource(SourceId.LIBGEN, DOWNLOAD_CAPABILITIES) {
+            delay(Long.MAX_VALUE)
+            error("unreachable")
+        }
+
+        assertNull(source(adapter).request(seeded.job, size = null))
+
+        val failed = database.downloadJobDao().getById(seeded.job.id)!!
+        assertEquals(DownloadState.FAILED, failed.state)
+        assertEquals("SOURCE_TIMEOUT", failed.errorCode)
+        assertEquals("The source took too long to hand over the file.", failed.errorMessage)
+        assertNull(failed.nextAttemptAt)
     }
 
     @Test

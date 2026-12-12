@@ -18,7 +18,7 @@ class SourceDownloadLinkRefresher internal constructor(
         if (job.kind != DownloadKind.HTTP) return DownloadLinkRefresh.Unavailable(NOT_HTTP_MESSAGE)
         return when (val resolution = resolver.resolve(job)) {
             is SourceDownloadResolution.Resolved ->
-                DownloadLinkRefresh.Refreshed(resolution.download.url)
+                DownloadLinkRefresh.Refreshed(resolution.download.url, resolution.download.headers)
 
             is SourceDownloadResolution.Unavailable ->
                 DownloadLinkRefresh.Unavailable(resolution.message)

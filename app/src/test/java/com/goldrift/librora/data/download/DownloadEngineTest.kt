@@ -512,6 +512,85 @@ class DownloadEngineTest {
     }
 
     @Test
+    fun linkHeadersRideTheFirstHopOnlyNotARedirectToAnotherHost() = runBlocking {
+        seedJob(database)
+        val transport = FakeDownloadTransport { request ->
+            if (request.url == LINK) {
+                streamResponse(
+                    status = 302,
+                    headers = mapOf("Location" to "https://mirror.test/book.epub"),
+                )
+            } else {
+                streamResponse(status = 200)
+            }
+        }
+        val cookie = mapOf("Cookie" to "c_token=abc123; c_time=1")
+
+        val outcome = engine(transport, validator = publicDnsValidator())
+            .download(downloadRequest(expectedSize = 35L, headers = cookie))
+
+        assertTrue(outcome is DownloadOutcome.Completed)
+        assertEquals(cookie, transport.requests[0].headers)
+        assertEquals(emptyMap<String, String>(), transport.requests[1].headers)
+    }
+
+    @Test
+    fun aChallengeMarkerDeepInTheBodyIsStillAChallenge() = runBlocking {
+        seedJob(database)
+        // Proof-of-work markers can sit past 6 KB into the page (config-array strings), beyond
+        // a shallow probe. Padding puts c_token=/c_time= there on purpose.
+        val body = "<title>Checking your browser ...</title>" +
+            "x".repeat(6_000) +
+            "c_token= c_time= js_sha1_no_node_js"
+        val transport = FakeDownloadTransport {
+            streamResponse(status = 503, body = bodyStream(body.toByteArray()))
+        }
+
+        val outcome = engine(transport).download(downloadRequest(expectedSize = 35L))
+
+        assertEquals("DOWNLOAD_CHALLENGE", (outcome as DownloadOutcome.Failed).job.errorCode)
+        assertEquals(emptyList<Long>(), sleeps)
+        assertEquals(1, transport.requests.size)
+    }
+
+    @Test
+    fun refreshedLinkHeadersRideTheNewFirstHop() = runBlocking {
+        seedJob(database)
+        var calls = 0
+        val transport = FakeDownloadTransport {
+            calls++
+            if (calls == 1) streamResponse(status = 403) else streamResponse(status = 200)
+        }
+        val refreshedHeaders = mapOf("Cookie" to "c_token=fresh; c_time=2")
+        val refresher = RecordingRefresher(
+            DownloadLinkRefresh.Refreshed("$LINK?refreshed=1", refreshedHeaders),
+        )
+
+        val outcome = engine(transport, refresher = refresher)
+            .download(downloadRequest(expectedSize = 35L, headers = mapOf("Cookie" to "c_token=stale; c_time=1")))
+
+        assertTrue(outcome is DownloadOutcome.Completed)
+        assertEquals(mapOf("Cookie" to "c_token=stale; c_time=1"), transport.requests[0].headers)
+        assertEquals(refreshedHeaders, transport.requests[1].headers)
+    }
+
+    @Test
+    fun aChallengeMarkerSpreadAcrossShortReadsIsStillAChallenge() = runBlocking {
+        seedJob(database)
+        val body = "<title>Checking your browser ...</title>" +
+            "x".repeat(6_000) +
+            "c_token= c_time= js_sha1_no_node_js"
+        val transport = FakeDownloadTransport {
+            streamResponse(status = 503, body = shortReadStream(body.toByteArray()))
+        }
+
+        val outcome = engine(transport).download(downloadRequest(expectedSize = 35L))
+
+        assertEquals("DOWNLOAD_CHALLENGE", (outcome as DownloadOutcome.Failed).job.errorCode)
+        assertEquals(1, transport.requests.size)
+    }
+
+    @Test
     fun aRedirectToAPrivateHostIsRefused() = runBlocking {
         seedJob(database)
         val transport = FakeDownloadTransport {

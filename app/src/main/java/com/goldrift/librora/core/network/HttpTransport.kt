@@ -8,6 +8,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.util.concurrent.TimeUnit
 
 data class HttpRequest(
     val url: String,
@@ -59,14 +60,37 @@ class OkHttpTransport(
 }
 
 object SharedHttpClient {
-    fun create(): OkHttpClient =
-        OkHttpClient.Builder()
+    const val DEFAULT_REQUEST_TIMEOUT_SECONDS = 30
+
+    private const val CONNECT_TIMEOUT_SECONDS = 10L
+
+    /**
+     * Every call is bounded. Page fetches also get a whole-call timeout so a trickling body or a
+     * dead host cannot hold a request attempt (and its rate-limit permits) open indefinitely;
+     * [callTimeout] = false is for file downloads, whose total length is the file's, not a
+     * request's. The read timeout still bounds the gap between chunks there.
+     */
+    fun create(
+        requestTimeoutSeconds: Int = DEFAULT_REQUEST_TIMEOUT_SECONDS,
+        callTimeout: Boolean = true,
+    ): OkHttpClient {
+        require(requestTimeoutSeconds > 0) { "requestTimeoutSeconds must be positive" }
+        return OkHttpClient.Builder()
+            .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .readTimeout(requestTimeoutSeconds.toLong(), TimeUnit.SECONDS)
+            .writeTimeout(requestTimeoutSeconds.toLong(), TimeUnit.SECONDS)
+            .apply {
+                if (callTimeout) {
+                    callTimeout(requestTimeoutSeconds.toLong(), TimeUnit.SECONDS)
+                }
+            }
             .followRedirects(false)
             .followSslRedirects(false)
             .retryOnConnectionFailure(false)
             .cookieJar(CookieJar.NO_COOKIES)
             .addInterceptor(USER_AGENT_INTERCEPTOR)
             .build()
+    }
 
     private val USER_AGENT_INTERCEPTOR = Interceptor { chain ->
         chain.proceed(

@@ -64,10 +64,12 @@ class SourceDownloadLinkRefresherTest {
     @Test
     fun theRefresherAsksTheAdapterForThePrimaryOccurrenceOnly() = runBlocking {
         val seeded = seedSourceJob(database)
+        val headers = mapOf("Cookie" to "c_token=abc123; c_time=1")
         val adapter = FakeDownloadSource(SourceId.LIBGEN, DOWNLOAD_CAPABILITIES) {
             SourceResult.Resolved(
                 SourceResolution.Download(
                     url = "https://libgen.li/get.php?md5=e0d1e178d828288622b7ee6b8dc4dfbe",
+                    headers = headers,
                 ),
             )
         }
@@ -77,6 +79,7 @@ class SourceDownloadLinkRefresherTest {
         assertEquals(
             DownloadLinkRefresh.Refreshed(
                 "https://libgen.li/get.php?md5=e0d1e178d828288622b7ee6b8dc4dfbe",
+                headers,
             ),
             refresh,
         )

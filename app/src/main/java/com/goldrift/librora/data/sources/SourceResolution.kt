@@ -24,6 +24,12 @@ sealed interface SourceResolution {
         val url: String,
         val fileName: String? = null,
         val sizeBytes: Long? = null,
+        /**
+         * Headers the file host requires for this link, for example the cookie pair answered by
+         * a solved DiamWall challenge. As sensitive as [url]: in-memory only, never persisted
+         * or logged, and only for the host that issued them.
+         */
+        val headers: Map<String, String> = emptyMap(),
     ) : SourceResolution
 
     data class Torrent(val infoHash: String, val magnetUri: String) : SourceResolution
