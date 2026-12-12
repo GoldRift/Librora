@@ -204,7 +204,7 @@ The engine already exists: `DownloadController` (start, pause, cancel, retry, re
 
 Decisions from planning this phase: a bottom bar with Search, Downloads and Library (Library arrives in S8); the SAF folder picker lands here, not in onboarding (S10); periodic WorkManager reconciliation is deferred to S11 and is out of scope below.
 
-### - [ ] Step S7.1: Downloads state and service wiring (`step-s7-1-downloads-state-wiring`)
+### - [x] Step S7.1: Downloads state and service wiring (`step-s7-1-downloads-state-wiring`)
 
 - **Goal:** Job state reaches a ViewModel as grouped, titled rows, and starting a download actually starts the foreground service.
 - **In Scope:**
