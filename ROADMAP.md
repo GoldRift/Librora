@@ -9,7 +9,7 @@
 - [x] S4 — Implement the TorBox pipeline and the foreground download service
 - [x] S5 — Z-Library, the native DiamWall solver and the ebook download path (contracts below)
 - [x] S6 — Unified search: fan-out, merge, provenance, pagination and the Search screen (contracts below)
-- [ ] S7 — Build the Downloads screen: progress, controls and resume (contracts below)
+- [x] S7 — Build the Downloads screen: progress, controls and resume (contracts below)
 - [ ] S8 — Build the library: import, tags, sort/filter, open, export and delete
 - [ ] S9 — Build the full e-ink profile and device detection
 - [ ] S10 — Build settings, source health, backup and the in-app APK updater
@@ -255,7 +255,7 @@ Decisions from planning this phase: a bottom bar with Search, Downloads and Libr
   - `./gradlew :app:testDebugUnitTest`
   - `./gradlew :app:assembleDebug`
 
-### - [ ] Step S7.3: TorBox file picker (`step-s7-3-torbox-file-picker`)
+### - [x] Step S7.3: TorBox file picker (`step-s7-3-torbox-file-picker`)
 
 - **Goal:** A multi-file audiobook torrent waits on the Downloads screen, the user picks one audio file, and the device download starts.
 - **In Scope:**
