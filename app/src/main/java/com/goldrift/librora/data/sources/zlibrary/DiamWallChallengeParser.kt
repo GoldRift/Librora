@@ -95,7 +95,8 @@ class DiamWallChallengeParser {
         const val ROTATION_BODY_WINDOW = 400
         const val ACCESSOR_BODY_WINDOW = 200
 
-        val ROTATION_CALL = Regex("""}\s*\)?\s*\(\s*([A-Za-z_$][\w$]*)\s*,\s*(0x[0-9a-fA-F]+|\d+)\s*\)""")
+        // The brace is escaped because Android's ICU regex rejects a bare `}` that the JVM accepts.
+        val ROTATION_CALL = Regex("""\}\s*\)?\s*\(\s*([A-Za-z_$][\w$]*)\s*,\s*(0x[0-9a-fA-F]+|\d+)\s*\)""")
         val ROTATION_STEP = Regex("""\[\s*['"]shift['"]\s*]\s*\(\s*\)""")
         val STRING_LITERAL = Regex("""'([^'\\]*)'|"([^"\\]*)\"""")
         val SEED_INIT = Regex(
