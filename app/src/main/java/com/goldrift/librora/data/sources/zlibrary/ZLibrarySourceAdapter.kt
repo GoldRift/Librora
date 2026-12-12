@@ -20,6 +20,10 @@ import com.goldrift.librora.data.sources.mirror.SlumMirror
 import java.time.Duration
 import java.util.Locale
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
@@ -52,51 +56,75 @@ class ZLibrarySourceAdapter @Inject constructor(
         if (mirrors.isEmpty()) return SourceResult.Refused(NO_MIRRORS)
 
         val client = httpClientProvider.forHosts(hostsOf(mirrors))
+
+        // Mirrors are raced, not walked in order: a usable page takes seconds to arrive and any
+        // one mirror may hang, fail its handshake, or serve the degraded no-results page, so a
+        // sequential walk can burn the caller's whole budget on the first mirror. The first
+        // usable page wins; the losers are cancelled.
         var lastBlocked: Fetch.Failure.Blocked? = null
         var lastRateLimited: Fetch.Failure.RateLimited? = null
         var lastError: Fetch.Failure.Failed? = null
         var lastRefused: Fetch.Failure.Refused? = null
 
-        for (mirror in mirrors) {
-            val url = searchUrl(mirror, request) ?: continue
-            when (val fetch = fetch(client, url)) {
-                is Fetch.Page -> {
-                    val page = try {
-                        parser.parseSearch(fetch.response.body, fetch.response.url)
-                    } catch (failure: ZLibraryParseException) {
-                        // Another mirror may serve a layout this parser still understands.
-                        lastError = Fetch.Failure.Failed(failure)
-                        continue
-                    }
-                    return when (page) {
-                        is ZLibrarySearchPage.Results -> {
-                            sourceStateRepository.recordSuccess(sourceId, ZLibraryParser.PARSER_VERSION)
-                            SourceResult.Success(page.items, request.page)
+        return coroutineScope {
+            val outcomes = Channel<MirrorSearch>(Channel.UNLIMITED)
+            val jobs = mirrors.mapNotNull { mirror ->
+                val url = searchUrl(mirror, request) ?: return@mapNotNull null
+                launch { outcomes.send(searchMirror(client, url)) }
+            }
+            try {
+                var remaining = jobs.size
+                while (remaining > 0) {
+                    when (val outcome = outcomes.receive()) {
+                        is MirrorSearch.Page -> {
+                            jobs.forEach { it.cancel() }
+                            return@coroutineScope when (val page = outcome.page) {
+                                is ZLibrarySearchPage.Results -> {
+                                    sourceStateRepository.recordSuccess(
+                                        sourceId,
+                                        ZLibraryParser.PARSER_VERSION,
+                                    )
+                                    SourceResult.Success(page.items, request.page)
+                                }
+
+                                ZLibrarySearchPage.Empty -> SourceResult.Empty
+
+                                // A page that arrived and yielded nothing stays a success with no
+                                // items, so SearchOrchestrator emits SourceDegraded and one place
+                                // records the verdict.
+                                ZLibrarySearchPage.Unparsed ->
+                                    SourceResult.Success(emptyList(), request.page)
+                            }
                         }
 
-                        ZLibrarySearchPage.Empty -> SourceResult.Empty
-
-                        // A page that arrived and yielded nothing stays a success with no items, so
-                        // SearchOrchestrator emits SourceDegraded and one place records the verdict.
-                        ZLibrarySearchPage.Unparsed -> SourceResult.Success(emptyList(), request.page)
+                        is MirrorSearch.Failed -> {
+                            remaining--
+                            when (val failure = outcome.failure) {
+                                is Fetch.Failure.Blocked -> lastBlocked = failure
+                                is Fetch.Failure.RateLimited -> lastRateLimited = failure
+                                is Fetch.Failure.Failed -> lastError = failure
+                                is Fetch.Failure.Refused -> lastRefused = failure
+                            }
+                        }
                     }
                 }
 
-                is Fetch.Failure.Blocked -> lastBlocked = fetch
-                is Fetch.Failure.RateLimited -> lastRateLimited = fetch
-                is Fetch.Failure.Failed -> lastError = fetch
-                is Fetch.Failure.Refused -> lastRefused = fetch
+                // Deterministic mapping once every mirror failed: a challenge outranks throttling,
+                // which outranks a broken page, which outranks a refused request.
+                val failure = lastBlocked ?: lastRateLimited ?: lastError ?: lastRefused
+                val result = failure?.toSourceResult() ?: SourceResult.Refused(NO_MIRRORS)
+                if (result is SourceResult.Blocked) {
+                    sourceStateRepository.recordError(
+                        sourceId,
+                        CHALLENGE_NEEDS_BROWSER,
+                        SourceHealth.BLOCKED,
+                    )
+                }
+                result
+            } finally {
+                jobs.forEach { it.cancel() }
             }
         }
-
-        // Deterministic mapping once every mirror failed: a challenge outranks throttling, which
-        // outranks a broken page, which outranks a refused request.
-        val failure = lastBlocked ?: lastRateLimited ?: lastError ?: lastRefused
-        val result = failure?.toSourceResult() ?: SourceResult.Refused(NO_MIRRORS)
-        if (result is SourceResult.Blocked) {
-            sourceStateRepository.recordError(sourceId, CHALLENGE_NEEDS_BROWSER, SourceHealth.BLOCKED)
-        }
-        return result
     }
 
     override suspend fun detail(item: SourceItem): SourceResult {
@@ -140,6 +168,24 @@ class ZLibrarySourceAdapter @Inject constructor(
 
         return SourceResult.Resolved(SourceResolution.Download(link))
     }
+
+    private suspend fun searchMirror(client: SourceHttpClient, url: String): MirrorSearch =
+        try {
+            when (val fetch = fetch(client, url)) {
+                is Fetch.Page -> try {
+                    MirrorSearch.Page(parser.parseSearch(fetch.response.body, fetch.response.url))
+                } catch (failure: ZLibraryParseException) {
+                    // Another mirror may serve a layout this parser still understands.
+                    MirrorSearch.Failed(Fetch.Failure.Failed(failure))
+                }
+
+                is Fetch.Failure -> MirrorSearch.Failed(fetch)
+            }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (failure: Throwable) {
+            MirrorSearch.Failed(Fetch.Failure.Failed(failure))
+        }
 
     /**
      * The only place the DiamWall solver runs. A browser-only challenge and a challenge the parser
@@ -224,6 +270,12 @@ class ZLibrarySourceAdapter @Inject constructor(
 
     private fun hostsOf(mirrors: List<SlumMirror>): Set<String> =
         mirrors.mapTo(mutableSetOf()) { it.host.lowercase(Locale.ROOT) }
+
+    private sealed interface MirrorSearch {
+        data class Page(val page: ZLibrarySearchPage) : MirrorSearch
+
+        data class Failed(val failure: Fetch.Failure) : MirrorSearch
+    }
 
     private sealed interface Fetch {
         data class Page(val response: HttpResponse) : Fetch

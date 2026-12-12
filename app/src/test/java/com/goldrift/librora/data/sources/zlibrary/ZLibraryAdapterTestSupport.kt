@@ -65,7 +65,7 @@ internal fun zLibraryHttpClientProvider(transport: HttpTransport): ZLibraryHttpC
     )
 
 internal class ZLibraryTransport(
-    private val route: (HttpRequest) -> HttpResponse,
+    private val route: suspend (HttpRequest) -> HttpResponse,
 ) : HttpTransport {
     val requests: MutableList<HttpRequest> = mutableListOf()
 

@@ -17,7 +17,10 @@ import com.goldrift.librora.data.sources.SourceSearchRequest
 import com.goldrift.librora.data.sources.SourceStateRepository
 import com.goldrift.librora.data.sources.healthStatus
 import com.goldrift.librora.data.sources.mirror.SlumMirror
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -109,6 +112,38 @@ class ZLibrarySourceAdapterTest {
         assertEquals(1, transport.urls.count { it.startsWith("https://z-lib.gd/") })
         assertTrue(transport.cookieHeaders.isEmpty())
         assertEquals(3, (result as SourceResult.Success).items.size)
+    }
+
+    @Test
+    fun searchRacesMirrorsAndReturnsTheFirstUsablePage() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val transport = ZLibraryTransport { request ->
+            when {
+                request.url == "https://z-lib.gd/s/dune" && transportCookie(request.headers).isEmpty() ->
+                    zLibraryResponse(request.url, status = 503, body = diamWallFixture("diamwall_503.html"))
+                request.url == "https://z-lib.gd/s/dune" -> {
+                    gate.await()
+                    zLibraryResponse(request.url, body = zLibraryFixture("search.html"))
+                }
+                request.url == "https://z-lib.sk/s/dune" ->
+                    zLibraryResponse(request.url, body = zLibraryFixture("search.html"))
+                else -> error("Unexpected request ${request.url}")
+            }
+        }
+        val harness = harness(listOf(ZLIBRARY_GD, ZLIBRARY_SK), transport)
+
+        // The gd replay stays gated, so a sequential search could never reach the sk mirror.
+        // Mirrors answer in seconds and intermittently serve a degraded page, so the search
+        // must be usable from whichever mirror answers first.
+        val pending = async { harness.adapter.search(SourceSearchRequest(query = "dune")) }
+        try {
+            val result = withTimeoutOrNull(3_000) { pending.await() }
+            val success = result as? SourceResult.Success
+            assertEquals(3, success?.items?.size)
+        } finally {
+            gate.complete(Unit)
+            pending.cancel()
+        }
     }
 
     @Test
