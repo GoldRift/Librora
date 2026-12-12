@@ -3,8 +3,14 @@ package com.goldrift.librora.data.download
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.os.StatFs
+import android.provider.DocumentsContract
 import java.io.File
+
+/** A saved asset holds the URI `createDocument` answered with while a folder listing names the same document through its tree, so the two sides are compared by document id. */
+internal fun documentIdentity(uri: String): String =
+    runCatching { DocumentsContract.getDocumentId(Uri.parse(uri)) }.getOrNull() ?: uri
 
 /** Free bytes where the `.part` files live, because that volume is what the download fills. */
 class FileSystemFreeSpaceProbe(private val directory: File) : FreeSpaceProbe {

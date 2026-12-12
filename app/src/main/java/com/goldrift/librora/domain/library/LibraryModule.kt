@@ -26,6 +26,9 @@ abstract class LibraryModule {
     @Binds
     abstract fun bindLibraryImport(importer: LibraryImporter): LibraryImport
 
+    @Binds
+    abstract fun bindFolderClaim(importer: LibraryImporter): FolderClaim
+
     companion object {
         // AddToLibrary carries a clock default that Dagger cannot supply, so the module builds it
         // the way DownloadModule builds DownloadController.
