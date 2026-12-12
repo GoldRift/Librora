@@ -101,6 +101,7 @@ private val MediaScopeLabels = listOf(
 fun SearchRoute(
     viewModel: SearchViewModel,
     onOpenSettings: () -> Unit,
+    onResultClick: (String) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val requestNotification = rememberNotificationPermissionRequest()
@@ -119,6 +120,7 @@ fun SearchRoute(
         },
         onDismissNotice = viewModel::dismissNotice,
         onOpenSettings = onOpenSettings,
+        onResultClick = onResultClick,
     )
 }
 
@@ -136,6 +138,7 @@ fun SearchScreen(
     onAddResult: (SearchResult) -> Unit,
     onDismissNotice: () -> Unit,
     onOpenSettings: () -> Unit,
+    onResultClick: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val eink = LocalEinkEnabled.current
@@ -160,6 +163,7 @@ fun SearchScreen(
             onAddResult = onAddResult,
             onDismissNotice = onDismissNotice,
             onOpenSettings = onOpenSettings,
+            onResultClick = onResultClick,
             modifier = modifier,
         )
         return
@@ -218,6 +222,7 @@ fun SearchScreen(
             onRetrySource = onRetrySource,
             onAddResult = onAddResult,
             onDismissNotice = onDismissNotice,
+            onResultClick = onResultClick,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
@@ -243,6 +248,7 @@ private fun EinkSearchLayout(
     onAddResult: (SearchResult) -> Unit,
     onDismissNotice: () -> Unit,
     onOpenSettings: () -> Unit,
+    onResultClick: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -298,6 +304,7 @@ private fun EinkSearchLayout(
                 onRetrySource = onRetrySource,
                 onAddResult = onAddResult,
                 onDismissNotice = onDismissNotice,
+                onResultClick = onResultClick,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
             )
@@ -318,6 +325,7 @@ private fun SearchLazyContent(
     onRetrySource: (SourceId) -> Unit,
     onAddResult: (SearchResult) -> Unit,
     onDismissNotice: () -> Unit,
+    onResultClick: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(16.dp),
 ) {
@@ -428,6 +436,7 @@ private fun SearchLazyContent(
                 result = result,
                 eink = eink,
                 onAdd = { onAddResult(result) },
+                onClick = { onResultClick(result.contentKey.value) },
             )
         }
 
@@ -910,7 +919,7 @@ private fun mediaTypesOf(index: Int): Set<MediaType> = when (index) {
 }
 
 @Composable
-private fun sourceLabel(sourceId: SourceId): String = when (sourceId) {
+internal fun sourceLabel(sourceId: SourceId): String = when (sourceId) {
     SourceId.ANNAS -> stringResource(R.string.search_source_annas)
     SourceId.LIBGEN -> stringResource(R.string.search_source_libgen)
     SourceId.ZLIBRARY -> stringResource(R.string.search_source_zlibrary)
@@ -941,15 +950,17 @@ private fun ResultEntry(
     result: SearchResult,
     eink: Boolean,
     onAdd: () -> Unit,
+    onClick: () -> Unit,
 ) {
     val primary = result.primary.item
     val alsoOn = result.occurrences
         .filterNot { it.isPrimary }
         .map { sourceLabel(it.item.sourceId) }
     val isAudiobook = primary.mediaType == MediaType.AUDIOBOOK
-    val details = detailLine(primary)
+    val details = sourceItemDetailLine(primary)
 
     Surface(
+        onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = if (eink) MaterialTheme.shapes.small else MaterialTheme.shapes.large,
         color = if (eink) {
@@ -1137,7 +1148,7 @@ private fun ProvenanceBadge(text: String, eink: Boolean) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun NoticeBlock(
+internal fun NoticeBlock(
     notice: SearchNotice,
     onDismiss: () -> Unit,
     eink: Boolean,
@@ -1223,7 +1234,7 @@ private fun NoticeBlock(
     }
 }
 
-private fun copyMagnet(context: android.content.Context, magnet: String) {
+internal fun copyMagnet(context: android.content.Context, magnet: String) {
     val clipboard = context.getSystemService(ClipboardManager::class.java)
     clipboard?.setPrimaryClip(
         ClipData.newPlainText(
@@ -1253,20 +1264,6 @@ private fun refusalText(reason: DownloadRefusal): String = when (reason) {
     DownloadRefusal.ALREADY_RUNNING,
     -> stringResource(R.string.search_notice_not_queued_failed)
 }
-
-private fun detailLine(item: SourceItem): String = listOfNotNull(
-    item.format?.name,
-    item.year?.toString(),
-    item.sizeBytes?.let(::sizeLabel),
-).joinToString(separator = " · ")
-
-private fun sizeLabel(bytes: Long): String = when {
-    bytes >= MEGABYTE -> "${bytes / MEGABYTE} MB"
-    else -> "${bytes / KILOBYTE} KB"
-}
-
-private const val KILOBYTE = 1024L
-private const val MEGABYTE = 1024L * KILOBYTE
 
 private fun previewItem(sourceId: SourceId): SourceItem = SourceItem(
     sourceId = sourceId,

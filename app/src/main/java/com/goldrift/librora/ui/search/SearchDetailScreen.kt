@@ -1,0 +1,230 @@
+package com.goldrift.librora.ui.search
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.goldrift.librora.R
+import com.goldrift.librora.core.design.LocalEinkEnabled
+import com.goldrift.librora.core.design.LibroraButton
+import com.goldrift.librora.core.design.LibroraOutlinedButton
+import com.goldrift.librora.core.design.LibroraScreen
+import com.goldrift.librora.core.design.LibroraSectionHeader
+import com.goldrift.librora.domain.library.AddOutcome
+import com.goldrift.librora.ui.cover.LibroraCoverImage
+import com.goldrift.librora.ui.downloads.rememberNotificationPermissionRequest
+
+@Composable
+fun SearchDetailRoute(
+    viewModel: SearchViewModel,
+    contentKey: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val requestNotification = rememberNotificationPermissionRequest()
+
+    LaunchedEffect(contentKey) { viewModel.openDetail(contentKey) }
+
+    SearchDetailScreen(
+        detail = state.detail,
+        notice = state.notice,
+        einkGrayscaleCovers = state.einkGrayscaleCovers,
+        onBack = onBack,
+        onAdd = {
+            requestNotification()
+            viewModel.addDetailResult { outcome ->
+                if (outcome !is AddOutcome.Refused) onBack()
+            }
+        },
+        onDismissNotice = viewModel::dismissNotice,
+        onOpenSource = { url ->
+            try {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            } catch (_: ActivityNotFoundException) {
+                // No handler for the link. Expected edge, not an error to surface.
+            }
+        },
+        modifier = modifier,
+    )
+}
+
+@Composable
+fun SearchDetailScreen(
+    detail: SearchDetailUiState?,
+    notice: SearchNotice?,
+    einkGrayscaleCovers: Boolean,
+    onBack: () -> Unit,
+    onAdd: () -> Unit,
+    onDismissNotice: () -> Unit,
+    onOpenSource: ((String) -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val eink = LocalEinkEnabled.current
+    val openSource: (String) -> Unit = onOpenSource ?: { url ->
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: ActivityNotFoundException) {
+            // No handler for the link. Expected edge, not an error to surface.
+        }
+    }
+
+    if (detail == null || detail is SearchDetailUiState.Loading) {
+        // Static text, no spinner: valid in e-ink and normal modes alike.
+        LibroraScreen(
+            title = stringResource(R.string.loading_label),
+            modifier = modifier,
+            onBack = onBack,
+        ) {
+            Text(
+                text = stringResource(R.string.loading_label),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        return
+    }
+
+    if (detail is SearchDetailUiState.Unavailable) {
+        LibroraScreen(
+            title = stringResource(R.string.search_detail_unavailable),
+            modifier = modifier,
+            onBack = onBack,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text(
+                    text = stringResource(R.string.search_detail_unavailable_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                LibroraOutlinedButton(
+                    text = stringResource(R.string.back),
+                    onClick = onBack,
+                )
+            }
+        }
+        return
+    }
+
+    val ready = detail as SearchDetailUiState.Ready
+    val displayedItem = ready.displayedItem
+    val httpsUrls = httpsSourceUrls(ready.result).toSet()
+
+    LibroraScreen(
+        title = displayedItem.title,
+        modifier = modifier,
+        onBack = onBack,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            notice?.let { currentNotice ->
+                NoticeBlock(notice = currentNotice, onDismiss = onDismissNotice, eink = eink)
+            }
+
+            LibroraCoverImage(
+                coverUrl = displayedItem.coverUrl,
+                storedUri = ready.storedCoverUri,
+                mediaType = displayedItem.mediaType,
+                einkGrayscaleCovers = einkGrayscaleCovers,
+                modifier = Modifier.size(width = 140.dp, height = 200.dp),
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!displayedItem.author.isNullOrBlank()) {
+                    Text(text = displayedItem.author, style = MaterialTheme.typography.titleMedium)
+                }
+                if (!displayedItem.description.isNullOrBlank()) {
+                    Text(
+                        text = displayedItem.description,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (!displayedItem.language.isNullOrBlank()) {
+                    Text(
+                        text = stringResource(R.string.library_language, displayedItem.language),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (!displayedItem.publisher.isNullOrBlank()) {
+                    Text(
+                        text = stringResource(R.string.library_publisher, displayedItem.publisher),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                displayedItem.year?.let { year ->
+                    Text(
+                        text = stringResource(R.string.library_year, year.toString()),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                val formatLine = sourceItemDetailLine(displayedItem)
+                if (formatLine.isNotEmpty()) {
+                    Text(
+                        text = formatLine,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (ready.detailsUnavailable) {
+                    Text(
+                        text = stringResource(R.string.search_detail_unavailable_note),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                LibroraSectionHeader(title = stringResource(R.string.search_sources_header))
+                ready.result.occurrences.forEach { occurrence ->
+                    val line = sourceItemDetailLine(occurrence.item)
+                    val label = sourceLabel(occurrence.item.sourceId)
+                    Text(
+                        text = if (line.isNotEmpty()) "$label · $line" else label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (occurrence.item.sourceUrl in httpsUrls) {
+                        LibroraOutlinedButton(
+                            text = stringResource(R.string.search_detail_source_page),
+                            onClick = { openSource(occurrence.item.sourceUrl) },
+                        )
+                    }
+                }
+            }
+
+            ready.magnetUri?.let { magnet ->
+                LibroraOutlinedButton(
+                    text = stringResource(R.string.search_copy_magnet_action),
+                    onClick = { copyMagnet(context, magnet) },
+                )
+            }
+
+            LibroraButton(
+                text = stringResource(R.string.search_add),
+                onClick = onAdd,
+            )
+
+            Spacer(Modifier.height(4.dp))
+        }
+    }
+}

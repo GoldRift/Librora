@@ -29,6 +29,7 @@ import com.goldrift.librora.ui.downloads.DownloadsViewModel
 import com.goldrift.librora.ui.library.LibraryRoute
 import com.goldrift.librora.ui.library.LibraryViewModel
 import com.goldrift.librora.ui.library.LibraryWorkRoute
+import com.goldrift.librora.ui.search.SearchDetailRoute
 import com.goldrift.librora.ui.search.SearchRoute
 import com.goldrift.librora.ui.search.SearchViewModel
 import com.goldrift.librora.ui.settings.SettingsScreen
@@ -38,6 +39,7 @@ internal object LibroraRoutes {
     const val Downloads = "downloads"
     const val Library = "library"
     const val LibraryWork = "library/work/{workId}"
+    const val SearchDetail = "search/detail/{contentKey}"
     const val Settings = "settings"
 }
 
@@ -61,6 +63,9 @@ internal val TOP_LEVEL_ROUTES: List<String> = TOP_LEVEL_DESTINATIONS.map { it.ro
 internal fun showBottomBar(route: String?): Boolean = route in TOP_LEVEL_ROUTES
 
 internal fun libraryWorkRoute(workId: String): String = "library/work/$workId"
+
+internal fun searchDetailRoute(contentKey: String): String =
+    "search/detail/" + android.net.Uri.encode(contentKey)
 
 @Composable
 fun LibroraNavHost(
@@ -117,6 +122,18 @@ fun LibroraNavHost(
                     onOpenSettings = {
                         navController.navigate(LibroraRoutes.Settings) { launchSingleTop = true }
                     },
+                    onResultClick = { navController.navigate(searchDetailRoute(it)) },
+                )
+            }
+            composable(
+                route = LibroraRoutes.SearchDetail,
+                arguments = listOf(navArgument("contentKey") { type = NavType.StringType }),
+            ) { backStackEntry ->
+                val contentKey = backStackEntry.arguments?.getString("contentKey").orEmpty()
+                SearchDetailRoute(
+                    viewModel = searchViewModel,
+                    contentKey = contentKey,
+                    onBack = { navController.popBackStack() },
                 )
             }
             composable(LibroraRoutes.Downloads) {

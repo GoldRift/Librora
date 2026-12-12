@@ -45,6 +45,20 @@ sealed interface SearchDetailUiState {
     data class Unavailable(val contentKey: String) : SearchDetailUiState
 }
 
+internal fun sourceItemDetailLine(item: SourceItem): String = listOfNotNull(
+    item.format?.name,
+    item.year?.toString(),
+    item.sizeBytes?.let(::sizeLabel),
+).joinToString(separator = " · ")
+
+private fun sizeLabel(bytes: Long): String = when {
+    bytes >= MEGABYTE -> "${bytes / MEGABYTE} MB"
+    else -> "${bytes / KILOBYTE} KB"
+}
+
+private const val KILOBYTE = 1024L
+private const val MEGABYTE = 1024L * KILOBYTE
+
 /** Occurrence source URLs that are strict HTTPS, in occurrence order. */
 fun httpsSourceUrls(result: SearchResult): List<String> =
     result.occurrences.map { it.item.sourceUrl }.filter { url ->
