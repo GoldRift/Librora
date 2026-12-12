@@ -23,6 +23,8 @@ import com.goldrift.librora.domain.library.DeleteFromLibrary
 import com.goldrift.librora.domain.library.LibraryTags
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -30,6 +32,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class LibraryViewModelState(
     val rows: List<LibraryRow> = emptyList(),
@@ -38,6 +41,8 @@ data class LibraryViewModelState(
     val mediaType: MediaType? = null,
     val tagId: String? = null,
     val query: String = "",
+    // Raw works non-empty; asset-less works still count here though they yield no rows.
+    val hasAnyWorks: Boolean = false,
     val folderAccessible: Boolean = false,
     val folderMessage: LibraryFolderMessage? = null,
     val message: LibraryMessage? = null,
@@ -87,7 +92,9 @@ class LibraryViewModel @Inject constructor(
     private val messageState = MutableStateFlow<LibraryMessage?>(null)
     private val selectedWorkId = MutableStateFlow<String?>(null)
 
-    private val data: StateFlow<LibraryData> = combine(
+    // Cold flow, not a StateFlow with an empty initial value: downstream stateIn
+    // initials (Loading / empty list) then hold until the DAOs first emit for real.
+    private val data: Flow<LibraryData> = combine(
         combine(
             database.workDao().observeAll(),
             database.assetDao().observeAll(),
@@ -100,7 +107,7 @@ class LibraryViewModel @Inject constructor(
         ) { workTags, sources, jobs -> Triple(workTags, sources, jobs) },
     ) { (works, assets, allTags), (workTags, sources, jobs) ->
         LibraryData(works, assets, allTags, workTags, sources, jobs)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryData(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList()))
+    }
 
     val state: StateFlow<LibraryViewModelState> = combine(
         combine(data, filters, revision) { d, f, _ -> d to f },
@@ -127,17 +134,19 @@ class LibraryViewModel @Inject constructor(
             mediaType = f.mediaType,
             tagId = f.tagId,
             query = f.query,
+            hasAnyWorks = d.works.isNotEmpty(),
             folderAccessible = folder.isAccessible(),
             folderMessage = folderMessage,
             message = message,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryViewModelState())
 
-    val detail: StateFlow<LibraryWorkDetail?> = combine(data, selectedWorkId, revision) { d, workId, _ ->
-        workId ?: return@combine null
-        val work = d.works.firstOrNull { it.id == workId } ?: return@combine null
+    val detail: StateFlow<LibraryDetailUiState> = combine(data, selectedWorkId, revision) { d, workId, _ ->
+        workId ?: return@combine LibraryDetailUiState.Loading
+        val work = d.works.firstOrNull { it.id == workId }
+            ?: return@combine LibraryDetailUiState.Unavailable(workId)
         val workAssets = d.assets.filter { it.workId == work.id }
-        if (workAssets.isEmpty()) return@combine null
+        if (workAssets.isEmpty()) return@combine LibraryDetailUiState.Unavailable(workId)
         val tagsById = d.tags.associateBy { it.id }
         val workTags = d.workTags.filter { it.workId == work.id }
             .mapNotNull { tagsById[it.tagId] }
@@ -147,7 +156,14 @@ class LibraryViewModel @Inject constructor(
             .filter { it.state in OPEN_JOB_STATES || it.state == DownloadState.FAILED }
             .map { it.assetId }
             .toSet()
-        LibraryWorkDetail(
+        // DocumentProbe.exists is a sync resolver query; keep it off Main (see AndroidSafeDocumentWriter.delete).
+        val canOpenShareByAsset = withContext(Dispatchers.IO) {
+            workAssets.associate { asset ->
+                val uri = asset.localUri?.takeIf { it.isNotBlank() }
+                asset.id to (asset.localState == LocalState.READY && uri != null && documents.exists(uri))
+            }
+        }
+        LibraryDetailUiState.Ready(LibraryWorkDetail(
             workId = work.id,
             title = work.title,
             author = work.author,
@@ -160,7 +176,6 @@ class LibraryViewModel @Inject constructor(
             assets = workAssets.map { asset ->
                 val sources = sourcesByAsset[asset.id].orEmpty()
                     .sortedWith(compareByDescending<AssetSource> { it.isPrimary }.thenBy { it.firstSeenAt }.thenBy { it.id })
-                val uri = asset.localUri?.takeIf { it.isNotBlank() }
                 LibraryAssetDetail(
                     assetId = asset.id,
                     format = asset.format,
@@ -169,7 +184,7 @@ class LibraryViewModel @Inject constructor(
                     statusText = libraryAssetStatusText(asset.localState),
                     sizeBytes = asset.sizeBytes,
                     sourceLabels = sources.map { it.sourceId.storageValue },
-                    canOpenShare = asset.localState == LocalState.READY && uri != null && documents.exists(uri),
+                    canOpenShare = canOpenShareByAsset[asset.id] == true,
                     magnetUri = if (asset.localState == LocalState.REMOTE && asset.canonicalHashType == HashType.BTIH) {
                         asset.canonicalHashValue?.let { MagnetUri.btih(it, work.title) }
                     } else {
@@ -178,8 +193,8 @@ class LibraryViewModel @Inject constructor(
                     showInDownloads = asset.id in openOrFailedAssetIds,
                 )
             },
-        )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        ))
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryDetailUiState.Loading)
 
     fun setWork(workId: String) {
         selectedWorkId.value = workId
@@ -240,7 +255,7 @@ class LibraryViewModel @Inject constructor(
         viewModelScope.launch {
             val asset = database.assetDao().getById(assetId) ?: return@launch
             val uri = asset.localUri?.takeIf { it.isNotBlank() }
-            if (uri == null || !documents.exists(uri)) {
+            if (uri == null || !withContext(Dispatchers.IO) { documents.exists(uri) }) {
                 messageState.value = LibraryMessage.FILE_NOT_FOUND
                 return@launch
             }
@@ -254,7 +269,7 @@ class LibraryViewModel @Inject constructor(
         viewModelScope.launch {
             val asset = database.assetDao().getById(assetId) ?: return@launch
             val uri = asset.localUri?.takeIf { it.isNotBlank() }
-            if (uri == null || !documents.exists(uri)) {
+            if (uri == null || !withContext(Dispatchers.IO) { documents.exists(uri) }) {
                 messageState.value = LibraryMessage.FILE_NOT_FOUND
                 return@launch
             }

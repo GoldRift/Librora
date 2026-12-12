@@ -8,6 +8,8 @@ import com.goldrift.librora.core.database.WorkTag
 import com.goldrift.librora.core.model.AssetFormat
 import com.goldrift.librora.core.model.DownloadState
 import com.goldrift.librora.core.model.LocalState
+import androidx.annotation.StringRes
+import com.goldrift.librora.R
 import com.goldrift.librora.core.model.MediaType
 
 enum class LibrarySort { TITLE, AUTHOR, YEAR, RECENT }
@@ -41,10 +43,26 @@ enum class LibraryMessage { FILE_NOT_FOUND, NO_APP_CAN_OPEN }
 
 enum class LibraryFolderMessage { REFUSED }
 
-internal fun libraryMessageText(message: LibraryMessage): String = when (message) {
-    LibraryMessage.FILE_NOT_FOUND -> "File not found"
-    LibraryMessage.NO_APP_CAN_OPEN -> "No app can open this file"
+@StringRes
+internal fun libraryMessageRes(message: LibraryMessage): Int = when (message) {
+    LibraryMessage.FILE_NOT_FOUND -> R.string.library_file_not_found
+    LibraryMessage.NO_APP_CAN_OPEN -> R.string.library_no_app_can_open
 }
+
+sealed interface LibraryDetailUiState {
+    data object Loading : LibraryDetailUiState
+
+    data class Unavailable(val workId: String) : LibraryDetailUiState
+
+    data class Ready(val detail: LibraryWorkDetail) : LibraryDetailUiState
+}
+
+// The nav argument is the source of truth: a retained Ready for another work must never render.
+internal fun LibraryDetailUiState.detailForWork(workId: String): LibraryWorkDetail? =
+    (this as? LibraryDetailUiState.Ready)?.detail?.takeIf { it.workId == workId }
+
+internal fun LibraryDetailUiState.isUnavailableForWork(workId: String): Boolean =
+    this is LibraryDetailUiState.Unavailable && this.workId == workId
 
 data class LibraryAssetDetail(
     val assetId: String,

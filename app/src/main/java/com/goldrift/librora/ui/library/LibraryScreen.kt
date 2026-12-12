@@ -61,9 +61,10 @@ import com.goldrift.librora.core.model.MediaType
 
 internal enum class LibraryEmptyKind { EMPTY, NO_MATCHES }
 
-// VM state has no total-work count, so derive from filters: an unused tag id is
-// ignored by the VM (rows then reflect the whole library), so it cannot explain empty rows.
+// No works at all wins over any filter (an unused tag id is also ignored by the VM,
+// so it cannot explain empty rows either).
 internal fun libraryEmptyKind(state: LibraryViewModelState): LibraryEmptyKind {
+    if (!state.hasAnyWorks) return LibraryEmptyKind.EMPTY
     val tagActive = state.tagId != null && state.availableTags.any { it.id == state.tagId }
     return if (state.query.isNotBlank() || state.mediaType != null || tagActive) {
         LibraryEmptyKind.NO_MATCHES
@@ -594,7 +595,7 @@ private fun LibraryMessageBlock(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = libraryMessageText(message),
+                text = stringResource(libraryMessageRes(message)),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f),
             )

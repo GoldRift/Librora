@@ -209,13 +209,13 @@ class LibraryViewModelTest {
 
         val vm = viewModel()
         vm.setWork("w-dune")
-        withTimeout(5_000) { vm.detail.first { it?.workId == "w-dune" } }
+        withTimeout(5_000) { vm.detail.first { it.readyDetail()?.workId == "w-dune" } }
 
         vm.addTagByName("w-dune", "  Fiction ")
         val tagged = withTimeout(5_000) {
-            vm.detail.first { it?.tags?.map { tag -> tag.name } == listOf("Fiction") }
-        }
-        assertEquals(listOf("Fiction"), tagged!!.tags.map { it.name })
+            vm.detail.first { it.readyDetail()?.tags?.map { tag -> tag.name } == listOf("Fiction") }
+        }.readyDetail()!!
+        assertEquals(listOf("Fiction"), tagged.tags.map { it.name })
         val tagId = tagged.tags.single().id
 
         vm.addTagByName("w-dune", "fiction")
@@ -224,7 +224,7 @@ class LibraryViewModelTest {
 
         vm.removeTag("w-dune", tagId)
         withTimeout(5_000) {
-            vm.detail.first { it?.workId == "w-dune" && it.tags.isEmpty() } 
+            vm.detail.first { it.readyDetail()?.workId == "w-dune" && it.readyDetail()!!.tags.isEmpty() } 
         }
         val after = withTimeout(5_000) { vm.state.first { it.availableTags.isEmpty() && it.rows.size == 1 } }
         assertEquals(emptyList<String>(), after.availableTags.map { it.name })
@@ -246,7 +246,7 @@ class LibraryViewModelTest {
         vm.openAsset("a-dune")
         val state = withTimeout(5_000) { vm.state.first { it.message == LibraryMessage.FILE_NOT_FOUND } }
 
-        assertEquals("File not found", libraryMessageText(state.message!!))
+        assertEquals(LibraryMessage.FILE_NOT_FOUND, state.message)
         assertEquals(0, actions.openCalls)
         assertEquals(0, actions.shareCalls)
     }
@@ -267,7 +267,7 @@ class LibraryViewModelTest {
         vm.openAsset("a-dune")
         val state = withTimeout(5_000) { vm.state.first { it.message == LibraryMessage.NO_APP_CAN_OPEN } }
 
-        assertEquals("No app can open this file", libraryMessageText(state.message!!))
+        assertEquals(LibraryMessage.NO_APP_CAN_OPEN, state.message)
         assertEquals(1, actions.openCalls)
         assertEquals(before, state.rows)
     }
@@ -301,7 +301,7 @@ class LibraryViewModelTest {
 
         val vm = viewModel()
         vm.setWork("w-dune")
-        val detail = withTimeout(5_000) { vm.detail.first { it?.workId == "w-dune" } }!!
+        val detail = withTimeout(5_000) { vm.detail.first { it.readyDetail()?.workId == "w-dune" } }.readyDetail()!!
 
         val remote = detail.assets.single { it.assetId == "a-remote" }
         assertEquals(
@@ -325,10 +325,10 @@ class LibraryViewModelTest {
 
         val vm = viewModel()
         vm.setWork("w-dune")
-        withTimeout(5_000) { vm.detail.first { it?.assets?.size == 2 } }
+        withTimeout(5_000) { vm.detail.first { it.readyDetail()?.assets?.size == 2 } }
 
         vm.deleteAsset("a-one")
-        val remaining = withTimeout(5_000) { vm.detail.first { it?.assets?.map { a -> a.assetId } == listOf("a-two") } }!!
+        val remaining = withTimeout(5_000) { vm.detail.first { it.readyDetail()?.assets?.map { a -> a.assetId } == listOf("a-two") } }.readyDetail()!!
         assertEquals(listOf("a-two"), remaining.assets.map { it.assetId })
         assertEquals(
             listOf("a-two"),
@@ -337,7 +337,7 @@ class LibraryViewModelTest {
         )
 
         vm.deleteAsset("a-two")
-        assertNull(withTimeout(5_000) { vm.detail.first { it == null } })
+        assertEquals(LibraryDetailUiState.Unavailable("w-dune"), withTimeout(5_000) { vm.detail.first { it is LibraryDetailUiState.Unavailable } })
         assertEquals(
             emptyList<String>(),
             withTimeout(5_000) { vm.state.first { it.rows.isEmpty() } }.rows.map { it.title },
@@ -346,9 +346,9 @@ class LibraryViewModelTest {
         seedWork("w-neuro", "Neuromancer", createdAt = 200L)
         seedAsset("a-neuro", "w-neuro", MediaType.EBOOK, hashValue = "cccc")
         vm.setWork("w-neuro")
-        withTimeout(5_000) { vm.detail.first { it?.workId == "w-neuro" } }
+        withTimeout(5_000) { vm.detail.first { it.readyDetail()?.workId == "w-neuro" } }
         vm.deleteWork("w-neuro")
-        assertNull(withTimeout(5_000) { vm.detail.first { it == null } })
+        assertEquals(LibraryDetailUiState.Unavailable("w-neuro"), withTimeout(5_000) { vm.detail.first { it is LibraryDetailUiState.Unavailable } })
         assertEquals(
             emptyList<String>(),
             withTimeout(5_000) { vm.state.first { it.rows.isEmpty() } }.rows.map { it.title },
@@ -370,6 +370,61 @@ class LibraryViewModelTest {
         assertTrue(after.folderAccessible)
         assertNull(after.folderMessage)
     }
+
+    @Test
+    fun folderPickRefusedReportsRefusedAndStoresNothing() = runBlocking {
+        folder = FakeStorageFolder(tree = null, accessible = false, rememberSucceeds = false)
+        seedWork("w-dune", "Dune", createdAt = 100L)
+        seedAsset("a-dune", "w-dune", MediaType.EBOOK)
+
+        val vm = viewModel()
+        val before = withTimeout(5_000) { vm.state.first { it.rows.size == 1 } }
+        assertFalse(before.folderAccessible)
+
+        vm.onFolderPicked("content://tree/refused")
+        val after = withTimeout(5_000) { vm.state.first { it.folderMessage == LibraryFolderMessage.REFUSED } }
+
+        assertEquals(LibraryFolderMessage.REFUSED, after.folderMessage)
+        assertFalse(after.folderAccessible)
+        assertNull(folder.treeUri())
+        assertEquals(before.rows, after.rows)
+    }
+
+    @Test
+    fun detailStartsLoadingSwitchingWorkNeverExposesPreviousAndUnknownIsUnavailableForThatId() = runBlocking {
+        seedWork("w-a", "Alpha", createdAt = 100L)
+        seedAsset("a-a", "w-a", MediaType.EBOOK)
+        seedWork("w-b", "Beta", createdAt = 200L)
+        seedAsset("a-b", "w-b", MediaType.EBOOK)
+
+        val vm = viewModel()
+        // Before any data for a selected work has loaded, state must be Loading, not unavailable.
+        assertEquals(LibraryDetailUiState.Loading, vm.detail.value)
+        assertNull(LibraryDetailUiState.Loading.detailForWork("w-a"))
+        assertFalse(LibraryDetailUiState.Loading.isUnavailableForWork("w-a"))
+
+        vm.setWork("w-a")
+        val detailA = (withTimeout(5_000) { vm.detail.first { it.readyDetail()?.workId == "w-a" } }
+            as LibraryDetailUiState.Ready).detail
+        // The route-workId filter must refuse A's detail under B's route.
+        assertEquals(detailA, detailA.let { LibraryDetailUiState.Ready(it).detailForWork("w-a") })
+        assertNull(LibraryDetailUiState.Ready(detailA).detailForWork("w-b"))
+        assertFalse(LibraryDetailUiState.Unavailable("w-a").isUnavailableForWork("w-b"))
+
+        vm.setWork("w-b")
+        val detailB = withTimeout(5_000) { vm.detail.first { it.readyDetail()?.workId == "w-b" } }
+        assertEquals("w-b", detailB.readyDetail()?.workId)
+        assertEquals("Beta", detailB.readyDetail()?.title)
+
+        vm.setWork("w-missing")
+        assertEquals(
+            LibraryDetailUiState.Unavailable("w-missing"),
+            withTimeout(5_000) { vm.detail.first { it is LibraryDetailUiState.Unavailable } },
+        )
+    }
+
+    private fun LibraryDetailUiState.readyDetail(): LibraryWorkDetail? =
+        (this as? LibraryDetailUiState.Ready)?.detail
 
     private fun viewModel(): LibraryViewModel {
         val writer = FakeDocumentWriter()

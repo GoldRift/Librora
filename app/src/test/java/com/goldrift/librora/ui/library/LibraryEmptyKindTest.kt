@@ -19,14 +19,30 @@ class LibraryEmptyKindTest {
     }
 
     @Test
-    fun emptyRowsWithQueryOrMediaFilterIsNoMatches() {
+    fun emptyLibraryWithTypedQueryIsStillEmptyLibraryNotNoMatches() {
+        assertEquals(
+            LibraryEmptyKind.EMPTY,
+            libraryEmptyKind(LibraryViewModelState(query = "dune", hasAnyWorks = false)),
+        )
+        assertEquals(
+            LibraryEmptyKind.EMPTY,
+            libraryEmptyKind(
+                LibraryViewModelState(mediaType = MediaType.AUDIOBOOK, hasAnyWorks = false),
+            ),
+        )
+    }
+
+    @Test
+    fun emptyRowsWithQueryOrMediaFilterIsNoMatchesWhenLibraryHasWorks() {
         assertEquals(
             LibraryEmptyKind.NO_MATCHES,
-            libraryEmptyKind(LibraryViewModelState(query = "dune")),
+            libraryEmptyKind(LibraryViewModelState(query = "dune", hasAnyWorks = true)),
         )
         assertEquals(
             LibraryEmptyKind.NO_MATCHES,
-            libraryEmptyKind(LibraryViewModelState(mediaType = MediaType.AUDIOBOOK)),
+            libraryEmptyKind(
+                LibraryViewModelState(mediaType = MediaType.AUDIOBOOK, hasAnyWorks = true),
+            ),
         )
     }
 
@@ -35,7 +51,11 @@ class LibraryEmptyKindTest {
         assertEquals(
             LibraryEmptyKind.NO_MATCHES,
             libraryEmptyKind(
-                LibraryViewModelState(tagId = "t-sci", availableTags = listOf(sciFi)),
+                LibraryViewModelState(
+                    tagId = "t-sci",
+                    availableTags = listOf(sciFi),
+                    hasAnyWorks = true,
+                ),
             ),
         )
         assertEquals(

@@ -61,7 +61,8 @@ fun LibraryWorkRoute(
     LaunchedEffect(workId) { viewModel.setWork(workId) }
 
     LibraryWorkDetailScreen(
-        detail = detail,
+        workId = workId,
+        detailState = detail,
         message = state.message,
         onDismissMessage = viewModel::dismissMessage,
         onBack = onBack,
@@ -124,7 +125,8 @@ fun LibraryWorkRoute(
 
 @Composable
 fun LibraryWorkDetailScreen(
-    detail: LibraryWorkDetail?,
+    workId: String,
+    detailState: LibraryDetailUiState,
     message: LibraryMessage?,
     onDismissMessage: () -> Unit,
     onBack: () -> Unit,
@@ -138,21 +140,37 @@ fun LibraryWorkDetailScreen(
     modifier: Modifier = Modifier,
 ) {
     val eink = LocalEinkEnabled.current
+    val detail = detailState.detailForWork(workId)
     if (detail == null) {
-        LibroraScreen(
-            title = stringResource(R.string.library_detail_unavailable),
-            modifier = modifier,
-            onBack = onBack,
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (detailState.isUnavailableForWork(workId)) {
+            LibroraScreen(
+                title = stringResource(R.string.library_detail_unavailable),
+                modifier = modifier,
+                onBack = onBack,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Text(
+                        text = stringResource(R.string.library_detail_unavailable_body),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    LibroraOutlinedButton(
+                        text = stringResource(R.string.back),
+                        onClick = onBack,
+                    )
+                }
+            }
+        } else {
+            // Static text, no spinner: valid in e-ink and normal modes alike.
+            LibroraScreen(
+                title = stringResource(R.string.loading_label),
+                modifier = modifier,
+                onBack = onBack,
+            ) {
                 Text(
-                    text = stringResource(R.string.library_detail_unavailable_body),
+                    text = stringResource(R.string.loading_label),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                LibroraOutlinedButton(
-                    text = stringResource(R.string.back),
-                    onClick = onBack,
                 )
             }
         }
@@ -420,7 +438,7 @@ private fun LibraryDetailMessage(message: LibraryMessage, onDismiss: () -> Unit,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = libraryMessageText(message),
+                text = stringResource(libraryMessageRes(message)),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f),
             )

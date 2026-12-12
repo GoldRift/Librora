@@ -107,6 +107,8 @@
     <string name="library_sort_year">Year</string>
     <string name="library_sort_recent">Recently added</string>
     <string name="library_tags_label">Tags</string>
+    <string name="library_file_not_found">File not found</string>
+    <string name="library_no_app_can_open">No app can open this file</string>
     <string name="library_detail_unavailable">This book is no longer available</string>
     <string name="library_detail_unavailable_body">It may have been deleted from your library.</string>
     <string name="library_language">Language: %1$s</string>
