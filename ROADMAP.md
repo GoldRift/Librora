@@ -9,7 +9,7 @@
 - [x] S4 — Implement the TorBox pipeline and the foreground download service
 - [x] S5 — Z-Library, the native DiamWall solver and the ebook download path (contracts below)
 - [x] S6 — Unified search: fan-out, merge, provenance, pagination and the Search screen (contracts below)
-- [ ] S7 — Build the Downloads screen: progress, controls and resume
+- [ ] S7 — Build the Downloads screen: progress, controls and resume (contracts below)
 - [ ] S8 — Build the library: import, tags, sort/filter, open, export and delete
 - [ ] S9 — Build the full e-ink profile and device detection
 - [ ] S10 — Build settings, source health, backup and the in-app APK updater
@@ -198,15 +198,93 @@ LibGen already resolves a download link but nothing carries it to the engine (§
   - `./gradlew :app:testDebugUnitTest`
   - `./gradlew :app:assembleDebug`
 
-## Phase 3 and later
+## Phase 3 — S7: Downloads screen
+
+The engine already exists: `DownloadController` (start, pause, cancel, retry, resume, `observeJobs`), the `dataSync` service with `onTimeout`, `TorBoxJobManager.poll`/`selectFile`, and startup reconciliation. What is missing is the screen and the service wiring: nothing in `main` calls `DownloadService.start`, so a queued job never runs until this phase. The Downloads screen is the primary control surface (§3.7); notifications stay secondary and unchanged.
+
+Decisions from planning this phase: a bottom bar with Search, Downloads and Library (Library arrives in S8); the SAF folder picker lands here, not in onboarding (S10); periodic WorkManager reconciliation is deferred to S11 and is out of scope below.
+
+### - [ ] Step S7.1: Downloads state and service wiring (`step-s7-1-downloads-state-wiring`)
+
+- **Goal:** Job state reaches a ViewModel as grouped, titled rows, and starting a download actually starts the foreground service.
+- **In Scope:**
+  - `ui/downloads/DownloadsViewModel` combines `DownloadController.observeJobs()` with a new `AssetDao.observeAll()` flow and `WorkDao.observeAll()`, joining each job to its asset and Work title.
+  - Grouping: Active holds QUEUED, RESOLVING, TORBOX_CREATING, TORBOX_DOWNLOADING, READY, DEVICE_DOWNLOADING, VERIFYING and PAUSED, oldest `createdAt` first. Failed holds FAILED, newest `updatedAt` first. Finished holds COMPLETE and CANCELLED, newest `updatedAt` first.
+  - A pure phase-text mapping for all eleven states, plus SELECTION_REQUIRED (PAUSED with `errorCode = TORBOX_SELECTION_REQUIRED`) reading as choose a file. A TorBox-queued row shows the queued count and limit from `torboxActiveDownloads`/`torboxActiveLimit` when present. FAILED rows carry the already-redacted `errorMessage`.
+  - Speed, computed in the ViewModel from successive emissions of `bytesDownloaded` for device-download rows only, over a window of at least 1 second, with an injectable clock. It resets on pause or state change and never goes negative. TorBox rows show percent, not speed.
+  - `DownloadController.clearFinished()` deletes COMPLETE and CANCELLED job rows only. Assets, files and every other job state are untouched.
+  - A `DownloadServiceStarter` seam (`start(jobId: String?): Boolean`) bound to `DownloadService.start` with the application context, so ViewModel tests see the calls without Android. Returns false when the platform refuses the start.
+  - Start sites: Search adds a result and the outcome is `Queued`, the ViewModel calls the starter. Downloads Resume/Retry call the controller action, then the starter with the job id. Pause and Cancel from the screen call the controller only. Opening the Downloads screen never auto-starts anything.
+  - Folder gate: every start first checks `StorageFolder` (tree URI present and accessible). Without an accessible folder the starter is not called, the job stays QUEUED or PAUSED, and the row state reports that no folder is set. Search adds queue exactly as today in that case.
+  - `POST_NOTIFICATIONS` is requested at the first user-initiated download start (Search add or a Downloads action), never at app launch. The request itself is UI work in S7.2; S7.1 pins the no-start-without-folder and start-on-Queued behavior.
+- **Out of Scope:**
+  - The Downloads screen itself and the bottom bar (S7.2), the TorBox file picker (S7.3), WorkManager (S11), notification redesign, any engine or TorBox pipeline change.
+- **Acceptance Criteria:**
+  - [ ] With an accessible folder, a Search add that queues calls the starter exactly once; a Remote (magnet-only) or Refused add never calls it. With no accessible folder, the starter is never called and the job stays queued.
+  - [ ] Resume on a PAUSED job and Retry on a FAILED job each update the row and call the starter with that job id; Pause and Cancel never call the starter.
+  - [ ] Rows carry the Work title from the join, land in the three groups in the pinned orders, and a SELECTION_REQUIRED row is labelled as file choice, not plain Paused.
+  - [ ] A fake flow emitting two known byte counts at known times yields the expected speed literal; a paused or unchanged row reports no speed.
+  - [ ] `clearFinished()` removes COMPLETE and CANCELLED rows and leaves FAILED, PAUSED and all assets untouched, proven against a real in-memory database.
+  - [ ] A starter refusal (false) leaves the job QUEUED or PAUSED with Resume still offered, never FAILED.
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.ui.downloads.*' --tests 'com.goldrift.librora.data.download.*'`
+  - `./gradlew :app:testDebugUnitTest`
+  - `./gradlew :app:assembleDebug`
+
+### - [ ] Step S7.2: Downloads screen, bottom bar and folder picker (`step-s7-2-downloads-screen`)
+
+- **Goal:** A user sees every job, controls it, and can pick the library folder when none is set.
+- **In Scope:**
+  - `ui/downloads/DownloadsScreen` and its ViewModel state from S7.1: three sections (Active, Failed, Finished), each row showing Work title, format and size, phase text, whole-percent progress when the total is known (downloaded bytes only when it is not), speed in normal mode, and the redacted error message on FAILED rows.
+  - Controls per state: Pause on running states, Resume on PAUSED (except SELECTION_REQUIRED), Retry on FAILED, Cancel on every state except COMPLETE and CANCELLED behind a confirm dialog (cancel drops the `.part` bytes), file choice on SELECTION_REQUIRED rows (the tap target is wired in S7.3). Clear finished is a button on the Finished section and calls `clearFinished()` with no confirm, since it deletes job rows only.
+  - Bottom bar in `LibroraNavHost`: NavigationBar with Search, Downloads and Library as top-level destinations (single-top, back stack pops to the start destination, state restored on return). The bar shows on those three routes only, not on Settings. Library is a placeholder empty state under `ui/library` that S8 replaces; it says the library is empty and that added books appear there, nothing more.
+  - Folder picker: when no folder is set or the grant is gone, Downloads shows a Choose library folder action (OpenDocumentTree). A result goes through `StorageFolder.remember`; a refusal shows a message and stores nothing. The banner also appears when access is lost mid-list. Resume/Retry with no accessible folder opens the picker instead of starting, per the S7.1 gate.
+  - `POST_NOTIFICATIONS` is requested at the first download start from this screen and from the Search add path. Denial changes nothing on this screen; every control keeps working without notifications.
+  - E-ink branch in the same composable, following the SearchScreen pattern: static whole-percent text, no determinate bar, no speed, no ripple, no animated modifiers, simple dialogs only, 56dp targets. Updates are deduplicated per whole percent so a downloading row does not recompose per chunk.
+  - Empty state with no jobs: a short explanation that downloads started from Search appear here.
+- **Out of Scope:**
+  - The Library screen beyond the placeholder (S8), the TorBox file picker UI (S7.3), Settings rework including a storage-folder row there (S10), a downloads badge on the tab, notification changes.
+- **Acceptance Criteria:**
+  - [ ] ViewModel and presentation tests pin the per-state control set, the cancel confirm copy, phase/progress text (known and unknown totals), and the SELECTION_REQUIRED row offering file choice instead of Resume.
+  - [ ] Tab tests or state tests prove the three destinations switch, Settings still pushes from Search, and the bar is absent on Settings.
+  - [ ] The e-ink branch renders static percent text with no animated modifiers and no speed, and the existing e-ink tests still pass.
+  - [ ] A refused folder grant stores no URI and shows a message; a granted pick clears the banner and enables Resume.
+  - [ ] Manual on device: add a LibGen ebook in Search, watch it progress in Downloads, pause and resume it, cancel another behind the confirm, fail one in airplane mode and retry it, then clear finished.
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.ui.downloads.*' --tests 'com.goldrift.librora.ui.*'`
+  - `./gradlew :app:testDebugUnitTest`
+  - `./gradlew :app:assembleDebug`
+
+### - [ ] Step S7.3: TorBox file picker (`step-s7-3-torbox-file-picker`)
+
+- **Goal:** A multi-file audiobook torrent waits on the Downloads screen, the user picks one audio file, and the device download starts.
+- **In Scope:**
+  - Tapping a SELECTION_REQUIRED row re-reads the torrent through `TorBoxJobManager.poll(jobId)`, which re-derives the fresh `TorBoxFileSelection`. A poll that returns Ready (single audio file left) or Failed is handled as those outcomes, not as a picker.
+  - `ui/downloads/TorBoxFilePicker`: a dialog in normal mode, a full-screen page in e-ink (no bottom sheet). It lists each candidate's name and size from `TorBoxFileSelection.candidates` only. Sample, cover and text files never appear; that filtering already lives in `TorBoxFileSelection` and is not redone here.
+  - Picking a candidate calls `TorBoxJobManager.selectFile(jobId, fileId, selection)`. A Ready outcome passes the S7.1 folder gate and then starts the service with that job id, so the runner takes the device-download path. A Failed outcome shows the row's redacted message and refreshes the list.
+  - Closing the picker without a choice leaves the job PAUSED with SELECTION_REQUIRED, unchanged.
+  - No picker ever appears for a single-audio-file torrent; `TorBoxJobManager` already auto-selects it.
+- **Out of Scope:**
+  - Download-all-as-zip and chapter extraction (v2, §3.8), any change to TorBox polling or selection rules, Library-side picking (S8).
+- **Acceptance Criteria:**
+  - [ ] A fake TorBox returning a multi-file selection shows every audio candidate with name and size, and no sample or cover file, and picking the second candidate calls `selectFile` with that id and selection.
+  - [ ] A Ready pick calls the starter once with the job id when the folder is accessible, and never when it is not.
+  - [ ] A Failed pick surfaces the redacted message and leaves the job retryable from its row; closing the picker writes nothing.
+  - [ ] The e-ink picker is a full-screen page with static text and 56dp targets, and the normal-mode picker is a dialog over the same state.
+  - [ ] Manual on device with a TorBox key: add a multi-file AudiobookBay item, wait for the choose-a-file row in Downloads, pick the main audio file, and watch the device download start. On e-ink hardware the picker opens full-screen.
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.ui.downloads.*' --tests 'com.goldrift.librora.data.torbox.*'`
+  - `./gradlew :app:testDebugUnitTest`
+  - `./gradlew :app:assembleDebug`
+
+## Phase 4 and later
 
 Contracts are expanded into the format above just before each phase starts. Until then these are scope outlines.
 
-- [ ] **S7 — Downloads screen.** Goal: active, queued, paused and failed jobs are visible and controllable in both themes. Scope outline: `ui/downloads` over the job flows, progress, pause, cancel, retry, resume after the FGS timeout, notification-denied path, the TorBox file picker for one audio file, and e-ink static percentage. Out of scope: notification redesign.
 - [ ] **S8 — Library.** Import, tags, sort and filter, open, export and delete, plus the result detail screen that S6.4 leaves out.
 - [ ] **S9 — E-ink completion.** Device detection and the screenshot pass, closing the gaps the earlier screens leave.
-- [ ] **S10 — Settings, source health, backup and the in-app updater.** §3.11, §3.12 and the encrypted export/import container.
-- [ ] **S11 — Hardening.** Redaction proof across every persisted field, `allowBackup=false`, TLS, SSRF, legal notices and failure handling (§3.13).
+- [ ] **S10 — Settings, source health, backup and the in-app updater.** §3.11, §3.12 and the encrypted export/import container, plus the onboarding steps beyond legal and e-ink (folder, TorBox key, source toggles).
+- [ ] **S11 — Hardening.** Redaction proof across every persisted field, `allowBackup=false`, TLS, SSRF, legal notices, failure handling (§3.13), and the periodic WorkManager reconciler deferred from S7 (15-minute minimum, reconcile only, never starts the foreground service).
 - [ ] **S12 — Device matrix and contract tests.** §5 fixtures, engine tests, UI tests and the manual matrix.
 - [ ] **S13 — Release.** §3.15 workflow, `latest.json`, checksums, GitHub release and Obtainium instructions.
 
