@@ -310,7 +310,7 @@ Decisions from planning this phase: rows are per Work, with one badge per held a
   - `./gradlew :app:testDebugUnitTest`
   - `./gradlew :app:assembleDebug`
 
-### - [ ] Step S8.2: Library list and Work detail screens (`step-s8-2-library-screens`)
+### - [x] Step S8.2: Library list and Work detail screens (`step-s8-2-library-screens`)
 
 - **Goal:** A user browses held books, filters and sorts them, tags them, and opens, shares or deletes each file from the Work detail.
 - **In Scope:**
