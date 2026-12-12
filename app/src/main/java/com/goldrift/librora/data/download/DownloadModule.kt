@@ -166,5 +166,8 @@ object DownloadModule {
         writer = writer,
     )
 
+    @Provides
+    fun provideNow(): () -> Long = { System.currentTimeMillis() }
+
     private fun partDirectory(context: Context): File = File(context.filesDir, "downloads/parts")
 }
