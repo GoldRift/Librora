@@ -130,6 +130,12 @@ object DownloadModule {
 
     @Provides
     @Singleton
+    fun provideDownloadServiceStarter(
+        @ApplicationContext context: Context,
+    ): DownloadServiceStarter = AndroidDownloadServiceStarter(context)
+
+    @Provides
+    @Singleton
     fun provideDownloadController(
         database: LibroraDatabase,
         settings: LibroraSettings,
@@ -159,6 +165,9 @@ object DownloadModule {
         documents = documents,
         writer = writer,
     )
+
+    @Provides
+    fun provideNow(): () -> Long = { System.currentTimeMillis() }
 
     private fun partDirectory(context: Context): File = File(context.filesDir, "downloads/parts")
 }

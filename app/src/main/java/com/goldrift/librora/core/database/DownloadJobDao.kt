@@ -27,6 +27,9 @@ interface DownloadJobDao {
     @Query("DELETE FROM download_job WHERE id = :jobId")
     suspend fun deleteById(jobId: String)
 
+    @Query("DELETE FROM download_job WHERE state = :state")
+    suspend fun deleteByState(state: DownloadState)
+
     @Query("SELECT * FROM download_job WHERE id = :jobId")
     suspend fun getById(jobId: String): DownloadJob?
 

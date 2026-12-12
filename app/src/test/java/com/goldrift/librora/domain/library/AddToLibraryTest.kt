@@ -118,7 +118,8 @@ class AddToLibraryTest {
     fun aFreshLibGenEbookWritesOneWorkOneAssetOnePrimarySourceAndQueuesAnHttpJob() = runBlocking {
         val outcome = addToLibrary.add(resultOf(md5Item(SourceId.LIBGEN, ADD_MD5)))
 
-        assertEquals(AddOutcome.Queued(DownloadKind.HTTP), outcome)
+        val queued = outcome as AddOutcome.Queued
+        assertEquals(DownloadKind.HTTP, queued.kind)
 
         val work = database.workDao().getAll().single()
         assertEquals("Dune", work.title)
@@ -136,6 +137,7 @@ class AddToLibraryTest {
         assertEquals(SourceId.LIBGEN, source.sourceId)
 
         val job = database.downloadJobDao().getAll().single()
+        assertEquals(job.id, queued.jobId)
         assertEquals(DownloadKind.HTTP, job.kind)
         assertEquals(DownloadState.QUEUED, job.state)
     }

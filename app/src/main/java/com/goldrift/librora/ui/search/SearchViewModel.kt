@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.goldrift.librora.core.model.MediaType
 import com.goldrift.librora.core.model.SourceId
+import com.goldrift.librora.data.download.DownloadServiceStarter
+import com.goldrift.librora.data.download.StorageFolder
 import com.goldrift.librora.data.sources.SearchFilters
 import com.goldrift.librora.data.sources.SourceRegistry
 import com.goldrift.librora.domain.library.AddOutcome
@@ -34,6 +36,8 @@ class SearchViewModel @Inject constructor(
     private val pipeline: SearchPipeline,
     private val library: LibraryAdd,
     registry: SourceRegistry,
+    private val starter: DownloadServiceStarter,
+    private val folder: StorageFolder,
 ) : ViewModel() {
 
     private val availableSources = registry.all().map { it.sourceId }
@@ -101,8 +105,11 @@ class SearchViewModel @Inject constructor(
 
     fun addResult(result: SearchResult) {
         viewModelScope.launch {
-            val notice = library.add(result).toNotice()
-            _state.update { it.copy(notice = notice) }
+            val outcome = library.add(result)
+            if (outcome is AddOutcome.Queued && folder.isAccessible()) {
+                starter.start(outcome.jobId)
+            }
+            _state.update { it.copy(notice = outcome.toNotice()) }
         }
     }
 

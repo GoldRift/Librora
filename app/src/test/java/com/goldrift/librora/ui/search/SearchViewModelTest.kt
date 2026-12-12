@@ -8,6 +8,8 @@ import com.goldrift.librora.data.sources.SearchFilters
 import com.goldrift.librora.data.sources.SourceAdapter
 import com.goldrift.librora.data.sources.SourceResult
 import com.goldrift.librora.data.sources.SourceSearchRequest
+import com.goldrift.librora.data.download.DownloadServiceStarter
+import com.goldrift.librora.data.download.FakeStorageFolder
 import com.goldrift.librora.data.sources.SourceStateRepository
 import com.goldrift.librora.domain.library.AddOutcome
 import com.goldrift.librora.domain.library.AddRefusal
@@ -263,6 +265,67 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun queuedAddWithAccessibleFolderStartsTheServiceOnceWithTheJobId() = runTest(dispatcher) {
+        val fixture = Fixture(
+            FakeSearchAdapter(SourceId.LIBGEN) { SourceResult.Empty },
+            library = FakeLibraryAdd(AddOutcome.Queued(DownloadKind.HTTP, jobId = "job-1")),
+            folderAccessible = true,
+        )
+
+        fixture.viewModel.addResult(resultOf(SourceId.LIBGEN))
+        advanceUntilIdle()
+
+        assertEquals(listOf("job-1"), fixture.starterCalls)
+        assertEquals(SearchNotice.Added, fixture.state().notice)
+    }
+
+    @Test
+    fun remoteOutcomeNeverStartsTheService() = runTest(dispatcher) {
+        val magnet = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"
+        val fixture = Fixture(
+            FakeSearchAdapter(SourceId.ABB) { SourceResult.Empty },
+            library = FakeLibraryAdd(AddOutcome.Remote(magnet = magnet)),
+            folderAccessible = true,
+        )
+
+        fixture.viewModel.addResult(resultOf(SourceId.ABB))
+        advanceUntilIdle()
+
+        assertEquals(emptyList<String?>(), fixture.starterCalls)
+        assertEquals(SearchNotice.Magnet(magnet), fixture.state().notice)
+    }
+
+    @Test
+    fun refusedOutcomeNeverStartsTheService() = runTest(dispatcher) {
+        val fixture = Fixture(
+            FakeSearchAdapter(SourceId.LIBGEN) { SourceResult.Empty },
+            library = FakeLibraryAdd(AddOutcome.Refused(AddRefusal.NO_OCCURRENCE)),
+            folderAccessible = true,
+        )
+
+        fixture.viewModel.addResult(resultOf(SourceId.LIBGEN))
+        advanceUntilIdle()
+
+        assertEquals(emptyList<String?>(), fixture.starterCalls)
+        assertEquals(SearchNotice.Refused, fixture.state().notice)
+    }
+
+    @Test
+    fun queuedAddWithoutAccessibleFolderDoesNotStartTheServiceButStillReportsAdded() = runTest(dispatcher) {
+        val fixture = Fixture(
+            FakeSearchAdapter(SourceId.LIBGEN) { SourceResult.Empty },
+            library = FakeLibraryAdd(AddOutcome.Queued(DownloadKind.HTTP, jobId = "job-1")),
+            folderAccessible = false,
+        )
+
+        fixture.viewModel.addResult(resultOf(SourceId.LIBGEN))
+        advanceUntilIdle()
+
+        assertEquals(emptyList<String?>(), fixture.starterCalls)
+        assertEquals(SearchNotice.Added, fixture.state().notice)
+    }
+
+    @Test
     fun changingMediaScopeAfterASearchRerunsWithTheNewFilter() = runTest(dispatcher) {
         val adapter = FakeSearchAdapter(SourceId.LIBGEN) {
             SourceResult.Success(listOf(md5Item(SourceId.LIBGEN, DUNE_MD5)), 1)
@@ -281,7 +344,14 @@ class SearchViewModelTest {
         assertEquals(setOf(com.goldrift.librora.core.model.MediaType.EBOOK), fixture.state().mediaTypes)
     }
 
-    private class Fixture(vararg adapters: SourceAdapter, val library: FakeLibraryAdd = FakeLibraryAdd()) {
+    private class Fixture(
+        vararg adapters: SourceAdapter,
+        val library: FakeLibraryAdd = FakeLibraryAdd(),
+        folderAccessible: Boolean = false,
+    ) {
+        val starterCalls = mutableListOf<String?>()
+        private val starter = DownloadServiceStarter { jobId -> starterCalls += jobId; true }
+        private val folder = FakeStorageFolder(accessible = folderAccessible)
         private val registry = searchRegistry(*adapters)
 
         val cache = SearchCache(MutableClock())
@@ -293,7 +363,13 @@ class SearchViewModelTest {
             sourceStateRepository = SourceStateRepository(FakeSourceStateDao(emptyList())),
         )
 
-        val viewModel = SearchViewModel(pipeline = pipeline, library = library, registry = registry)
+        val viewModel = SearchViewModel(
+            pipeline = pipeline,
+            library = library,
+            registry = registry,
+            starter = starter,
+            folder = folder,
+        )
 
         fun state(): SearchUiState = viewModel.state.value
 
