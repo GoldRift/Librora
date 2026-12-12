@@ -52,6 +52,13 @@ class ZLibraryParser {
     fun parseSearch(html: String, baseUrl: String): ZLibrarySearchPage {
         val document = Jsoup.parse(html, baseUrl)
         if (document.selectFirst("#searchResultBox") == null) {
+            // A mirror whose search service is down answers a genuine search shell (search form,
+            // ": search on Z-Library" title) with a "temporary unavailable" banner and no result
+            // box. That page arrived and yielded nothing, so the adapter reports it degraded
+            // instead of failing every mirror with a parse error.
+            if (document.title().lowercase(Locale.ROOT).contains(SEARCH_TITLE_MARKER)) {
+                return ZLibrarySearchPage.Unparsed
+            }
             throw ZLibraryParseException("Page is not a Z-Library search page")
         }
 
@@ -191,6 +198,8 @@ class ZLibraryParser {
 
     companion object {
         const val PARSER_VERSION = "1"
+
+        private const val SEARCH_TITLE_MARKER = ": search on z-library"
 
         private val SCHEME_PATTERN = Regex("""^[A-Za-z][A-Za-z0-9+.-]*://""")
         private val WHITESPACE_PATTERN = Regex("\\s+")

@@ -4,6 +4,7 @@ import com.goldrift.librora.core.model.HashType
 import com.goldrift.librora.core.model.MediaType
 import com.goldrift.librora.core.model.SourceId
 import com.goldrift.librora.core.network.HttpResult
+import com.goldrift.librora.core.network.SourceHttpClient
 import com.goldrift.librora.data.sources.SourceAdapter
 import com.goldrift.librora.data.sources.SourceCapability
 import com.goldrift.librora.data.sources.SourceItem
@@ -17,6 +18,12 @@ import java.nio.charset.StandardCharsets
 import java.time.Duration
 import java.util.Locale
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.launch
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
@@ -48,41 +55,93 @@ class LibGenSourceAdapter @Inject constructor(
         if (mirrors.isEmpty()) return SourceResult.Refused("no LibGen mirrors available")
 
         val client = httpClientProvider.forHosts(hostsOf(mirrors))
+
+        // Mirrors are raced, not walked in order: the first mirror can hang or burn its whole
+        // retry budget, and a sequential walk spends the caller's budget on it before the next
+        // mirror is tried. The first usable page wins; the losers are cancelled.
         var lastBlocked: SourceResult.Blocked? = null
         var lastRateLimited: SourceResult.RateLimited? = null
         var lastError: SourceResult.Error? = null
         var lastRefused: SourceResult.Refused? = null
 
-        for (mirror in mirrors) {
-            when (val result = client.get(searchUrl(mirror, request))) {
-                is HttpResult.Success -> {
-                    val page = try {
-                        parser.parseSearch(result.response.body, result.response.url)
-                    } catch (failure: LibGenParseException) {
-                        // Another mirror may serve a layout this parser still understands.
-                        lastError = SourceResult.Error(failure)
-                        continue
+        // Losers run in a detached scope on purpose: a mirror stuck in a blocking HTTP call
+        // cannot be cancelled, and awaiting it would delay the winner's page until its call
+        // timeout. Cancelled losers finish into the buffered channel nobody reads any more.
+        val raceScope = CoroutineScope(currentCoroutineContext() + SupervisorJob())
+        val outcomes = Channel<MirrorSearch>(Channel.UNLIMITED)
+        val jobs = mirrors.map { mirror ->
+            raceScope.launch { outcomes.send(searchMirror(client, mirror, request)) }
+        }
+        try {
+            var remaining = jobs.size
+            while (remaining > 0) {
+                when (val outcome = outcomes.receive()) {
+                    is MirrorSearch.Page -> {
+                        jobs.forEach { it.cancel() }
+                        return when (val page = outcome.page) {
+                            is LibGenSearchPage.Results ->
+                                SourceResult.Success(page.items, request.page)
+
+                            LibGenSearchPage.Empty -> SourceResult.Empty
+                        }
                     }
-                    return when (page) {
-                        is LibGenSearchPage.Results -> SourceResult.Success(page.items, request.page)
-                        LibGenSearchPage.Empty -> SourceResult.Empty
+
+                    is MirrorSearch.Failed -> {
+                        remaining--
+                        when (val failure = outcome.result) {
+                            is SourceResult.Blocked -> lastBlocked = failure
+                            is SourceResult.RateLimited -> lastRateLimited = failure
+                            is SourceResult.Error -> lastError = failure
+                            is SourceResult.Refused -> lastRefused = failure
+                            else -> Unit
+                        }
                     }
                 }
-
-                is HttpResult.Blocked -> lastBlocked = SourceResult.Blocked(result.challenge)
-                is HttpResult.RateLimited -> lastRateLimited = rateLimited(result)
-                is HttpResult.Refused -> lastRefused = refused(result)
-                is HttpResult.Error -> lastError = error(result)
             }
+
+            // Deterministic mapping once every mirror failed: a challenge outranks
+            // throttling, which outranks a broken page, which outranks a refused request.
+            return lastBlocked
+                ?: lastRateLimited
+                ?: lastError
+                ?: lastRefused
+                ?: SourceResult.Refused("no LibGen mirrors available")
+        } finally {
+            jobs.forEach { it.cancel() }
+        }
+    }
+
+    private suspend fun searchMirror(
+        client: SourceHttpClient,
+        mirror: SlumMirror,
+        request: SourceSearchRequest,
+    ): MirrorSearch =
+        try {
+            when (val result = client.get(searchUrl(mirror, request))) {
+                is HttpResult.Success -> try {
+                    MirrorSearch.Page(parser.parseSearch(result.response.body, result.response.url))
+                } catch (failure: LibGenParseException) {
+                    // Another mirror may serve a layout this parser still understands.
+                    MirrorSearch.Failed(SourceResult.Error(failure))
+                }
+
+                is HttpResult.Blocked ->
+                    MirrorSearch.Failed(SourceResult.Blocked(result.challenge))
+
+                is HttpResult.RateLimited -> MirrorSearch.Failed(rateLimited(result))
+                is HttpResult.Refused -> MirrorSearch.Failed(refused(result))
+                is HttpResult.Error -> MirrorSearch.Failed(error(result))
+            }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (failure: Throwable) {
+            MirrorSearch.Failed(SourceResult.Error(failure))
         }
 
-        // Deterministic mapping once every mirror failed: a challenge outranks throttling, which
-        // outranks a broken page, which outranks a refused request.
-        return lastBlocked
-            ?: lastRateLimited
-            ?: lastError
-            ?: lastRefused
-            ?: SourceResult.Refused("no LibGen mirrors available")
+    private sealed interface MirrorSearch {
+        data class Page(val page: LibGenSearchPage) : MirrorSearch
+
+        data class Failed(val result: SourceResult) : MirrorSearch
     }
 
     override suspend fun detail(item: SourceItem): SourceResult {

@@ -44,6 +44,17 @@ Parsing facts for auditing the test literals:
   first counter whose digest has `0xb0` at byte 10 and `0x0b` at byte 11 is `97965`. Its digest is
   `c097568f7f9aee6d8203b00b2289e782d6ae6d99`.
 
+## `diamwall_live_503.html`
+
+Tier: DiamWall 503 JavaScript proof-of-work page, live capture. Same tier as
+`diamwall_503.html`; this file exists so detector, parser and solver stay pinned to the page
+mirrors serve now, not only to the 2026-12-05 capture.
+
+Source: live `GET https://z-lib.gd/s/harry%20potter`, 9592 bytes, captured 2026-12-12 with the
+app user agent. Nothing was trimmed; the file is byte-for-byte the response body. The pinned
+seed, comparison index and solver answer are verified by independent SHA-1 computation in
+`LiveDiamWallCaptureTest`.
+
 ## `diamwall_v2.html`
 
 Tier: DiamWall browser-only page. Live hosts answer this tier with status 517. It cannot be solved

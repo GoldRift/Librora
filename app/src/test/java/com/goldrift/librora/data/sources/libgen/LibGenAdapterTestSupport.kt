@@ -56,12 +56,13 @@ internal fun libGenHttpClientProvider(transport: HttpTransport): LibGenHttpClien
         classifier = libGenClassifier(),
         transport = transport,
         sleep = {},
+        validationDispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
     )
 
 internal class LibGenTransport(
-    private val route: (HttpRequest) -> HttpResponse,
+    private val route: suspend (HttpRequest) -> HttpResponse,
 ) : HttpTransport {
-    val requests: MutableList<String> = mutableListOf()
+    val requests: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
 
     override suspend fun execute(request: HttpRequest): HttpResponse {
         requests += request.url

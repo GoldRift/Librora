@@ -12,7 +12,14 @@ import com.goldrift.librora.data.sources.SourceResolutionTarget
 import com.goldrift.librora.data.sources.SourceResult
 import com.goldrift.librora.data.sources.SourceSearchRequest
 import com.goldrift.librora.data.sources.mirror.SlumMirror
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -44,6 +51,64 @@ class LibGenSourceAdapterTest {
 
         assertEquals(listOf("https://libgen.li/index.php?req=dune"), transport.requests)
         assertTrue(result is SourceResult.Success)
+    }
+
+    @Test
+    fun searchRacesMirrorsSoASlowFirstMirrorDoesNotBurnTheBudget() = runTest {
+        val transport = LibGenTransport { request ->
+            when (request.url) {
+                "https://libgen.bz/index.php?req=dune" -> {
+                    delay(10_000)
+                    libGenResponse(request.url, body = libGenFixture("search_li.html"))
+                }
+
+                "https://libgen.li/index.php?req=dune" ->
+                    libGenResponse(request.url, body = libGenFixture("search_li.html"))
+
+                else -> error("Unexpected request ${request.url}")
+            }
+        }
+        val adapter = adapter(listOf(LIBGEN_BZ, LIBGEN_LI), transport)
+
+        val result = adapter.search(SourceSearchRequest(query = "dune"))
+
+        assertEquals(10, (result as SourceResult.Success).items.size)
+        assertTrue(
+            "search consumed ${testScheduler.currentTime}ms of virtual time",
+            testScheduler.currentTime < 10_000,
+        )
+    }
+
+    @Test
+    fun searchReturnsTheWinnerWhileALoserIsStuckInABlockingCall() = runBlocking {
+        val latch = CountDownLatch(1)
+        val transport = LibGenTransport { request ->
+            when (request.url) {
+                "https://libgen.bz/index.php?req=dune" -> {
+                    // A blocking call cannot be cancelled; the race must not await it.
+                    latch.await(15, TimeUnit.SECONDS)
+                    libGenResponse(request.url, body = libGenFixture("search_li.html"))
+                }
+
+                "https://libgen.li/index.php?req=dune" ->
+                    libGenResponse(request.url, body = libGenFixture("search_li.html"))
+
+                else -> error("Unexpected request ${request.url}")
+            }
+        }
+        val adapter = adapter(listOf(LIBGEN_BZ, LIBGEN_LI), transport)
+
+        val pending = async(Dispatchers.Default) {
+            adapter.search(SourceSearchRequest(query = "dune"))
+        }
+        try {
+            val result = withTimeoutOrNull(5_000) { pending.await() }
+
+            assertEquals(10, (result as? SourceResult.Success)?.items?.size)
+        } finally {
+            latch.countDown()
+            pending.cancel()
+        }
     }
 
     @Test

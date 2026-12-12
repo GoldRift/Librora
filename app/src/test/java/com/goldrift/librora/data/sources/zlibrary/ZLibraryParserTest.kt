@@ -95,6 +95,23 @@ class ZLibraryParserTest {
     }
 
     @Test
+    fun aDegradedSearchShellWithoutResultBoxIsUnparsedNotAPageRefusal() {
+        // The live degraded page (2026-12-12): search form and title intact, the result box
+        // replaced by a "temporary unavailable" banner.
+        val degraded = parser.parseSearch(
+            """
+            <html><head><title>dune: search on Z-Library</title></head><body>
+            <form id="searchForm" action="javascript:void(0);"></form>
+            <div class="alert">Search service temporary unavailable!</div>
+            </body></html>
+            """.trimIndent(),
+            "https://z-lib.gd/s/dune",
+        )
+
+        assertEquals(ZLibrarySearchPage.Unparsed, degraded)
+    }
+
+    @Test
     fun parsesTheBookPage() {
         val detail = parser.parseDetail(
             zLibraryFixture("book.html"),
