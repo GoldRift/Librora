@@ -37,6 +37,41 @@ data class LibraryUiState(
     val availableTags: List<Tag>,
 )
 
+enum class LibraryMessage { FILE_NOT_FOUND, NO_APP_CAN_OPEN }
+
+enum class LibraryFolderMessage { REFUSED }
+
+internal fun libraryMessageText(message: LibraryMessage): String = when (message) {
+    LibraryMessage.FILE_NOT_FOUND -> "File not found"
+    LibraryMessage.NO_APP_CAN_OPEN -> "No app can open this file"
+}
+
+data class LibraryAssetDetail(
+    val assetId: String,
+    val format: AssetFormat,
+    val mediaType: MediaType,
+    val localState: LocalState,
+    val statusText: String,
+    val sizeBytes: Long?,
+    val sourceLabels: List<String>,
+    val canOpenShare: Boolean,
+    val magnetUri: String?,
+    val showInDownloads: Boolean,
+)
+
+data class LibraryWorkDetail(
+    val workId: String,
+    val title: String,
+    val author: String?,
+    val narrator: String?,
+    val description: String?,
+    val language: String?,
+    val publisher: String?,
+    val year: Int?,
+    val tags: List<Tag>,
+    val assets: List<LibraryAssetDetail>,
+)
+
 internal fun libraryAssetStatusText(state: LocalState): String = when (state) {
     LocalState.REMOTE -> "Not downloaded"
     LocalState.QUEUED -> "Queued"
