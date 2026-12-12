@@ -56,6 +56,11 @@ object DownloadModule {
 
     @Provides
     @Singleton
+    fun providePickedDocuments(@ApplicationContext context: Context): PickedDocuments =
+        AndroidPickedDocuments(context.contentResolver)
+
+    @Provides
+    @Singleton
     fun provideCoverFetcher(): CoverFetcher = OkHttpCoverFetcher()
 
     @Provides
