@@ -283,7 +283,7 @@ The Library tab is a placeholder (`ui/library/LibraryScreen.kt`). Room already h
 
 Decisions from planning this phase: rows are per Work, with one badge per held asset; there are two detail screens (a live Search result detail and a Room-only Library Work detail); export is the share sheet; delete removes the SAF file and the rows; covers shown on the detail screens only come from a copy saved in a `covers/` subfolder of the library folder when the book is added to the library (HTTPS fetch at add time, badge fallback, grayscale in e-ink), so a held book shows its cover offline too; import has two halves, a picker copy-in first and a folder scan that claims files, with the startup reconciler stopping its orphan deletion in the scan step. No schema migration: imported Works carry `metadataSource = "IMPORT"` and no `AssetSource` row. The encrypted backup remains S10.
 
-### - [ ] Step S8.1: Library state, tags, delete and file-operation seams (`step-s8-1-library-state`)
+### - [x] Step S8.1: Library state, tags, delete and file-operation seams (`step-s8-1-library-state`)
 
 - **Goal:** Held books reach a pure UI state with sort, filter and tags, and delete/open/share exist as tested seams before any screen is built.
 - **In Scope:**
