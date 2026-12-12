@@ -11,6 +11,7 @@ import com.goldrift.librora.core.model.LocalState
 import androidx.annotation.StringRes
 import com.goldrift.librora.R
 import com.goldrift.librora.core.model.MediaType
+import com.goldrift.librora.domain.library.ImportOutcome
 
 enum class LibrarySort { TITLE, AUTHOR, YEAR, RECENT }
 
@@ -42,6 +43,18 @@ data class LibraryUiState(
 enum class LibraryMessage { FILE_NOT_FOUND, NO_APP_CAN_OPEN }
 
 enum class LibraryFolderMessage { REFUSED }
+
+sealed interface LibraryImportState {
+    data class Importing(val current: Int, val total: Int) : LibraryImportState
+    data class Report(val lines: List<String>) : LibraryImportState
+}
+
+internal fun importOutcomeLine(outcome: ImportOutcome): String = when (outcome) {
+    is ImportOutcome.Imported -> "${outcome.fileName}: Imported"
+    is ImportOutcome.Linked -> "${outcome.fileName}: Linked"
+    is ImportOutcome.AlreadyHeld -> "${outcome.fileName}: Already in library"
+    is ImportOutcome.Refused -> "${outcome.fileName}: ${outcome.reason}"
+}
 
 @StringRes
 internal fun libraryMessageRes(message: LibraryMessage): Int = when (message) {

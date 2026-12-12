@@ -1,5 +1,6 @@
 package com.goldrift.librora.ui.library
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.goldrift.librora.core.database.Asset
@@ -22,6 +23,7 @@ import com.goldrift.librora.data.download.LibraryFileActions
 import com.goldrift.librora.data.download.StorageFolder
 import com.goldrift.librora.data.settings.LibroraSettings
 import com.goldrift.librora.domain.library.DeleteFromLibrary
+import com.goldrift.librora.domain.library.LibraryImport
 import com.goldrift.librora.domain.library.LibraryTags
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -49,6 +51,7 @@ data class LibraryViewModelState(
     val folderMessage: LibraryFolderMessage? = null,
     val message: LibraryMessage? = null,
     val einkGrayscaleCovers: Boolean = true,
+    val importState: LibraryImportState? = null,
 )
 
 private data class LibraryFilters(
@@ -88,6 +91,7 @@ class LibraryViewModel @Inject constructor(
     private val fileActions: LibraryFileActions,
     private val documents: DocumentProbe,
     private val coverStore: CoverStore,
+    private val importer: LibraryImport,
     settings: LibroraSettings,
 ) : ViewModel() {
 
@@ -97,6 +101,7 @@ class LibraryViewModel @Inject constructor(
     private val messageState = MutableStateFlow<LibraryMessage?>(null)
     private val selectedWorkId = MutableStateFlow<String?>(null)
     private val grayscaleState = MutableStateFlow(true)
+    private val importStateFlow = MutableStateFlow<LibraryImportState?>(null)
     private val coverFetchAttempted = mutableSetOf<String>()
 
     init {
@@ -124,9 +129,11 @@ class LibraryViewModel @Inject constructor(
 
     val state: StateFlow<LibraryViewModelState> = combine(
         combine(data, filters, revision) { d, f, _ -> d to f },
-        combine(folderMessageState, messageState) { folderMessage, message -> folderMessage to message },
+        combine(folderMessageState, messageState, importStateFlow) { folderMessage, message, importState ->
+            Triple(folderMessage, message, importState)
+        },
         grayscaleState,
-    ) { (d, f), (folderMessage, message), grayscale ->
+    ) { (d, f), (folderMessage, message, importState), grayscale ->
         // An unknown or unused tag id filters nothing, per the S8.2 acceptance criteria.
         val usedTagIds = d.workTags.map { it.tagId }.toSet()
         val effectiveTagId = f.tagId?.takeIf { it in usedTagIds }
@@ -153,6 +160,7 @@ class LibraryViewModel @Inject constructor(
             folderMessage = folderMessage,
             message = message,
             einkGrayscaleCovers = grayscale,
+            importState = importState,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryViewModelState())
 
@@ -258,6 +266,22 @@ class LibraryViewModel @Inject constructor(
 
     fun dismissMessage() {
         messageState.value = null
+    }
+
+    fun importUris(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            val lines = mutableListOf<String>()
+            uris.forEachIndexed { index, uri ->
+                importStateFlow.value = LibraryImportState.Importing(current = index + 1, total = uris.size)
+                lines += importOutcomeLine(importer.import(uri))
+            }
+            importStateFlow.value = LibraryImportState.Report(lines.toList())
+        }
+    }
+
+    fun dismissImportReport() {
+        if (importStateFlow.value is LibraryImportState.Report) importStateFlow.value = null
     }
 
     fun addTagByName(workId: String, name: String) {

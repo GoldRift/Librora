@@ -59,6 +59,17 @@ import com.goldrift.librora.core.design.LibroraShapes
 import com.goldrift.librora.core.design.LocalEinkEnabled
 import com.goldrift.librora.core.model.MediaType
 
+internal val SUPPORTED_IMPORT_MIME_TYPES = arrayOf(
+    "application/epub+zip",
+    "application/pdf",
+    "audio/mp4",
+    "audio/mpeg",
+    "audio/flac",
+    "audio/ogg",
+    "audio/wav",
+    "audio/aac",
+)
+
 internal enum class LibraryEmptyKind { EMPTY, NO_MATCHES }
 
 // No works at all wins over any filter (an unused tag id is also ignored by the VM,
@@ -83,6 +94,9 @@ fun LibraryRoute(
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let { viewModel.onFolderPicked(it.toString()) }
     }
+    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) viewModel.importUris(uris)
+    }
     LibraryScreen(
         state = state,
         onQueryChange = viewModel::onQueryChange,
@@ -92,6 +106,8 @@ fun LibraryRoute(
         onPickFolder = { folderPicker.launch(null) },
         onDismissFolderMessage = viewModel::dismissFolderMessage,
         onDismissMessage = viewModel::dismissMessage,
+        onImportFiles = { importPicker.launch(SUPPORTED_IMPORT_MIME_TYPES) },
+        onDismissImportReport = viewModel::dismissImportReport,
         onWorkClick = onWorkClick,
         modifier = modifier,
     )
@@ -108,6 +124,8 @@ fun LibraryScreen(
     onPickFolder: () -> Unit,
     onDismissFolderMessage: () -> Unit,
     onDismissMessage: () -> Unit,
+    onImportFiles: () -> Unit,
+    onDismissImportReport: () -> Unit,
     onWorkClick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -122,6 +140,8 @@ fun LibraryScreen(
             onPickFolder = onPickFolder,
             onDismissFolderMessage = onDismissFolderMessage,
             onDismissMessage = onDismissMessage,
+            onImportFiles = onImportFiles,
+            onDismissImportReport = onDismissImportReport,
             onWorkClick = onWorkClick,
             modifier = modifier,
         )
@@ -165,6 +185,8 @@ fun LibraryScreen(
             onPickFolder = onPickFolder,
             onDismissFolderMessage = onDismissFolderMessage,
             onDismissMessage = onDismissMessage,
+            onImportFiles = onImportFiles,
+            onDismissImportReport = onDismissImportReport,
             onWorkClick = onWorkClick,
             modifier = Modifier
                 .fillMaxSize()
@@ -187,6 +209,8 @@ private fun EinkLibraryLayout(
     onPickFolder: () -> Unit,
     onDismissFolderMessage: () -> Unit,
     onDismissMessage: () -> Unit,
+    onImportFiles: () -> Unit,
+    onDismissImportReport: () -> Unit,
     onWorkClick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -218,6 +242,8 @@ private fun EinkLibraryLayout(
                 onPickFolder = onPickFolder,
                 onDismissFolderMessage = onDismissFolderMessage,
                 onDismissMessage = onDismissMessage,
+                onImportFiles = onImportFiles,
+                onDismissImportReport = onDismissImportReport,
                 onWorkClick = onWorkClick,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
@@ -237,6 +263,8 @@ private fun LibraryLazyContent(
     onPickFolder: () -> Unit,
     onDismissFolderMessage: () -> Unit,
     onDismissMessage: () -> Unit,
+    onImportFiles: () -> Unit,
+    onDismissImportReport: () -> Unit,
     onWorkClick: (String) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(16.dp),
@@ -327,6 +355,32 @@ private fun LibraryLazyContent(
                     }
                 }
             }
+        }
+
+        if (state.folderAccessible) {
+            item(key = "import_files") {
+                LibroraOutlinedButton(
+                    text = stringResource(R.string.library_import_files),
+                    onClick = onImportFiles,
+                )
+            }
+        }
+
+        when (val importState = state.importState) {
+            is LibraryImportState.Importing -> item(key = "import_state") {
+                Text(
+                    text = stringResource(R.string.library_importing, importState.current, importState.total),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            is LibraryImportState.Report -> item(key = "import_state") {
+                LibraryImportReportBlock(
+                    lines = importState.lines,
+                    onDismiss = onDismissImportReport,
+                    eink = eink,
+                )
+            }
+            null -> Unit
         }
 
         if (!state.folderAccessible || state.folderMessage == LibraryFolderMessage.REFUSED) {
@@ -608,6 +662,45 @@ private fun LibraryMessageBlock(
                     contentDescription = stringResource(R.string.search_notice_dismiss),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun LibraryImportReportBlock(
+    lines: List<String>,
+    onDismiss: () -> Unit,
+    eink: Boolean,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = if (eink) MaterialTheme.shapes.small else MaterialTheme.shapes.large,
+        color = if (eink) {
+            MaterialTheme.colorScheme.background
+        } else {
+            MaterialTheme.colorScheme.secondaryContainer
+        },
+        contentColor = if (eink) {
+            MaterialTheme.colorScheme.onBackground
+        } else {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        },
+        border = if (eink) BorderStroke(1.dp, MaterialTheme.colorScheme.outline) else null,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            lines.forEach { line ->
+                Text(text = line, style = MaterialTheme.typography.bodyMedium)
+            }
+            LibraryTextButton(
+                text = stringResource(R.string.downloads_dismiss),
+                onClick = onDismiss,
+                eink = eink,
+            )
         }
     }
 }

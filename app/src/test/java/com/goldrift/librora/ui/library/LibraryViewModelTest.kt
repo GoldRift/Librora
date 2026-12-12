@@ -2,6 +2,7 @@ package com.goldrift.librora.ui.library
 
 import android.app.Application
 import android.content.Context
+import android.net.Uri
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -35,8 +36,11 @@ import com.goldrift.librora.data.download.LibraryFileActions
 import com.goldrift.librora.data.download.NetworkPolicy
 import com.goldrift.librora.data.settings.LibroraSettings
 import com.goldrift.librora.domain.library.DeleteFromLibrary
+import com.goldrift.librora.domain.library.ImportOutcome
+import com.goldrift.librora.domain.library.LibraryImport
 import com.goldrift.librora.domain.library.LibraryTags
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -522,6 +526,75 @@ class LibraryViewModelTest {
     }
 
     @Test
+    fun importReportListsThreeFilesInPickOrderAndClearsOnDismiss() = runBlocking {
+        val fake = FakeLibraryImport(
+            mapOf(
+                "content://pick/a" to ImportOutcome.Imported("Dune.epub"),
+                "content://pick/b" to ImportOutcome.AlreadyHeld("Neuromancer.epub"),
+                "content://pick/c" to ImportOutcome.Refused("notes.zip", "Unsupported file type: .zip"),
+            ),
+        )
+        val vm = viewModel(fakeImport = fake)
+
+        vm.importUris(
+            listOf(
+                Uri.parse("content://pick/a"),
+                Uri.parse("content://pick/b"),
+                Uri.parse("content://pick/c"),
+            ),
+        )
+
+        val report = withTimeout(5_000) {
+            vm.state.first { it.importState is LibraryImportState.Report }
+        }.importState as LibraryImportState.Report
+        assertEquals(
+            listOf(
+                "Dune.epub: Imported",
+                "Neuromancer.epub: Already in library",
+                "notes.zip: Unsupported file type: .zip",
+            ),
+            report.lines,
+        )
+        assertEquals(
+            listOf("content://pick/a", "content://pick/b", "content://pick/c"),
+            fake.calls,
+        )
+
+        vm.dismissImportReport()
+        assertNull(withTimeout(5_000) { vm.state.first { it.importState == null } }.importState)
+    }
+
+    @Test
+    fun importShowsImportingProgressBeforeReport() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val fake = FakeLibraryImport(
+            mapOf(
+                "content://pick/a" to ImportOutcome.Imported("Dune.epub"),
+                "content://pick/b" to ImportOutcome.Linked("Neuromancer.epub"),
+            ),
+            gate = gate,
+        )
+        val vm = viewModel(fakeImport = fake)
+
+        vm.importUris(listOf(Uri.parse("content://pick/a"), Uri.parse("content://pick/b")))
+
+        val importing = withTimeout(5_000) {
+            vm.state.first { it.importState is LibraryImportState.Importing }
+        }.importState as LibraryImportState.Importing
+        assertEquals(1, importing.current)
+        assertEquals(2, importing.total)
+
+        gate.complete(Unit)
+        val report = withTimeout(5_000) {
+            vm.state.first { it.importState is LibraryImportState.Report }
+        }.importState as LibraryImportState.Report
+        assertEquals(
+            listOf("Dune.epub: Imported", "Neuromancer.epub: Linked"),
+            report.lines,
+        )
+    }
+
+    @Test
     fun grayscaleSettingReachesLibraryState() = runBlocking {
         val vm = viewModel()
         assertTrue(withTimeout(5_000) { vm.state.first { it.einkGrayscaleCovers } }.einkGrayscaleCovers)
@@ -533,7 +606,7 @@ class LibraryViewModelTest {
     private fun LibraryDetailUiState.readyDetail(): LibraryWorkDetail? =
         (this as? LibraryDetailUiState.Ready)?.detail
 
-    private fun viewModel(): LibraryViewModel {
+    private fun viewModel(fakeImport: LibraryImport = FakeLibraryImport(emptyMap())): LibraryViewModel {
         val writer = FakeDocumentWriter()
         return LibraryViewModel(
             database = database,
@@ -544,6 +617,7 @@ class LibraryViewModelTest {
             fileActions = actions,
             documents = documents,
             coverStore = coverStore,
+            importer = fakeImport,
             settings = settings,
         )
     }
@@ -608,6 +682,19 @@ class LibraryViewModelTest {
         override suspend fun deleteFor(url: String) {
             deleteCalls += url
             uris.remove(url)
+        }
+    }
+
+    private class FakeLibraryImport(
+        private val outcomesByUri: Map<String, ImportOutcome>,
+        private val gate: CompletableDeferred<Unit>? = null,
+    ) : LibraryImport {
+        val calls = mutableListOf<String>()
+
+        override suspend fun import(uri: Uri): ImportOutcome {
+            calls += uri.toString()
+            gate?.await()
+            return outcomesByUri.getValue(uri.toString())
         }
     }
 
