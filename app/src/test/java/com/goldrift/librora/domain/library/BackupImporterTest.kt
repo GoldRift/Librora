@@ -19,7 +19,10 @@ import com.goldrift.librora.core.model.HashType
 import com.goldrift.librora.core.model.LocalState
 import com.goldrift.librora.core.model.MediaType
 import com.goldrift.librora.core.model.SourceId
+import com.goldrift.librora.data.download.DownloadReconciler
 import com.goldrift.librora.data.download.FakeDocumentWriter
+import com.goldrift.librora.data.download.FakeDocuments
+import com.goldrift.librora.data.download.FileSystemDownloadFiles
 import com.goldrift.librora.data.download.SafeDocumentResult
 import com.goldrift.librora.data.download.StorageFolder
 import com.goldrift.librora.data.settings.AppearanceMode
@@ -199,6 +202,33 @@ class BackupImporterTest {
         assertTrue(snapshot.legalNoticeAccepted)
         assertNull(snapshot.downloadFolderUri)
         assertEquals(BackupMode.METADATA_ONLY, snapshot.backupMode)
+        assertTempDirEmpty()
+    }
+
+    @Test
+    fun metadataOnlyImportOfReadyAssetWithForeignUriIsMarkedMissingOnReconcile() = runBlocking {
+        val metadata = baseMetadata(BackupMode.METADATA_ONLY)
+        metadata.getAsJsonArray("works").add(workObj("work-1", "Dune"))
+        metadata.getAsJsonArray("assets").add(
+            assetObj("asset-1", "work-1", "EBOOK:MD5:" + MD5_ONE, MD5_ONE, "content://library/asset-1/book.epub"),
+        )
+
+        val report = importer().import(containerBytes(metadata, emptyMap()).inputStream())
+
+        assertFalse(report.refused)
+        val imported = database.assetDao().getById("asset-1")!!
+        assertEquals(LocalState.READY, imported.localState)
+        assertEquals("content://library/asset-1/book.epub", imported.localUri)
+
+        DownloadReconciler(
+            database = database,
+            files = FileSystemDownloadFiles(temporaryFolder.newFolder("parts")),
+            folder = folder,
+            documents = FakeDocuments(),
+            now = { 1700000000000L },
+        ).reconcile()
+
+        assertEquals(LocalState.MISSING, database.assetDao().getById("asset-1")!!.localState)
         assertTempDirEmpty()
     }
 
