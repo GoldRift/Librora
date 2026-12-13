@@ -454,4 +454,25 @@ class SettingsScreenTest : ScreenshotCaptureTestBase() {
         composeRule.onNodeWithText("Download and install").assertExists()
         composeRule.onNodeWithText("Download and install").performClick()
         assertEquals(1, calls)
-    }}
+    }
+
+    @Test
+    fun sourcesAndCreditsDialogPinsThirdPartyUnaffiliatedAndHostsNoContent() {
+        setSettings(SettingsUiState())
+        composeRule.onNodeWithText("Sources and credits").performScrollTo().performClick()
+        composeRule.onNodeWithText("LibGen, Z-Library, and AudiobookBay are third-party sources.", substring = true).assertExists()
+        composeRule.onNodeWithText("Librora is not affiliated with them.", substring = true).assertExists()
+        composeRule.onNodeWithText("Librora does not host or serve content from any source.", substring = true).assertExists()
+    }
+
+    @Test
+    fun licensesDialogPinsTitleAndLicenseLines() {
+        setSettings(SettingsUiState())
+        composeRule.onNodeWithText("Open-source licenses").performScrollTo().performClick()
+        composeRule.onAllNodesWithText("Open-source licenses").assertCountEquals(2)
+        composeRule.onNodeWithText("OkHttp: Apache License 2.0.", substring = true).assertExists()
+        composeRule.onNodeWithText("Jsoup: MIT License.", substring = true).assertExists()
+        composeRule.onNodeWithText("Coil: Apache License 2.0.", substring = true).assertExists()
+        composeRule.onNodeWithText("Hilt and Dagger: Apache License 2.0.", substring = true).assertExists()
+    }
+}
