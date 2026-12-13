@@ -8,7 +8,6 @@ import com.goldrift.librora.core.network.HttpRequest
 import com.goldrift.librora.core.network.HttpResponse
 import com.goldrift.librora.core.network.HttpTransport
 import com.goldrift.librora.core.network.SourceUrlValidator
-import com.goldrift.librora.data.sources.zlibrary.DiamWallChallengeParser
 import java.net.InetAddress
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
@@ -97,8 +96,9 @@ class JsBridgeTest {
 
     @Test
     fun powSha1SolveThroughJsReturnsLiteralCounter() = runBlocking {
-        val fixture = javaClass.getResourceAsStream("/fixtures/zlibrary/diamwall_503.html")!!.bufferedReader().use { it.readText() }
-        val challenge = DiamWallChallengeParser().parse(fixture)!!
+        // Seed/index literals the captured 503 page carries (see DiamWallPowSolverTest).
+        val seed = "AD6778374B6B57852650BB5783467A6652CF4C94"
+        val index = 10
         val transport = FakeTransport { req -> HttpResponse(req.url, 200, emptyMap(), "ok") }
         val script = """
             async function search(req) {
@@ -110,7 +110,7 @@ class JsBridgeTest {
         val result = runtime(transport).call(
             context(script),
             "search",
-            mapOf("seed" to challenge.seed, "index" to challenge.comparisonByteIndex),
+            mapOf("seed" to seed, "index" to index),
         )
         val map = asMap(result)
         assertEquals("AD6778374B6B57852650BB5783467A6652CF4C9497965", map["counter"])

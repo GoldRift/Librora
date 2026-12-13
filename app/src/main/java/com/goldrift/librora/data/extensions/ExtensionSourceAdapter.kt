@@ -85,7 +85,11 @@ class ExtensionSourceAdapter(
         return call("search", jsRequest) { raw ->
             when (raw) {
                 is List<*> -> if (raw.isEmpty()) SourceResult.Empty else buildItemsResult(raw, request.page)
-                is Map<*, *> -> outcomeResult(raw)
+                // A page that arrived but yielded no readable cards is degraded, not empty:
+                // SearchOrchestrator turns Success(empty) into SourceDegraded.
+                is Map<*, *> -> if ((raw as? Map<*, *>)?.get("outcome") == "degraded") {
+                    SourceResult.Success(emptyList(), request.page)
+                } else outcomeResult(raw)
                     ?: SourceResult.Error(IllegalStateException("JS search must return an array or outcome object"))
                 else -> noUsableResult()
             }
@@ -237,7 +241,13 @@ class ExtensionSourceAdapter(
             return SourceResult.Refused("resolved torrent hashes disagree")
         }
         val hash = fromInfoHash ?: fromMagnet ?: return SourceResult.Refused("resolved torrent hash missing")
-        return SourceResult.Resolved(SourceResolution.Torrent(hash, "magnet:?xt=urn:btih:" + hash))
+        // Preserve the source's display name: rebuild via MagnetUri from the dn parameter the
+        // source supplied (validated above against the hash), dropping any other parameters.
+        val dn = (magnetRaw as? String)?.split("&")?.firstOrNull { it.startsWith("dn=") }?.substring(3)
+            ?.let { java.net.URLDecoder.decode(it, Charsets.UTF_8.name()) }
+        val magnet = dn?.let { com.goldrift.librora.core.model.MagnetUri.btih(hash, it) }
+            ?: "magnet:?xt=urn:btih:" + hash
+        return SourceResult.Resolved(SourceResolution.Torrent(hash, magnet))
     }
 
     // Outcome keys are checked before item/download interpretation, in bridge-then-outcome order.

@@ -1,15 +1,13 @@
-package com.goldrift.librora.data.sources.abb
+package com.goldrift.librora.core.model
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-class AbbMagnetTest {
-    private val parser = AbbParser()
-
+class MagnetUriTest {
     @Test
     fun buildsTheMagnetWithALowercaseHashAndAnEncodedTitle() {
-        val magnet = parser.buildMagnet(
+        val magnet = MagnetUri.btih(
             "0123456789ABCDEF0123456789ABCDEF01234567",
             """AC/DC "Live" + Ünïcødé & more""",
         )
@@ -23,8 +21,8 @@ class AbbMagnetTest {
 
     @Test
     fun rejectsAHashThatIsNotFortyHexCharacters() {
-        assertNull(parser.buildMagnet("not-a-hash", "Test Book"))
-        assertNull(parser.buildMagnet("0123456789abcdef0123456789abcdef0123456", "Test Book"))
-        assertNull(parser.buildMagnet("0123456789abcdef0123456789abcdef0123456g", "Test Book"))
+        assertNull(MagnetUri.btih("not-a-hash", "Test Book"))
+        assertNull(MagnetUri.btih("0123456789abcdef0123456789abcdef0123456", "Test Book"))
+        assertNull(MagnetUri.btih("0123456789abcdef0123456789abcdef0123456g", "Test Book"))
     }
 }

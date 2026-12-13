@@ -330,7 +330,7 @@ async function search(req) {
     }
     if (parsed.kind === "results") return parsed.items;
     if (parsed.kind === "empty") return [];
-    if (parsed.kind === "unparsed") return [];
+    if (parsed.kind === "unparsed") return { outcome: "degraded", message: "Z-Library search page yielded no readable cards" };
     lastError = { outcome: "error", message: parsed.message || "Z-Library search parse failed" };
   }
   if (lastBlocked) return lastBlocked;

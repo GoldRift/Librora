@@ -15,9 +15,9 @@ import com.goldrift.librora.data.sources.SourceCapability
 import com.goldrift.librora.data.sources.SourceResolution
 import com.goldrift.librora.data.sources.SourceResolutionTarget
 import com.goldrift.librora.data.sources.SourceResult
-import com.goldrift.librora.data.sources.libgen.LibGenTransport
-import com.goldrift.librora.data.sources.libgen.libGenFixture
-import com.goldrift.librora.data.sources.libgen.libGenResponse
+import com.goldrift.librora.core.network.HttpResponse
+import com.goldrift.librora.data.extensions.FakeSeedTransport
+import com.goldrift.librora.data.extensions.seedFixtureText
 import java.time.Duration
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -55,8 +55,8 @@ class SourceDownloadRequestSourceTest {
     @Test
     fun aLibGenJobBecomesARequestWithTheMirrorLinkAndTheLibraryName() = runBlocking {
         val seeded = seedSourceJob(database)
-        val transport = LibGenTransport { request ->
-            libGenResponse(request.url, body = libGenFixture("detail_li.html"))
+        val transport = FakeSeedTransport { request ->
+            HttpResponse(request.url, 200, emptyMap(), seedFixtureText("libgen/detail_li.html"))
         }
         val source = source(libGenDownloadAdapter(transport))
 
@@ -70,7 +70,7 @@ class SourceDownloadRequestSourceTest {
         )
         assertEquals("Frank Herbert - Dune (1965) [e0d1e178].epub", request.fileName)
         assertEquals(27_585_735L, request.expectedSize)
-        assertEquals(listOf(LIBGEN_EDITION_URL), transport.requests)
+        assertEquals(listOf(LIBGEN_EDITION_URL), transport.urls())
         assertEquals(seeded.job, database.downloadJobDao().getById(seeded.job.id))
     }
 

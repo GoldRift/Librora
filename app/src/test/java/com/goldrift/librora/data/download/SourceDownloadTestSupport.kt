@@ -18,11 +18,8 @@ import com.goldrift.librora.data.sources.SourceRegistry
 import com.goldrift.librora.data.sources.SourceResolutionTarget
 import com.goldrift.librora.data.sources.SourceResult
 import com.goldrift.librora.data.sources.SourceSearchRequest
+import com.goldrift.librora.data.extensions.seedExtensionAdapter
 import com.goldrift.librora.data.sources.SourceStateRepository
-import com.goldrift.librora.data.sources.libgen.LibGenMirrorSource
-import com.goldrift.librora.data.sources.libgen.LibGenSourceAdapter
-import com.goldrift.librora.data.sources.libgen.libGenHttpClientProvider
-import com.goldrift.librora.data.sources.libgen.libGenMirror
 
 internal const val LIBGEN_MD5 = "e0d1e178d828288622b7ee6b8dc4dfbe"
 internal const val LIBGEN_EDITION_URL = "https://libgen.li/edition.php?id=317043"
@@ -107,11 +104,8 @@ internal suspend fun seedSourceJob(
     return SeededSourceJob(work = work, asset = asset, job = job)
 }
 
-internal fun libGenDownloadAdapter(transport: HttpTransport): LibGenSourceAdapter =
-    LibGenSourceAdapter(
-        mirrorSource = LibGenMirrorSource { listOf(libGenMirror("https://libgen.li")) },
-        httpClientProvider = libGenHttpClientProvider(transport),
-    )
+internal fun libGenDownloadAdapter(transport: HttpTransport): SourceAdapter =
+    seedExtensionAdapter(SourceId.LIBGEN, transport)
 
 internal fun sourceRegistry(
     database: LibroraDatabase,

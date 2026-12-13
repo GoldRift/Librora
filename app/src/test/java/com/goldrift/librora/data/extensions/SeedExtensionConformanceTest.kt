@@ -472,13 +472,14 @@ class SeedExtensionConformanceTest {
             sourceUrl = "https://www.audiobookbay.lu/abss/lorhd-of-the-rings-complete-tolkien-works-jrr-tolkien/",
         )
 
-        // Host adapter re-derives the magnet from the info hash alone, without dn.
+        // Host adapter rebuilds the magnet from the hash and the dn the source supplied.
         val viaAdapter = harness.adapter.resolveTorrent(target)
         assertEquals(
             SourceResult.Resolved(
                 SourceResolution.Torrent(
                     infoHash = "6caa5c5a3e593c51d8a1ff836a5155b6302024e8",
-                    magnetUri = "magnet:?xt=urn:btih:6caa5c5a3e593c51d8a1ff836a5155b6302024e8",
+                    magnetUri = "magnet:?xt=urn:btih:6caa5c5a3e593c51d8a1ff836a5155b6302024e8" +
+                        "&dn=Lord%20of%20the%20Rings%20%28Complete%20Tolkien%20works%29%20-%20J.R.R%20Tolkien",
                 ),
             ),
             viaAdapter,

@@ -12,9 +12,9 @@ import com.goldrift.librora.data.sources.SourceAdapter
 import com.goldrift.librora.data.sources.SourceCapability
 import com.goldrift.librora.data.sources.SourceResolution
 import com.goldrift.librora.data.sources.SourceResult
-import com.goldrift.librora.data.sources.libgen.LibGenTransport
-import com.goldrift.librora.data.sources.libgen.libGenFixture
-import com.goldrift.librora.data.sources.libgen.libGenResponse
+import com.goldrift.librora.core.network.HttpResponse
+import com.goldrift.librora.data.extensions.FakeSeedTransport
+import com.goldrift.librora.data.extensions.seedFixtureText
 import com.goldrift.librora.data.torbox.TORBOX_KEY
 import com.goldrift.librora.data.torbox.TorBoxServer
 import com.goldrift.librora.data.torbox.failureEnvelope
@@ -74,8 +74,8 @@ class DispatchDownloadRequestSourceTest {
     @Test
     fun anHttpJobIsResolvedFromItsSourceAndTorBoxIsNotCalled() = runBlocking {
         val seeded = seedSourceJob(database)
-        val transport = LibGenTransport { request ->
-            libGenResponse(request.url, body = libGenFixture("detail_li.html"))
+        val transport = FakeSeedTransport { request ->
+            HttpResponse(request.url, 200, emptyMap(), seedFixtureText("libgen/detail_li.html"))
         }
         val server = TorBoxServer()
 

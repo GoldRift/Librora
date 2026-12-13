@@ -1,44 +1,42 @@
 package com.goldrift.librora.domain.search
 
+import android.app.Application
 import com.goldrift.librora.core.model.SourceId
+import com.goldrift.librora.core.network.HttpResponse
+import com.goldrift.librora.data.extensions.FakeSeedTransport
+import com.goldrift.librora.data.extensions.seedExtensionAdapter
 import com.goldrift.librora.data.sources.SourceHealth
 import com.goldrift.librora.data.sources.SourceRegistry
 import com.goldrift.librora.data.sources.SourceStateRepository
 import com.goldrift.librora.data.sources.healthStatus
-import com.goldrift.librora.data.sources.zlibrary.InMemorySourceStateDao
-import com.goldrift.librora.data.sources.zlibrary.ZLibraryMirrorSource
-import com.goldrift.librora.data.sources.zlibrary.ZLibrarySourceAdapter
-import com.goldrift.librora.data.sources.zlibrary.ZLibraryTransport
-import com.goldrift.librora.data.sources.zlibrary.zLibraryHttpClientProvider
-import com.goldrift.librora.data.sources.zlibrary.zLibraryMirror
-import com.goldrift.librora.data.sources.zlibrary.zLibraryResponse
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 import kotlinx.coroutines.flow.toList
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
- * Proves the degraded verdict survives the real Z-Library adapter, so the search screen can report
- * an unreadable page instead of claiming the source found nothing.
+ * Proves the degraded verdict survives the real (seed extension) Z-Library adapter, so the
+ * search screen can report an unreadable page instead of claiming the source found nothing.
  */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], application = Application::class)
 class ZLibraryDegradedSearchTest {
     @Test
-    fun anUnreadableZLibraryPageReachesTheCallerAsDegraded() = runTest {
-        val repository = SourceStateRepository(InMemorySourceStateDao())
-        val unreadableTransport = ZLibraryTransport { request ->
-            zLibraryResponse(
-                request.url,
-                body = """<html><body><div id="searchResultBox"><z-bookcard></z-bookcard></div></body></html>""",
+    fun anUnreadableZLibraryPageReachesTheCallerAsDegraded() = runBlocking {
+        val repository = SourceStateRepository(FakeSourceStateDao(emptyList()))
+        val transport = FakeSeedTransport { request ->
+            HttpResponse(
+                request.url, 200, emptyMap(),
+                """<html><body><div id="searchResultBox"><z-bookcard></z-bookcard></div></body></html>""",
             )
         }
-        val adapter = ZLibrarySourceAdapter(
-            mirrorSource = ZLibraryMirrorSource { listOf(zLibraryMirror("https://z-lib.gd")) },
-            httpClientProvider = zLibraryHttpClientProvider(unreadableTransport),
-            sourceStateRepository = repository,
-        )
+        val adapter = seedExtensionAdapter(SourceId.ZLIBRARY, transport)
         val registry = SourceRegistry(setOf(adapter), repository)
         val pipeline = SearchPipeline(
             registry = registry,
@@ -62,22 +60,19 @@ class ZLibraryDegradedSearchTest {
             SourceHealth.DEGRADED,
             repository.getAll().single { it.sourceId == SourceId.ZLIBRARY }.healthStatus,
         )
+        Unit
     }
 
     @Test
-    fun aGenuinelyEmptyZLibraryPageIsDoneRatherThanDegraded() = runTest {
-        val repository = SourceStateRepository(InMemorySourceStateDao())
-        val emptyTransport = ZLibraryTransport { request ->
-            zLibraryResponse(
-                request.url,
-                body = """<html><body><div id="searchResultBox"></div></body></html>""",
+    fun aGenuinelyEmptyZLibraryPageIsDoneRatherThanDegraded() = runBlocking {
+        val repository = SourceStateRepository(FakeSourceStateDao(emptyList()))
+        val transport = FakeSeedTransport { request ->
+            HttpResponse(
+                request.url, 200, emptyMap(),
+                """<html><body><div id="searchResultBox"></div></body></html>""",
             )
         }
-        val adapter = ZLibrarySourceAdapter(
-            mirrorSource = ZLibraryMirrorSource { listOf(zLibraryMirror("https://z-lib.gd")) },
-            httpClientProvider = zLibraryHttpClientProvider(emptyTransport),
-            sourceStateRepository = repository,
-        )
+        val adapter = seedExtensionAdapter(SourceId.ZLIBRARY, transport)
         val registry = SourceRegistry(setOf(adapter), repository)
         val pipeline = SearchPipeline(
             registry = registry,
@@ -100,5 +95,6 @@ class ZLibraryDegradedSearchTest {
             SourceHealth.UNKNOWN,
             repository.getAll().single { it.sourceId == SourceId.ZLIBRARY }.healthStatus,
         )
+        Unit
     }
 }
