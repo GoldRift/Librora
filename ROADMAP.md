@@ -481,14 +481,181 @@ Decisions from planning this phase: there is no device detection and no Auto mod
   - `./gradlew :app:testDebugUnitTest`
   - `./gradlew :app:assembleDebug`
 
-## Phase 6 and later
+## Phase 6 — S10: Settings, onboarding completion, backup and the in-app updater
+
+Storage for almost every setting already exists in `LibroraSettings`, `TorBoxApiKeyStore` already saves and clears the only secret, `SearchCache.clear()` exists, and the S7/S8 ViewModel, route-launcher and report patterns are in place. What is missing is every surface that reads those values: `SettingsScreen` shows only the e-ink toggle and the legal row, `LibroraApp` collects only `einkEnabled` and `legalNoticeAccepted`, onboarding has no folder or TorBox step, and there is no backup or updater code at all.
+
+Decisions from planning this phase:
+
+- No source UI in S10. The plan is to switch to extension-based sources and remove the current adapter stack, so building a Sources screen, mirror management, an ABB base URL field or onboarding source toggles now would be thrown away. Existing adapters, `SourceState` storage and the mirror catalogue stay untouched and keep working. Extension-based sources become a future phase after S13 (see Phase 7 and later), expanded just-in-time like S11 to S13.
+- Backup is a plain ZIP container with no encryption and no passphrase. This supersedes the encrypted container in section 2 and section 3.13 for now: nothing exported is secret, because the TorBox API key is never exported, and the container stays readable with any ZIP tool. Export and import offer three radio modes: metadata only (default), files only, or both. Metadata merges by `contentKey` under the rules in S10.4, which resolve the open item in section 10 for this phase.
+- Dead stored settings are deleted, following the S9.1 `EinkMode.AUTO` precedent: `einkAlwaysOn`, `accentColor`, `requestTimeoutSeconds`, `retryCount`, `downloadNotificationsEnabled` and the unused `mirrorOrder` copy in `LibroraSettings` (the live mirror preferences are `MirrorPreferencesRepository` in the same DataStore). Legacy stored values for deleted keys are simply never read. Appearance (light/dark/system) and dynamic color get wired, the grayscale-covers toggle lands (its plumbing is already live), and Advanced keeps only Clear search cache. There is no log-export UI because no log system exists.
+- Onboarding stays one scroll page and gains a library folder section and an optional TorBox key section. Neither blocks Accept: only the legal notice gates entry, exactly as today.
+- The updater follows section 3.12: a daily foreground check, a badge on the Search Settings gear, a Settings dialog, and "updates are not supported" on debug builds. Real signing arrives in S13, so steps here prove everything else against fakes.
+
+New screens and changed screens re-record their affected Roborazzi goldens in the step that changes them (the S9.3 precedent). Dark-theme goldens still wait for S12.
+
+### - [ ] Step S10.1: Settings plumbing, theme wiring and dead-setting deletions (`step-s10-1-settings-plumbing`)
+
+- **Goal:** Every surviving stored setting reaches the app: appearance and dynamic color drive the theme, dead settings are gone, and Settings has a tested ViewModel before its screen is rebuilt.
+- **In Scope:**
+  - `LibroraSettings` loses `einkAlwaysOn`, `accentColor`, `requestTimeoutSeconds`, `retryCount`, `downloadNotificationsEnabled` and `mirrorOrder`: snapshot fields, flows, setters, keys and the mirror-order encode/decode helpers are removed, and the tests for them are deleted with the assertions, not weakened. `backupIncludeFiles` stays until S10.4 replaces it with the backup mode. No migration reads the deleted keys, so a stored legacy value is inert.
+  - Appearance resolution is a pure function in `core/design` (mode plus system-in-dark-theme plus e-ink gives dark or not), and `LibroraApp` collects the settings snapshot and passes resolved `darkTheme` and stored `dynamicColor` into `LibroraTheme`. E-ink still wins inside the theme and `useDynamicColor` still forces dynamic color off in e-ink; the existing system-bar icon behaviour is unchanged.
+  - `TorBoxKeyTester` in `data/torbox`: a fakeable seam that tests a candidate key without persisting it, by running one TorBox list call through a `TorBoxClient` built with that candidate. `Ok` and a redacted refusal message are the outcomes; a blank candidate is refused without a call.
+  - `ui/settings/SettingsViewModel` (`@HiltViewModel`, created in `LibroraApp` beside the Search, Downloads and Library ViewModels and passed into `LibroraNavHost`, the established pattern): state combines the settings snapshot, `TorBoxApiKeyStore.hasKey` and folder accessibility with the S8.2 revision-bump pattern. Actions write through the existing setters and cover e-ink, grayscale covers, appearance, dynamic color, download concurrency (1 to 3, already clamped), Wi-Fi-only, TorBox test-and-save and clear (through the tester and key store), folder remember, clear completed (through `DownloadController.clearFinished()`) and clear search cache (through `SearchCache.clear()`).
+  - `SettingsScreen` is rewired to the ViewModel state with the same two visible sections it has today (Display with the e-ink toggle, About with the legal row), so no control in this step is dead and S10.2 owns the new sections.
+- **Out of Scope:**
+  - New Settings sections and the folder picker UI (S10.2), onboarding (S10.3), backup (S10.4, S10.5), updater state and UI (S10.6, S10.7), any change to `MirrorPreferencesRepository` or the source adapters.
+- **Acceptance Criteria:**
+  - [ ] Grep proof: no reference to `einkAlwaysOn`, `accentColor`, `requestTimeoutSeconds`, `retryCount`, `downloadNotificationsEnabled` or `mirrorOrder` remains in `app/src/main` or `app/src/test` outside `MirrorPreferencesRepository`'s own keys, and `LibroraSettingsTest` still pins defaults and round-trips for every surviving field.
+  - [ ] Resolver tests pin literals for light, dark and system under both system states, and e-ink resolving to the e-ink scheme path regardless of mode.
+  - [ ] ViewModel tests with fakes: e-ink and grayscale toggles write ON/OFF to the settings fake, appearance and dynamic-color writes land, test-and-save with an `Ok` tester persists the key and with a refused tester persists nothing and surfaces the literal message, clear removes the key, clear-completed and clear-cache each call their fake exactly once.
+  - [ ] The Settings screen still renders its e-ink toggle and legal row through the ViewModel, the existing screenshot goldens pass unchanged, and `assembleDebug` resolves the new ViewModel binding.
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.data.settings.*' --tests 'com.goldrift.librora.core.design.*' --tests 'com.goldrift.librora.ui.settings.*' --tests 'com.goldrift.librora.data.torbox.*'`
+  - `./gradlew :app:testDebugUnitTest`
+  - `./gradlew :app:assembleDebug`
+
+### - [ ] Step S10.2: Settings screen (`step-s10-2-settings-screen`)
+
+- **Goal:** Settings becomes the one control surface section 3.11 describes, minus the source sections cut for the extension pivot and the backup/updater sections that land in S10.5 and S10.7.
+- **In Scope:**
+  - `SettingsRoute` (the Downloads/Library route pattern) hosts the OpenDocumentTree folder launcher and passes state down; `SettingsScreen` becomes state-driven (a `SettingsUiState` plus callbacks, no ViewModel inside) so the S9 screenshot fixtures can render it directly.
+  - Sections, in order: TorBox (masked key field with show/hide, Test and save disabled while blank or testing, saved state with Clear behind a confirm dialog when a key exists, redacted error text), Downloads (concurrency segmented 1/2/3, Wi-Fi-only switch, storage folder row with Choose/Change and accessible-or-not supporting text, Clear completed calling `clearFinished()` with no confirm, the Downloads-screen precedent), Display (the existing e-ink toggle, grayscale covers switch with copy stating it applies in e-ink mode, Appearance segmented Light/Dark/System disabled while e-ink is on, Dynamic color switch disabled in e-ink), Advanced (Clear search cache with a transient confirmation), and About (version row from the generated `BuildConfig` version values, enabling build-config generation in `app/build.gradle.kts` if it is not already emitted; the existing legal notice row; a sources-and-credits dialog naming LibGen, Z-Library, AudiobookBay and the open-slum.org catalogue as unaffiliated third parties; an open-source licenses dialog listing the direct dependencies from `gradle/libs.versions.toml` with their licenses as static string resources).
+  - The TorBox field always starts empty: a saved key is never read back into the UI, and test-and-save follows the S10.1 tester contract in both this screen and onboarding.
+  - E-ink presentation follows the Search/Downloads/Library pattern in the same composables: static rows, 56dp targets, simple dialogs only, no animated modifiers. All new copy goes to `res/values/strings.xml`.
+- **Out of Scope:**
+  - The Backup and Updates sections (S10.5, S10.7; no dead buttons land here), source toggles, health and mirror rows (cut above), onboarding (S10.3), any settings storage change beyond S10.1.
+- **Acceptance Criteria:**
+  - [ ] ViewModel and presentation tests pin the per-section controls: appearance and dynamic-color controls report disabled in e-ink state and enabled outside it, the folder row offers Choose when unset and Change when accessible, Test and save is disabled for a blank key, and a refused folder pick stores nothing and shows the refusal message while a granted pick clears it.
+  - [ ] A tester `Ok` from the field saves the key and swaps the section to its saved state; a refusal keeps the field text, shows the redacted message and leaves `hasKey` false; Clear behind its confirm removes the key.
+  - [ ] Clear completed and Clear search cache each invoke their S10.1 fake once from the rendered actions.
+  - [ ] Settings screenshot goldens are re-recorded for the new screen in normal and e-ink, each showing literal section content (TorBox, Downloads, Display, Advanced, About) rather than a blank frame, and verification is green without recording.
+  - [ ] Manual on device: switch appearance light/dark/system and dynamic color and confirm the theme follows live; toggle grayscale covers and confirm a held book's detail cover changes only in e-ink; test a bad TorBox key (refused, nothing saved) and a good key (saved, then cleared).
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.ui.settings.*' --tests 'com.goldrift.librora.ui.screenshot.*'`
+  - `./gradlew :app:testDebugUnitTest`
+  - `./gradlew :app:verifyRoborazziDebug`
+  - `./gradlew :app:assembleDebug`
+
+### - [ ] Step S10.3: Onboarding completion (`step-s10-3-onboarding-completion`)
+
+- **Goal:** First run offers the library folder and the optional TorBox key on the existing single page, without blocking entry on either.
+- **In Scope:**
+  - `ui/onboarding/OnboardingViewModel` (`@HiltViewModel`, created in `LibroraApp` beside the other ViewModels): e-ink toggle writes, folder state from `StorageFolder` (tree URI present, accessible, remember result, revision bump after a pick), and the TorBox candidate field with test-and-save and clear through the S10.1 tester and `TorBoxApiKeyStore`. Picks and saves persist immediately, so killing the app mid-onboarding keeps them for the next launch.
+  - The onboarding route wrapper hosts the OpenDocumentTree launcher (the Downloads pattern); `OnboardingScreen` stays state-driven for screenshots. Section order on the single scroll page: Display (existing e-ink toggle), Legal notice (existing), Library folder (Choose library folder action while unset or inaccessible, stored confirmation once accessible, copy stating the folder can be chosen or changed later in Settings and Downloads, refusal message on a refused pick), TorBox API key (optional; masked field plus Test and save while no key is saved, saved state plus Clear when one is, copy stating it can be added later in Settings). The expressive and e-ink variants both gain the two sections; no source toggles appear.
+  - Accept and continue is unchanged: it records legal acceptance only and works with no folder picked and no key saved. The Downloads folder banner and the Search magnet fallback remain the safety nets, exactly as today.
+- **Out of Scope:**
+  - Multi-step wizard navigation, source toggles (cut above), Settings (S10.2 owns the same TorBox and folder controls there), any change to when onboarding shows (still until legal acceptance).
+- **Acceptance Criteria:**
+  - [ ] ViewModel tests: Accept with neither folder nor key still records legal acceptance; a granted folder pick stores the URI and reports accessible, a refused pick stores nothing and reports the refusal; TorBox test-and-save matches the Settings contract (Ok saves, refusal persists nothing); the e-ink toggle writes through.
+  - [ ] Onboarding screenshot goldens are re-recorded in normal and e-ink with the folder and TorBox sections visible in their literal no-folder/no-key copy, and verification is green without recording.
+  - [ ] Manual on device on a fresh install: tap Accept with nothing picked and confirm the Downloads banner still offers the folder picker; relaunch into onboarding, pick the folder and confirm the banner is gone; paste a bad TorBox key and confirm the refusal with nothing saved, then a good key (or skip) and Accept into Search.
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.ui.onboarding.*' --tests 'com.goldrift.librora.ui.screenshot.*'`
+  - `./gradlew :app:testDebugUnitTest`
+  - `./gradlew :app:verifyRoborazziDebug`
+  - `./gradlew :app:assembleDebug`
+
+### - [ ] Step S10.4: Backup container, export and import (`step-s10-4-backup-domain`)
+
+- **Goal:** A user can export the library metadata, the held files, or both into one plain ZIP, and import any of the three back by merging on `contentKey`, with no data written for a malformed file.
+- **In Scope:**
+  - `BackupMode` (METADATA_ONLY, FILES_ONLY, BOTH) is persisted in `LibroraSettings` as a stored string defaulting to METADATA_ONLY, replacing `backupIncludeFiles`, which is deleted with its tests; a legacy stored boolean is never read. The mode is the export dialog's radio choice in S10.5, not an import setting: import always does what the container actually holds.
+  - Container: a streaming ZIP written entry by entry. `metadata.json` (present in METADATA_ONLY and BOTH) carries `formatVersion` 1, `exportedAt`, `mode`, and arrays for works, assets, asset sources, tags, work tags and source states, a settings object holding every surviving snapshot field except `downloadFolderUri` and the backup mode itself, and a files array mapping each included asset's `contentKey` to its opaque entry name (`files/0001.<ext>`, numbered in export order) and the `LibraryFilename.create` name the file carries. File entries hold the bytes of READY assets that have a stored document. Excluded always: download jobs, the TorBox torrent cache, search history (an unused table), cover documents, `.part` files, the folder URI, and the TorBox key (the exporter takes no key store, so exclusion is structural). Every exported string field (titles, source URLs, last errors) passes through `Redactor` at write time. `AssetSourceDao` gains `getAll()` so export can read asset sources without a Flow.
+  - Export (`domain/library`): streams the ZIP to a caller-supplied `OutputStream`. A READY asset whose document cannot be opened is skipped and named in the export report; the export still succeeds for metadata modes, and FILES_ONLY with zero files written is refused. The report carries the mode, row counts and skipped file names.
+  - Import: the incoming stream is copied to an app-private temp file first (the importer temp-file pattern), then the manifest is validated (supported `formatVersion`, decodable shape) before anything is written; a malformed or unsupported container is refused with zero Room writes and zero folder writes, and the temp file is deleted on every outcome. With files present (FILES_ONLY or BOTH), an inaccessible library folder refuses the whole import before any write; metadata-only import never needs the folder.
+  - Files-only import reuses the S8.4 importer core: it gains an `InputStream`-plus-name entry point (the picker path keeps its behaviour and tests) and each file entry is claimed through it, so hashing, dedupe and Linked/AlreadyHeld outcomes are the importer's, reported per file name.
+  - Both-mode import places files before merging metadata: an entry whose `contentKey` already exists in Room is skipped without a folder write (already held), otherwise the entry streams to a temp file and into the folder through `SafeDocumentWriter` under the manifest `fileName`, recording the placed URI per `contentKey`. A missing entry or failed placement restores that asset as REMOTE with no URI and is reported per file.
+  - Metadata merge runs in one Room transaction under these rules: (1) a Work whose id is absent is inserted verbatim, a Work whose id exists keeps the existing row; (2) an asset matched by `contentKey` keeps the existing asset row entirely, a new asset is inserted with its backup id unless that id collides with a different `contentKey`, in which case it gets a new UUID (the `contentKey` never changes), with the placed URI in BOTH mode, the verbatim backup URI and state in METADATA_ONLY mode, and REMOTE with no URI for an unplaced BOTH asset; (3) a backup Work that gains no new asset because all of its assets matched existing assets under a different Work is not inserted, and its tag assignments union onto that existing Work instead; (4) asset sources union by `(sourceId, sourceRef)` per asset, missing rows inserted with `isPrimary` false against existing assets and verbatim against new ones, so the existing primary is never displaced; colliding row ids are regenerated; (5) tags insert by id, a tag whose name already exists under a different id (case-insensitive) maps to the existing tag, and work-tag assignments union with insert-ignore; (6) source states upsert by source id; (7) incoming `sourceUrl` and `lastError` values pass through `Redactor` again on import. Settings from the manifest apply only after the transaction commits. A transaction failure deletes any just-placed documents (best effort) and refuses the import.
+  - Import and export reports are literal outcome lines in the Library import report style (per file or title, placed/held/missing/refused), consumed by S10.5.
+- **Out of Scope:**
+  - Any encryption or passphrase (cut above), the Settings backup UI (S10.5), restoring download jobs or the folder grant, cover documents, automatic export, cloud or share destinations beyond the UI's file pickers.
+- **Acceptance Criteria:**
+  - [ ] Export tests on known rows: the ZIP's `metadata.json` parses to literal fixture works, assets, sources, tags and settings (folder URI absent), a READY asset's entry bytes equal the fixture document bytes, and the archive text contains neither the fixture TorBox key, a fixture presigned URL, nor a fixture download-job error message.
+  - [ ] Round-trip: export METADATA_ONLY from one in-memory database and import into an empty one; every table matches the fixture rows literally (ids and the one primary preserved), the imported settings carry the fixture appearance and concurrency with no folder URI, and the jobs table stays empty.
+  - [ ] Merge tests pin the rules with literals: an existing `contentKey` keeps its asset and gains only the missing source and tag, a cross-device backup Work with all assets matched is not duplicated and its tags land on the existing Work, a tag name collision maps to the existing tag id, and exactly one primary survives per asset.
+  - [ ] Both-mode tests with a fake writer: a new asset's URI becomes the placed document URI, an already-held `contentKey` causes no writer call, a missing entry restores REMOTE with a null URI, and a Room failure after placement deletes the placed document.
+  - [ ] Files-only import through a fake importer core reports Imported then AlreadyHeld for a repeated container, and a files-carrying import with an inaccessible folder is refused with zero writes while a metadata-only import under the same conditions succeeds.
+  - [ ] A non-ZIP stream, an unsupported `formatVersion`, and garbage `metadata.json` are each refused with zero Room rows, zero writer calls and no temp files left behind.
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.domain.library.*' --tests 'com.goldrift.librora.data.settings.*' --tests 'com.goldrift.librora.data.download.*'`
+  - `./gradlew :app:testDebugUnitTest`
+  - `./gradlew :app:assembleDebug`
+
+### - [ ] Step S10.5: Backup Settings UI (`step-s10-5-backup-ui`)
+
+- **Goal:** The S10.4 container is reachable from Settings: choose a mode, export to a picked file, import a picked file, and read the literal report.
+- **In Scope:**
+  - The Settings Backup section (added by this step, after Downloads): the three-mode radio bound to the persisted `BackupMode`, an Export button and an Import button. The Settings route hosts a CreateDocument launcher for export (ZIP mime type, suggested name built from the mode and an injected clock date) and an OpenDocument launcher for import; the ViewModel streams through the S10.4 exporter/importer seams (export to the resolver output stream, import from the resolver input stream) and exposes exporting/importing state plus the report.
+  - Import shows a confirm dialog first stating that import merges by book identity and keeps existing books, then runs; the finished report lists the S10.4 outcome lines until dismissed (the Library import report pattern). A files-carrying container picked while the folder is inaccessible surfaces the S10.4 refusal with copy pointing at the Downloads folder row in the same section; the domain refusal is authoritative either way.
+  - Export failures (unwritable destination, zero files in FILES_ONLY) and import refusals show redacted messages; nothing is written to Room for a refused import.
+  - E-ink: the same section and dialogs statically, simple dialogs only, 56dp targets.
+- **Out of Scope:**
+  - Passphrase UI (no encryption), automatic or scheduled export, backup to a folder instead of a single picked file, any change to the S10.4 format or merge rules.
+- **Acceptance Criteria:**
+  - [ ] ViewModel tests with fake exporter/importer: selecting a radio mode persists it and the export call receives it, a successful export writes to the fake stream and reports counts, an import surfaces the fake report's literal lines in order and dismiss clears them, and a refused import leaves the state with the refusal line and no other change.
+  - [ ] Route tests or state tests prove the folder gate copy appears for a files-mode import with no accessible folder and not for metadata-only.
+  - [ ] Settings screenshot goldens are re-recorded with the Backup section in normal and e-ink, showing the literal radio labels, and verification is green without recording.
+  - [ ] Manual on device: export Metadata only and open the ZIP to confirm `metadata.json` is readable; export Both with one downloaded book, clear the app data, pick the folder, import the same file and confirm the book is READY and opens; import it again and confirm the report says already held with no duplicate.
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.ui.settings.*' --tests 'com.goldrift.librora.domain.library.*' --tests 'com.goldrift.librora.ui.screenshot.*'`
+  - `./gradlew :app:testDebugUnitTest`
+  - `./gradlew :app:verifyRoborazziDebug`
+  - `./gradlew :app:assembleDebug`
+
+### - [ ] Step S10.6: Updater core: manifest, checker and persistence (`step-s10-6-updater-core`)
+
+- **Goal:** The fixed `latest.json` is fetched, validated exactly as section 3.12 requires, and a newer release is persisted as pending under the daily-check rules, with no UI yet.
+- **In Scope:**
+  - `core/updater` gains the manifest model and pure validator: an `https` URL on `github.com` under `/GoldRift/Librora/releases/download/`, a positive size, a SHA-256 of exactly 64 hex characters (stored lowercase), and a `MAJOR.MINOR.PATCH` version with minor and patch below 100 whose computed `versionCode` (`major * 10000 + minor * 100 + patch`, section 3.12) equals the manifest `versionCode`. Anything else is malformed and dropped, never repaired.
+  - A dedicated updater transport seam (one fetch of a URL to bytes plus content length) with a production OkHttp client that follows redirects only to `github.com` and `objects.githubusercontent.com` (the host allowlist is a pure, tested predicate applied to every redirect target), sends no cookies, and uses the shared timeouts. The scraper clients and their allowlist are untouched.
+  - `InstalledVersionProvider` seam supplying the installed version name, version code and whether this build may self-update (release build of `com.goldrift.librora` only, section 3.12; the production implementation reads the package manager and the build type, enabling build-config generation if needed).
+  - `UpdateChecker` (injectable clock, transport, settings): `check(manual)` returns Unsupported without any network call on an unsupported build; an automatic check inside 24 hours of the last attempt returns the persisted pending state without fetching, while a manual check always fetches. A fetched manifest at or below the installed `versionCode` clears any pending update; a newer one persists the pending manifest. Every attempt records the check time, a failed automatic check keeps the previous pending update, and a failed manual check surfaces a redacted failure. Pending manifest JSON, last-check time and the badge-seen `versionCode` persist as new `LibroraSettings` fields (the existing `automaticUpdateCheck` setting gates automatic checks at the call sites in S10.7).
+  - A badged-state read for the UI: update available means a pending manifest exists whose `versionCode` differs from the seen one.
+- **Out of Scope:**
+  - Downloading or installing the APK (S10.7), the Settings Updates section, the gear badge, the automatic-check call site, release signing and the real `latest.json` (S13).
+- **Acceptance Criteria:**
+  - [ ] Parser tests pin one valid literal manifest field by field and reject each malformation with no partial value: non-https, foreign host, wrong path prefix, zero and negative size, short and non-hex SHA-256, minor or patch at 100, and a `versionCode` that does not equal the formula.
+  - [ ] Checker tests with a fake transport and clock: a newer manifest persists pending and badges, an equal or older manifest clears pending, a second automatic check inside 24 hours makes no fetch and the check at exactly 24 hours fetches, a manual check inside the window fetches, an automatic failure keeps the old pending while a manual failure surfaces the literal redacted message, and an unsupported build returns Unsupported with zero fetches.
+  - [ ] Redirect-allowlist tests pin the predicate: `github.com` and `objects.githubusercontent.com` pass, a look-alike host and a non-https URL fail.
+  - [ ] Settings tests pin round-trips for the pending manifest, last-check time and seen version code, and `assembleDebug` resolves the new bindings.
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.core.updater.*' --tests 'com.goldrift.librora.data.settings.*'`
+  - `./gradlew :app:testDebugUnitTest`
+  - `./gradlew :app:assembleDebug`
+
+### - [ ] Step S10.7: Updater installer and UI (`step-s10-7-updater-installer`)
+
+- **Goal:** A pending update downloads into a `PackageInstaller` session with size and SHA-256 checked while streaming, the system installer confirms it, and the user sees the badge, the dialog and honest progress in both modes.
+- **In Scope:**
+  - Manifest: `REQUEST_INSTALL_PACKAGES` permission and `UpdaterInstallReceiver` (not exported), which maps installer statuses to outcomes: pending user action launches the system confirmation intent, success clears the pending manifest and marks the version seen, every other status surfaces as a failure with a redacted message.
+  - `ApkInstaller` over a fakeable session port (create session, open write, fsync, commit with a `PendingIntent`, abandon): streams the APK from the S10.6 transport straight into the session (no second disk copy), counts bytes and hashes in the same pass, and abandons without committing on a content-length or size mismatch, a SHA-256 mismatch, or any IO failure. The commit intent is mutable on API 31+ (section 3.12). Progress reports streamed bytes against the manifest size. When `canRequestPackageInstalls()` is false the outcome is needs-permission and no session is created.
+  - `LibroraApplication` launches one automatic check at process start when `automaticUpdateCheck` is on (the existing reconciler/catalogue launch pattern); the checker singleton also exposes the badge flow the Search gear reads.
+  - Settings gains the Updates section: automatic-check switch, status line (installed version, or unsupported-build text with no controls on debug builds), Check now (manual, bypasses the interval, failures shown), and an Update available row when pending exists. The update dialog shows version, formatted size and scrollable notes, then Download and install with progress (determinate by whole percent normally; static percent text in e-ink), Cancel abandoning the session, and, when install permission is missing, a primary action opening `ACTION_MANAGE_UNKNOWN_APP_SOURCES` through a route-level launcher seam. Opening the dialog marks the pending version seen, which clears the badge.
+  - The Search Settings gear shows a badge while the badge flow is true (a dot in normal mode, a static bordered dot in e-ink, no animation either way), driven by a new `SearchUiState` field the Search ViewModel fills from the checker.
+- **Out of Scope:**
+  - Silent install (the system confirmation is always shown), resuming an interrupted APK download, multiple APKs or ABI splits, Obtainium changes, and the signed release that makes a real install possible (S13).
+- **Acceptance Criteria:**
+  - [ ] Installer tests with a fake session port and fake transport: a size mismatch and a SHA-256 mismatch each abandon and never commit, a matching stream commits exactly once with the expected package name and a mutable fill-in intent on the recorded call, the needs-permission outcome creates no session, and progress callbacks report the literal streamed byte counts.
+  - [ ] Receiver mapping tests pin each status (pending user action, success clearing pending and marking seen through the settings fake, failure and unknown statuses surfacing their messages).
+  - [ ] ViewModel tests: opening the dialog marks the version seen and clears the badge flow, Check now surfaces a manual failure line, unsupported builds expose no check or install actions, and the install-permission state renders the settings action instead of Download.
+  - [ ] Search presentation tests pin the gear badge present and absent from the badge state in both modes, and Settings/Search screenshot goldens are re-recorded for the badge and Updates states with verification green without recording.
+  - [ ] Manual on device (limited until S13 signs a release): the debug build shows "updates are not supported" and makes no network call on Check now; with automatic check on and the network in airplane mode, startup leaves no pending update and no crash; with a pending manifest injected by a test build, the dialog streams progress to the system confirmation and abandoning it leaves the installed version untouched.
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.core.updater.*' --tests 'com.goldrift.librora.ui.settings.*' --tests 'com.goldrift.librora.ui.search.*' --tests 'com.goldrift.librora.ui.screenshot.*'`
+  - `./gradlew :app:testDebugUnitTest`
+  - `./gradlew :app:verifyRoborazziDebug`
+  - `./gradlew :app:assembleDebug`
+
+## Phase 7 and later
 
 Contracts are expanded into the format above just before each phase starts. Until then these are scope outlines. Screenshots exist from S9; S12 adds the dark-theme and missing-state goldens.
 
-- [ ] **S10 — Settings, source health, backup and the in-app updater.** §3.11, §3.12 and the encrypted export/import container, plus the onboarding steps beyond legal and e-ink (folder, TorBox key, source toggles). The S10 Settings step also lands the grayscale-covers toggle and wires or deletes the stored `einkAlwaysOn` flag.
-- [ ] **S11 — Hardening.** Redaction proof across every persisted field, `allowBackup=false`, TLS, SSRF, legal notices, failure handling (§3.13), and the periodic WorkManager reconciler deferred from S7 (15-minute minimum, reconcile only, never starts the foreground service).
+- [ ] **Extension-based sources.** Replaces the section 3.3 adapter stack, the SLUM mirror catalogue UI surface and the per-source settings this phase cut. The current LibGen, Z-Library and AudiobookBay adapters keep shipping until this phase lands; its design (extension format, trust and update rules, capability contract) is decided when the phase is expanded, not here.
+- [ ] **S11 — Hardening.** Redaction proof across every persisted field (including backup exports under the plain-ZIP decision above), `allowBackup=false`, TLS, SSRF, legal notices, failure handling (§3.13), and the periodic WorkManager reconciler deferred from S7 (15-minute minimum, reconcile only, never starts the foreground service).
 - [ ] **S12 — Device matrix and contract tests.** §5 fixtures, engine tests, UI tests and the manual matrix. Dark-theme goldens join the S9 Roborazzi set here, after the S10 appearance wiring.
-- [ ] **S13 — Release.** §3.15 workflow, `latest.json`, checksums, GitHub release and Obtainium instructions.
+- [ ] **S13 — Release.** §3.15 workflow, `latest.json`, checksums, GitHub release and Obtainium instructions. This is also where a signed release first makes the S10 updater's install path exercisable end to end.
 
 ## 1. What this app is
 
