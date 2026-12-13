@@ -844,7 +844,7 @@ Sources:
 | WeLib | Ebooks | HTML scrape, Cloudflare | None (deferred, §12) |
 | AudiobookBay | Audiobooks | HTML scrape, magnet/info hash | None |
 
-TorBox is the only credentialed service. It is used only to turn an AudiobookBay magnet into a download. If no TorBox API key is set, the app copies the magnet or opens an external torrent client.
+The three current sources run as seed JavaScript extensions (§3.3). TorBox is the only credentialed service. It is used only to turn an AudiobookBay magnet into a download. If no TorBox API key is set, the app copies the magnet or opens an external torrent client.
 
 ## 2. Settled decisions
 
@@ -861,15 +861,15 @@ TorBox is the only credentialed service. It is used only to turn an AudiobookBay
 | E-ink | Full profile, manual On/Off only |
 | Secrets | Keystore-encrypted, redacted, excluded from backups |
 | AudiobookBay | Full search plus detail plus local magnet |
-| Sources | LibGen, Z-Library and AudiobookBay now; Anna's Archive and WeLib deferred (§12) |
-| Challenges | Native DiamWall 503 PoW now; the WebView-assisted path is deferred with Anna's Archive and WeLib (§12) |
+| Sources | Seed JS extensions LIBGEN, ZLIBRARY and ABB now; Anna's Archive and WeLib deferred (§12) |
+| Challenges | Native DiamWall 503 PoW through the host bridge now; the WebView-assisted path is deferred with Anna's Archive and WeLib (§12) |
 | Search | Unified All, parallel fan-out, merge by media type and hash |
 | Background work | Foreground dataSync service plus WorkManager reconciliation; no 30-second WorkManager polling |
 | Stack | Single module, package-by-feature, Hilt, Room, OkHttp, Jsoup, Coil, DataStore, Navigation Compose, Material3 1.5.0 |
 | Metadata | Source metadata plus optional cached OpenLibrary enrichment |
-| ABB host | Primary audiobookbay.lu, configurable base URL, host allowlist |
-| Backup | Local encrypted export and import |
-| Source health | Capability flags, health screen, fixture tests |
+| ABB host | Declared in the ABB extension manifest; the baseUrl setting validates against allowedHosts |
+| Backup | Local encrypted export and import; legacy v1 abbBaseUrl imports into the ABB extension baseUrl setting |
+| Source health | Manifest capabilities, source health, extension conformance tests |
 | Credentials | None for Anna's Archive or Z-Library; TorBox API key only |
 | TorBox auth | Authorization Bearer for API calls; token query parameter for requestdl; API key stored encrypted |
 | TorBox multi-file | Show file list, pick one audio file; zip deferred to v2 |
@@ -883,7 +883,7 @@ TorBox is the only credentialed service. It is used only to turn an AudiobookBay
 
 ### 3.1 Module and package shape
 
-Single Gradle module, package by feature, to keep solo iteration fast. Split into modules only after the source adapters and download engine stabilise.
+Single Gradle module, package by feature, to keep solo iteration fast. Split into modules only after the extension runtime and download engine stabilise.
 
 Packages:
 
@@ -893,12 +893,8 @@ Packages:
 - core/security — Tink/Keystore token store, redaction, backup crypto
 - core/design — Material3 theme, e-ink theme, motion scheme, indication
 - core/updater — GitHub release check, APK verification, installer
-- data/sources — SourceAdapter, registry, mirror catalogue, health
-- data/sources/annas — Anna's Archive adapter and parser
-- data/sources/libgen — LibGen adapter and parser
-- data/sources/zlibrary — Z-Library adapter and parser
-- data/sources/welib — WeLib adapter and parser
-- data/sources/abb — AudiobookBay adapter and parser
+- data/extensions — extension store and registry, signed repositories and updater, per-source settings, QuickJS runtime and host bridges, DiamWallPowSolver
+- extensions/ at the repo root — seed JS packages LIBGEN, ZLIBRARY and ABB, each manifest.json plus main.js
 - data/torbox — TorBox client, job manager, file selection
 - data/download — download engine, SAF writer, resume, verification
 - domain/search — SearchOrchestrator, merge, dedupe, filters
@@ -980,29 +976,21 @@ One row per source occurrence of an Asset. This is what makes "merged by hash, w
 - Fuzzy matching only suggests; it never writes a merge.
 - Filename: Author - Title (Year) [hash8].ext. Sanitize, cap at 180 characters, add a numeric suffix on collision. The hash suffix is mandatory; this is the fix for OpenlibExtended's Title.format collision.
 
-### 3.3 Source adapter contract
+### 3.3 Extension contract
 
-Each source implements one interface. Parsers live in one file per source so a DOM change is a one-file fix.
+A source is a JavaScript extension package: a ZIP with manifest.json and main.js. The manifest declares id, name, version, apiVersion, mediaTypes, ordered hosts, capabilities and pagination, plus optional validated settings fields. The host validates the manifest and the package before install.
 
-Capabilities: SEARCH, DETAIL, DOWNLOAD, TORRENT, CHALLENGE_WEBVIEW.
+Extensions run in QuickJS through ExtensionSourceAdapter. They call host bridges only: fetch and fetchText, parseHtml with queryAll, text, attr and html, cryptoSha1Hex, powSha1Solve, applyCookies, log, and the frozen settings object. The host validates every fetch URL against the manifest hosts and the shared URL policy, redacts output, and maps JS outcomes onto the SourceResult taxonomy: degraded, blocked, rate limited, refused and error stay distinct from empty. Every result carries provenance: source id, source URL, hash, format, size, cover, language and year. The orchestrator never invents metadata.
 
-Result type is a sealed class: Success(items, page), Empty, Blocked(challenge), RateLimited(retryAfter), Refused(reason), Error(cause). The UI can then show "blocked, verify" instead of "no results".
+Capabilities come from the manifest: search, detail, resolveDownload, resolveTorrent and challenge.powSha1. The seed extensions are LIBGEN, ZLIBRARY and ABB (§12).
 
-Every adapter returns provenance: source id, source URL, hash, format, size, cover, language, year. The orchestrator never invents metadata.
+### 3.4 Hosts and repositories
 
-### 3.4 Mirror catalogue
+There is no mirror catalogue. Each extension declares its ordered hosts in its manifest, and signed repository updates refresh the package, hosts included.
 
-Port the OpenlibExtended SLUM catalogue:
-
-- Fetch open-slum.org/annas.html, libgen.html, zlibrary.html and other.html.
-- Parse cards for URL, host, status, protection vendor, HTTP status and latency.
-- Cache 10 minutes; persist the last good list; throttle a failed fetch to 30 seconds; keep the previous list when one service fails.
-- Order by protection difficulty, then status, then latency. Never return a DOWN mirror.
-- Validate every URL before fetching: HTTPS only, no userinfo, standard port, and a DNS result that is not private, loopback or link-local. Revalidate every redirect with followRedirects(false).
-- User can enable/disable and reorder mirrors per service.
-- AudiobookBay is not on SLUM; it uses the configured base URL and a strict host allowlist.
-
-The only hardcoded monitor is open-slum.org. No source host is hardcoded except the ABB primary.
+- The host validates every extension fetch against the manifest hosts: HTTPS only, no userinfo, standard port, and a DNS result that is not private, loopback or link-local. It revalidates every redirect.
+- Repositories are signed. The app verifies the index signature before it applies an update, and the user confirms a new key fingerprint on first use (§4).
+- The seed install ships LIBGEN, ZLIBRARY and ABB on a fresh install.
 
 ### 3.5 Search pipeline
 
@@ -1030,13 +1018,13 @@ A shared ResponseClassifier runs before any retry, for search and downloads, in 
 4. Any other 4xx -> permanent; move to the next mirror or fail with the source's own reason.
 5. 2xx -> success.
 
-No adapter or download path reclassifies a response on its own. The ChallengeDetector checks the cf-mitigated header, title markers, DDoS-Guard markers and DiamWall markers, and only treats 403, 429 and 503 as soft challenge candidates.
+No extension or download path reclassifies a response on its own. The ChallengeDetector checks the cf-mitigated header, title markers, DDoS-Guard markers and DiamWall markers, and only treats 403, 429 and 503 as soft challenge candidates.
 
 Strategies by source:
 
 - Anna's Archive: DDoS-Guard. HTTPS only; never cleartext. If blocked, run a headless WebView, capture the rendered HTML, cache it for 10 minutes, and parse. If an interactive CAPTCHA appears, show the visible verification screen. Never replay cookies into OkHttp.
 - WeLib: Cloudflare. Same WebView path. Without a usable solver, report the source as blocked.
-- Z-Library: two distinct DiamWall tiers. The 503 tier is native: read the seed, brute-force the SHA1 answer, set c_token and c_time, reload, retry once. The v2/513 tier is browser-only (307 self-redirect plus iframe/chl): use the WebView fallback or mark that mirror blocked and experimental. Never mix the two recipes.
+- Z-Library: two distinct DiamWall tiers. The 503 tier is native: the extension reads the seed, calls the host bridge powSha1Solve (DiamWallPowSolver in data/extensions), sets c_token and c_time through applyCookies, reloads and retries once. The v2/513 tier is browser-only (307 self-redirect plus iframe/chl): use the WebView fallback or mark that mirror blocked and experimental. Never mix the two recipes.
 - LibGen: no challenge path.
 
 WebView rules: one challenge at a time; per-host single-flight; 5-second queue wait; visible fallback on e-ink with a large high-contrast button; no cookie logging; clear the WebView cookie jar after a solve and disable third-party cookies; cache HTML only, never credentials or cookies.
@@ -1149,7 +1137,7 @@ Tests: screenshot tests for both themes; a device pass on Boox (Android 11 and 1
 ### 3.11 Settings
 
 - TorBox API key: masked, test connection, clear; the only secret.
-- Sources: enable/disable, health, last error, mirror list with enable/order/refresh, ABB base URL.
+- Sources: repositories with fingerprint confirmation, installed sources with enable, settings, remove and rollback, seed install (§4).
 - Downloads: concurrency 1 to 3, Wi-Fi-only, notifications, storage folder, clear completed.
 - E-ink: on/off, grayscale covers. No auto-detection. The stored `einkAlwaysOn` flag is wired or deleted here; it must not stay unread.
 - Appearance: light/dark/system, dynamic color (off in e-ink), accent.
@@ -1205,7 +1193,7 @@ Update UI:
 - Clear the WebView cookie jar after a challenge solve; do not rely on the app's cookie store as storage. A test must prove a simulated failure leaves no token or presigned URL in Room or in an export.
 - No analytics, crash reporting, ads or telemetry.
 - TLS only; no cleartext. Standard TLS, no pinning for scraped sites.
-- SSRF guard: allowlist hosts for ABB and mirrors; refuse redirects to other hosts; never fetch an arbitrary user URL.
+- SSRF guard: allowlist hosts from the extension manifest; refuse redirects to other hosts; never fetch an arbitrary user URL.
 - Sanitize filenames; when v2 adds zip extraction, guard it against zip-slip.
 - WebView only for challenge pages, never for arbitrary browsing.
 - Encrypted backup: AES-GCM with a user passphrase, PBKDF2-HMAC-SHA256 with at least 600,000 iterations, and a container carrying format version, salt, 12-byte IV, AAD and GCM tag. Restore by contentKey with explicit conflict rules; files are excluded by default, and the TorBox API key is never included.
@@ -1213,7 +1201,7 @@ Update UI:
 
 ### 3.14 Rate limiting
 
-- Per-host token bucket: 1 request per second with burst 2; SLUM 0.2 per second; TorBox API 1 per second; ABB 0.5 per second.
+- Per-host token bucket: 1 request per second with burst 2; TorBox API 1 per second; ABB 0.5 per second.
 - Global concurrency 4; per-host 2.
 - Precedence is the ResponseClassifier: challenge first, Retry-After second, 429/5xx jitter third, other 4xx last.
 - Retry-After (seconds or HTTP date) wins over the 60-second cooldown and the backoff cap.
@@ -1275,7 +1263,7 @@ Checksum rules:
 - Result detail: metadata, source links, available assets, size, format, "download" or "add to library".
 - Downloads: active, queued, paused, failed; progress, speed, pause/cancel/retry; TorBox phase text.
 - Library: grid/list, tags, filters, sort, imported state, open/export/delete.
-- Sources: health, mirrors, enable/order, test.
+- Sources (in Settings): repositories and fingerprint confirmation, installed sources with enable, settings, remove and rollback, seed install, health and test.
 - Settings: as above.
 - E-ink variants of every screen: static, high contrast, no motion.
 
@@ -1286,7 +1274,7 @@ Fixtures:
 - LibGen table layouts (li and legacy)
 - Z-Library search cards, book page, DiamWall 503 page and browser-only v2 page
 - AudiobookBay search and detail pages, including the /audio-books alias
-- SLUM service pages, including hostile private-IP and loopback hosts
+- Extension manifest and package cases, including hostile private-IP and loopback hosts
 - Anna's Archive and WeLib pages travel with their deferred sources (§12)
 
 Contract tests:
@@ -1297,7 +1285,7 @@ Contract tests:
 - controltorrent delete
 - latest.json parse: valid, malformed, non-https, foreign host, bad sha256 length, zero or negative versionCode, minor or patch at 100, downgrade
 - PackageInstaller statuses: pending user action, success, failure; size mismatch; sha256 mismatch; wrong signer or package id
-- ABB detail parser, magnet builder, /audio-books alias
+- ABB extension detail, magnet builder, /audio-books alias; seed extension conformance tests run each seed package against the fixtures through the real QuickJS runtime
 - SSRF: allowlist, redirect refusal, private, loopback and link-local rejection
 
 Engine tests:
@@ -1366,9 +1354,10 @@ M8: security hardening, redaction, device matrix, e-ink screenshots, release.
 
 ## 8. Definition of done
 
-- A user can search the enabled sources, see partial results as they arrive, and open a result from any of them.
+- A user can search the installed, enabled extensions, see partial results as they arrive, and open a result from any of them.
+- A fresh install seeds LIBGEN, ZLIBRARY and ABB. In Settings the user manages repositories, confirms a new repository key fingerprint, and can enable, configure, remove or roll back an installed source.
 - A LibGen ebook downloads directly, resumes and verifies.
-- A Z-Library ebook downloads after the native DiamWall 503 solve, or reports blocked for the browser-only tier, or shows the mirror's refusal.
+- A Z-Library ebook downloads after the native DiamWall 503 solve, or reports blocked for the browser-only tier, or shows the host's refusal.
 - Anna's Archive and WeLib are deferred: no step claims them (§12).
 - An AudiobookBay result on a fresh install with no TorBox API key offers copy magnet or open external client.
 - With a valid TorBox API key, the same result is created on TorBox with a form-encoded magnet, polled, linked, one selected audio file downloaded to the SAF folder, verified by size/format/fileMd5, and added to the library.
@@ -1463,14 +1452,14 @@ Anna's Archive and WeLib, and the WebView-assisted challenge path, are out of th
 
 What is deferred:
 
-- Anna's Archive and WeLib adapters, one parser file each, plus their fixtures. Their search pages carry metadata; a download also needs the item page parsed for the file link.
+- Anna's Archive and WeLib extensions, one manifest.json plus main.js each, plus their fixtures. Their search pages carry metadata; a download also needs the item page parsed for the file link.
 - The WebView-assisted challenge path: a `ChallengePageFetcher` seam behind Android WebView, the visible verification Activity, the 10-minute HTML cache, per-host single-flight, the 5-second queue wait and the cookie-jar clearing rules in §3.6.
 - The DDoS-Guard and Cloudflare tiers, which are the only reason that path exists today.
-- The Z-Library DiamWall browser-only tier. It needs the WebView path, so those mirrors report blocked and experimental. The native 503 tier does not depend on it.
+- The Z-Library DiamWall browser-only tier. It needs the WebView path, so those hosts report blocked and experimental. The native 503 tier does not depend on it.
 
 Until a step implements them:
 
-- `SourceRegistry` reports LibGen, Z-Library and AudiobookBay.
+- The seed install provides the LIBGEN, ZLIBRARY and ABB extensions, subject to updates from signed repositories.
 - The app calls itself a three-source client in the UI, the README and the release notes, not five.
 - No step, acceptance criterion or DoD bullet claims an Anna's Archive or WeLib download.
 - A challenge that needs a browser is reported as blocked with a retry, never as no results.
