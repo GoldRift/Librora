@@ -41,6 +41,14 @@ fun interface LibraryImport {
     suspend fun import(uri: Uri): ImportOutcome
 }
 
+/**
+ * Stream entry point used by the backup importer for files-only containers. The stream is
+ * consumed and closed by hashing, so callers pass a fresh stream per entry.
+ */
+fun interface BackupFileImporter {
+    suspend fun importStream(name: String, input: InputStream): ImportOutcome
+}
+
 /** Claiming files already in the library folder, for the import scan in the library screen. */
 interface FolderClaim {
     suspend fun claimableCandidates(): List<FolderCandidate>
@@ -60,16 +68,53 @@ class LibraryImporter(
     private val probe: DocumentProbe,
     private val tempFile: () -> File,
     private val now: () -> Long = { System.currentTimeMillis() },
-) : LibraryImport, FolderClaim {
+) : LibraryImport, FolderClaim, BackupFileImporter {
     override suspend fun import(uri: Uri): ImportOutcome {
         val fileName = documents.displayName(uri) ?: uri.lastPathSegment ?: "Unknown file"
-        val parsed = LibraryFilename.parse(fileName)
-            ?: return ImportOutcome.Refused(fileName, "Could not read this file name.")
-        val (mediaType, format) = EXTENSION_TYPES[parsed.extension]
-            ?: return ImportOutcome.Refused(fileName, "Unsupported file type: .${parsed.extension}")
+        val parsed = parseSupported(fileName) ?: return refusalFor(fileName)
         val stream = documents.open(uri)
             ?: return ImportOutcome.Refused(fileName, "The picked file could not be opened.")
+        return importFromStream(stream, fileName, parsed)
+    }
 
+    suspend fun import(input: InputStream, fileName: String): ImportOutcome {
+        val parsed = parseSupported(fileName)
+        if (parsed == null) {
+            runCatching { input.close() }
+            return refusalFor(fileName)
+        }
+        return importFromStream(input, fileName, parsed)
+    }
+
+    override suspend fun importStream(name: String, input: InputStream): ImportOutcome =
+        import(input, name)
+
+    private class ParsedImport(
+        val parsed: LibraryFilename.ParsedFilename,
+        val mediaType: MediaType,
+        val format: AssetFormat,
+    )
+
+    private fun parseSupported(fileName: String): ParsedImport? {
+        val parsed = LibraryFilename.parse(fileName) ?: return null
+        val (mediaType, format) = EXTENSION_TYPES[parsed.extension] ?: return null
+        return ParsedImport(parsed, mediaType, format)
+    }
+
+    private fun refusalFor(fileName: String): ImportOutcome.Refused {
+        val parsed = LibraryFilename.parse(fileName)
+            ?: return ImportOutcome.Refused(fileName, "Could not read this file name.")
+        return ImportOutcome.Refused(fileName, "Unsupported file type: ." + parsed.extension)
+    }
+
+    private suspend fun importFromStream(
+        stream: InputStream,
+        fileName: String,
+        supported: ParsedImport,
+    ): ImportOutcome {
+        val parsed = supported.parsed
+        val mediaType = supported.mediaType
+        val format = supported.format
         var temp: File? = null
         try {
             temp = try {

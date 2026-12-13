@@ -143,6 +143,19 @@ class LibraryImporterTest {
     }
 
     @Test
+    fun theStreamEntryPointImportsAKnownEpubFile() = runBlocking {
+        val outcome = importer().import(FIXTURE_BYTES.inputStream(), LIBRORA_NAME)
+
+        assertEquals(ImportOutcome.Imported(LIBRORA_NAME), outcome)
+        val asset = database.assetDao().getAll().single()
+        assertEquals("EBOOK:MD5:$FIXTURE_MD5", asset.contentKey)
+        assertEquals(LocalState.READY, asset.localState)
+        assertEquals(DOC_URI, asset.localUri)
+        assertEquals(1, writer.requests.size)
+        assertTempsGone()
+    }
+
+    @Test
     fun anExtensionOnlyNameIsRefusedAndWritesNothing() = runBlocking {
         documents.add("content://picked/ext", ".epub") { FIXTURE_BYTES.inputStream() }
 
