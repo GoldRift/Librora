@@ -59,26 +59,44 @@ class SourceRegistry private constructor(
     @Volatile
     private var snapshot: Snapshot
 
+    @Volatile
+    private var snapshotPackages: List<InstalledPackage>
+
     init {
         val duplicates = legacyAdapters.groupBy { it.sourceId }.filterValues { it.size > 1 }.keys
         require(duplicates.isEmpty()) { "Duplicate source adapters: $duplicates" }
-        snapshot = buildSnapshot(store.cachedList(), emptyMap())
+        snapshotPackages = store.cachedList()
+        snapshot = buildSnapshot(snapshotPackages, emptyMap())
+    }
+
+    // Sync path cannot suspend for stored settings, so a mutation-triggered rebuild
+    // uses default settings values; refresh() (via enabled()) upgrades to stored settings.
+    private fun currentSnapshot(): Snapshot {
+        if (store.cachedList() == snapshotPackages) return snapshot
+        synchronized(this) {
+            val latest = store.cachedList()
+            if (latest == snapshotPackages) return snapshot
+            val rebuilt = buildSnapshot(latest, emptyMap())
+            snapshot = rebuilt
+            snapshotPackages = latest
+            return rebuilt
+        }
     }
 
     fun all(): List<SourceAdapter> {
-        val current = snapshot
+        val current = currentSnapshot()
         return SourceId.orderedIds(current.adapters.keys)
             .filter { it !in current.remotelyDisabled }
             .mapNotNull { current.adapters[it] }
     }
 
     fun find(sourceId: SourceId): SourceAdapter? {
-        val current = snapshot
+        val current = currentSnapshot()
         if (sourceId in current.remotelyDisabled) return null
         return current.adapters[sourceId]
     }
 
-    fun manifestFor(sourceId: SourceId): ExtensionManifest? = snapshot.manifests[sourceId]
+    fun manifestFor(sourceId: SourceId): ExtensionManifest? = currentSnapshot().manifests[sourceId]
 
     suspend fun refresh() {
         val packages = store.refresh()
@@ -88,7 +106,10 @@ class SourceRegistry private constructor(
             emptyMap()
         }
         val rebuilt = buildSnapshot(packages, settingsById)
-        synchronized(this) { snapshot = rebuilt }
+        synchronized(this) {
+            snapshot = rebuilt
+            snapshotPackages = packages
+        }
     }
 
     suspend fun enabled(): List<SourceAdapter> {

@@ -150,7 +150,7 @@ class SourceRegistryStoreTest {
         val store = store()
         installAll(store)
 
-        val repository = SourceStateRepository(database.sourceStateDao(), store)
+        val repository = SourceStateRepository(database.sourceStateDao(), store, listOf(FakeLegacyAdapter(SourceId.LIBGEN), FakeLegacyAdapter(SourceId.ZLIBRARY), FakeLegacyAdapter(SourceId.ABB)))
         val all = repository.getAll()
 
         assertEquals(listOf(SourceId.LIBGEN, SourceId.ZLIBRARY, SourceId.ABB, fixture), all.map { it.sourceId })
@@ -195,6 +195,8 @@ class SourceRegistryStoreTest {
         assertEquals(fixture, registry.all().last().sourceId)
 
         assertTrue(store.remove(fixture))
+        assertNull(registry.find(fixture))
+        assertEquals(listOf(SourceId.LIBGEN, SourceId.ZLIBRARY, SourceId.ABB), registry.all().map { it.sourceId })
         registry.refresh()
 
         assertNull(registry.find(fixture))
@@ -212,6 +214,8 @@ class SourceRegistryStoreTest {
         val registry = registry(store)
 
         store.setRemotelyDisabled(fixture, true)
+        assertNull(registry.find(fixture))
+        assertEquals(listOf(SourceId.LIBGEN, SourceId.ZLIBRARY, SourceId.ABB), registry.all().map { it.sourceId })
         registry.refresh()
 
         assertNull(registry.find(fixture))
@@ -243,5 +247,54 @@ class SourceRegistryStoreTest {
             listOf(SourceId.ZLIBRARY, SourceId.ABB, fixture),
             registry.enabled().map { it.sourceId },
         )
+    }
+
+    @Test
+    fun installAfterConstructionVisibleWithoutRefresh() = runBlocking {
+        val store = store()
+        val registry = registry(store)
+        assertEquals(emptyList<SourceId>(), registry.all().map { it.sourceId })
+
+        store.install(writePackage("com.example.books", "ebook", listOf("search")), ExtensionOrigin.Seed)
+
+        assertEquals(listOf(fixture), registry.all().map { it.sourceId })
+        assertEquals(fixture, registry.find(fixture)?.sourceId)
+        assertEquals(listOf("com-example-books.example"), registry.manifestFor(fixture)?.hosts)
+    }
+
+    @Test
+    fun remotelyDisabledSurvivesRestartBeforeAnyRefresh() = runBlocking {
+        val store = store()
+        store.install(writePackage("com.example.books", "ebook", listOf("search")), ExtensionOrigin.Seed)
+        store.setRemotelyDisabled(fixture, true)
+        assertTrue(File(rootDir, "com.example.books/.remotely-disabled").exists())
+
+        val fresh = store()
+        assertEquals(true, fresh.cachedList().single().entity.remotelyDisabled)
+        val freshRegistry = registry(fresh)
+        assertNull(freshRegistry.find(fixture))
+        assertEquals(emptyList<SourceId>(), freshRegistry.all().map { it.sourceId })
+
+        fresh.setRemotelyDisabled(fixture, false)
+        assertTrue(!File(rootDir, "com.example.books/.remotely-disabled").exists())
+        val reenabledRegistry = registry(fresh)
+        assertEquals(listOf(fixture), reenabledRegistry.all().map { it.sourceId })
+        assertEquals(fixture, reenabledRegistry.find(fixture)?.sourceId)
+    }
+
+    @Test
+    fun storeBackedRepoDefaultsIncludeLegacyAdaptersWhenStoreEmpty() = runBlocking {
+        val store = store()
+        val legacy = listOf(FakeLegacyAdapter(SourceId.LIBGEN), FakeLegacyAdapter(SourceId.ZLIBRARY), FakeLegacyAdapter(SourceId.ABB))
+        val repository = SourceStateRepository(database.sourceStateDao(), store, legacy)
+
+        val empty = repository.getAll()
+        assertEquals(listOf(SourceId.LIBGEN, SourceId.ZLIBRARY, SourceId.ABB), empty.map { it.sourceId })
+        assertTrue(empty.all { it.enabled })
+
+        store.install(writePackage("com.example.books", "ebook", listOf("search")), ExtensionOrigin.Seed)
+        val withFixture = repository.getAll()
+        assertEquals(listOf(SourceId.LIBGEN, SourceId.ZLIBRARY, SourceId.ABB, fixture), withFixture.map { it.sourceId })
+        assertTrue(withFixture.all { it.enabled })
     }
 }

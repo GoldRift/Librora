@@ -10,6 +10,8 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.goldrift.librora.core.database.Asset
 import com.goldrift.librora.core.database.AssetSource
+import com.goldrift.librora.core.database.InstalledExtension
+import com.goldrift.librora.core.database.InstalledExtensionDao
 import com.goldrift.librora.core.database.LibroraDatabase
 import com.goldrift.librora.core.database.Work
 import com.goldrift.librora.core.model.AssetFormat
@@ -235,6 +237,7 @@ class ExtensionStoreTest {
         assertEquals(true, store.cachedList().single().entity.remotelyDisabled)
 
         val fresh = store()
+        assertEquals(true, fresh.cachedList().single().entity.remotelyDisabled)
         val refreshed = fresh.refresh()
         assertEquals(1, refreshed.size)
         assertEquals(true, refreshed.single().entity.remotelyDisabled)
@@ -306,5 +309,41 @@ class ExtensionStoreTest {
             scope.cancel()
             scope.coroutineContext.job.join()
         }
+    }
+
+    @Test
+    fun pointerRowDivergencePrefersOnDiskManifest() = runBlocking {
+        val store = store()
+        store.install(writePackage(version = "1.0.0"), ExtensionOrigin.Seed)
+        store.install(writePackage(version = "2.0.0"), ExtensionOrigin.Seed)
+        val row = database.installedExtensionDao().getById(exampleId)!!
+        database.installedExtensionDao().upsert(row.copy(version = "1.0.0"))
+
+        val listed = store.list()
+        assertEquals("2.0.0", listed.single().entity.version)
+        assertEquals(SemVer(2, 0, 0), listed.single().manifest.version)
+        assertEquals("2.0.0", store.installed(exampleId)?.entity?.version)
+    }
+
+    @Test
+    fun rollbackDaoFailureReturnsTypedFailedAndKeepsCurrentPointer() = runBlocking {
+        val store = store()
+        store.install(writePackage(version = "1.0.0"), ExtensionOrigin.Seed)
+        store.install(writePackage(version = "2.0.0"), ExtensionOrigin.Seed)
+        val delegate = database.installedExtensionDao()
+        val throwing = object : InstalledExtensionDao {
+            override suspend fun insert(extension: InstalledExtension) = delegate.insert(extension)
+            override suspend fun upsert(extension: InstalledExtension): Unit = throw RuntimeException("token=SECRET")
+            override suspend fun deleteById(sourceId: SourceId) = delegate.deleteById(sourceId)
+            override suspend fun getById(sourceId: SourceId) = delegate.getById(sourceId)
+            override suspend fun getAll() = delegate.getAll()
+            override fun observeAll() = delegate.observeAll()
+            override suspend fun setRemotelyDisabled(sourceId: SourceId, disabled: Boolean) = delegate.setRemotelyDisabled(sourceId, disabled)
+        }
+        val failingStore = FileExtensionStore(rootDir, throwing, probe, clock = { 42L })
+        val result = failingStore.rollback(exampleId)
+        assertEquals(ExtensionRollbackResult.Failed("rollback failed"), result)
+        assertEquals("2.0.0", File(sourceDir(), "current.txt").readText())
+        assertEquals("1.0.0", File(sourceDir(), "previous.txt").readText())
     }
 }
