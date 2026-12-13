@@ -754,7 +754,7 @@ New screens re-record their Roborazzi goldens in the step that changes them (the
   - `./gradlew :app:testDebugUnitTest`
   - `./gradlew :app:assembleDebug`
 
-### - [ ] Step S11.5: Signed repositories and the extension updater (`step-s11-5-signed-repos`)
+### - [x] Step S11.5: Signed repositories and the extension updater (`step-s11-5-signed-repos`)
 
 - **Goal:** Repos are added by URL, their signed index is verified, and packages update silently with probe-and-rollback and a signed kill switch.
 - **In Scope:**
