@@ -4,6 +4,7 @@ import com.goldrift.librora.core.database.LibroraDatabase
 import com.goldrift.librora.core.database.Tag
 import com.goldrift.librora.core.database.TagDao
 import com.goldrift.librora.core.database.WorkTag
+import com.goldrift.librora.core.security.Redactor
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -13,7 +14,7 @@ class LibraryTags @Inject constructor(database: LibroraDatabase) {
     private val tagDao: TagDao = database.tagDao()
 
     suspend fun getOrCreateTag(name: String): Tag? {
-        val trimmed = name.trim()
+        val trimmed = Redactor.redactText(name.trim())
         if (trimmed.isEmpty()) return null
         // The unique index on name is binary-collated, so "Fiction" and "fiction" would be
         // distinct rows; reuse is matched case-insensitively against getAll() instead.

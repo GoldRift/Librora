@@ -74,6 +74,26 @@ class LibroraSettingsTest {
     }
 
     @Test
+    fun stringSettingsRedactSecrets() = runTest {
+        withSettings { settings, _ ->
+            settings.setDownloadFolderUri(
+                "content://com.android.externalstorage.documents/tree/books?token=SECRET1",
+            )
+            settings.setPendingUpdateManifestJson("""{"notes":"Bearer SECRETB"}""")
+
+            assertEquals(
+                "content://com.android.externalstorage.documents/tree/books?token=[redacted]",
+                settings.downloadFolderUri.first(),
+            )
+            assertEquals("""{"notes":"Bearer [redacted]"}""", settings.pendingUpdateManifestJson.first())
+            assertEquals(
+                "content://com.android.externalstorage.documents/tree/books?token=[redacted]",
+                settings.snapshot.first().downloadFolderUri,
+            )
+        }
+    }
+
+    @Test
     fun einkSettingsRoundTrip() = runTest {
         withSettings { settings, _ ->
             settings.setEinkMode(EinkMode.ON)

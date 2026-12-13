@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.goldrift.librora.core.security.Redactor
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -48,7 +49,7 @@ class LibroraSettings(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setDownloadFolderUri(value: String?) {
         dataStore.edit { preferences ->
-            val normalized = value?.takeIf { it.isNotBlank() }
+            val normalized = value?.takeIf { it.isNotBlank() }?.let { Redactor.redactText(it) }
             if (normalized == null) {
                 preferences.remove(DOWNLOAD_FOLDER_URI_KEY)
             } else {
@@ -83,7 +84,7 @@ class LibroraSettings(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setPendingUpdateManifestJson(value: String?) {
         dataStore.edit { preferences ->
-            val normalized = value?.takeIf { it.isNotBlank() }
+            val normalized = value?.takeIf { it.isNotBlank() }?.let { Redactor.redactText(it) }
             if (normalized == null) {
                 preferences.remove(PENDING_UPDATE_MANIFEST_JSON_KEY)
             } else {

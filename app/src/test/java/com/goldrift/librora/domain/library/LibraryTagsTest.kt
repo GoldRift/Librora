@@ -52,6 +52,18 @@ class LibraryTagsTest {
     }
 
     @Test
+    fun getOrCreateTagRedactsSecretsFromTheName() = runBlocking {
+        val tag = libraryTags.getOrCreateTag("Fiction Bearer SECRETB https://x.test/b?token=SECRET1")
+
+        assertNotNull(tag)
+        assertEquals("Fiction Bearer [redacted] https://x.test/b?token=[redacted]", tag!!.name)
+        assertEquals(
+            "Fiction Bearer [redacted] https://x.test/b?token=[redacted]",
+            database.tagDao().getAll().single().name,
+        )
+    }
+
+    @Test
     fun getOrCreateTagBlankWritesNothing() = runBlocking {
         assertNull(libraryTags.getOrCreateTag("   "))
         assertNull(libraryTags.getOrCreateTag(""))

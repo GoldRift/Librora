@@ -208,6 +208,23 @@ class UpdateCheckerTest {
         assertTrue(f.checker.updateAvailable.first())
     }
 
+    @Test
+    fun fetchedManifestSecretsAreRedactedInTheStoredPendingJson() = runTest {
+        val f = Fixture()
+        val json = """{"version":"1.2.4","versionCode":10204,"notes":"Bearer SECRETB c_token=SECRETC","apk":{"url":"https://github.com/GoldRift/Librora/releases/download/v1.2.4/librora.apk?token=SECRET1","size":12345678,"sha256":"$SHA256"}}"""
+        f.transport.bytes = json.toByteArray(Charsets.UTF_8)
+
+        val result = f.checker.check(manual = true)
+
+        assertTrue(result is UpdateCheckResult.UpdateAvailable)
+        val parsed = UpdateManifestParser.parse(f.settings.pendingUpdateManifestJson.first()!!)!!
+        assertEquals("Bearer [redacted] c_token=[redacted]", parsed.notes)
+        assertEquals(
+            "https://github.com/GoldRift/Librora/releases/download/v1.2.4/librora.apk?token=[redacted]",
+            parsed.apkUrl,
+        )
+    }
+
     private fun manifestJson(version: String, versionCode: Int, tag: String): String =
         """{"version":"$version","versionCode":$versionCode,"notes":"Bug fixes","apk":{"url":"https://github.com/GoldRift/Librora/releases/download/$tag/librora.apk","size":12345678,"sha256":"$SHA256"}}"""
 
