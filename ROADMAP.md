@@ -538,7 +538,7 @@ New screens and changed screens re-record their affected Roborazzi goldens in th
   - `./gradlew :app:verifyRoborazziDebug`
   - `./gradlew :app:assembleDebug`
 
-### - [ ] Step S10.3: Onboarding completion (`step-s10-3-onboarding-completion`)
+### - [x] Step S10.3: Onboarding completion (`step-s10-3-onboarding-completion`)
 
 - **Goal:** First run offers the library folder and the optional TorBox key on the existing single page, without blocking entry on either.
 - **In Scope:**
