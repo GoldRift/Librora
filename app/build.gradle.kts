@@ -1,9 +1,116 @@
+import java.io.File
+import java.io.FileOutputStream
+import java.security.MessageDigest
+import java.util.zip.Deflater
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.TaskAction
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
     alias(libs.plugins.roborazzi)
+}
+
+// Deterministic seed-extension packaging: extensions/<id>/{manifest.json,main.js}
+// at repo root -> generated seed-assets/seed-extensions/<id>.zip + index.json.
+val seedExtensionsRoot = rootProject.file("extensions")
+val seedAssetsRoot = layout.buildDirectory.dir("generated/seed-assets")
+val seedExtensionsDir = layout.buildDirectory.dir("generated/seed-assets/seed-extensions")
+
+abstract class PackageSeedExtensionsTask : DefaultTask() {
+    @get:org.gradle.api.tasks.Input
+    abstract val extensionsRootPath: org.gradle.api.provider.Property<String>
+
+    @get:OutputDirectory
+    abstract val outputRoot: DirectoryProperty
+
+    @TaskAction
+    fun packageExtensions() {
+        val root = File(extensionsRootPath.get())
+        val outDir = outputRoot.get().asFile.resolve("seed-extensions")
+        outDir.deleteRecursively()
+        outDir.mkdirs()
+
+        fun jsonEscape(value: String): String = buildString {
+            for (c in value) {
+                if (c == '"' || c.code == 92) append(92.toChar())
+                append(c)
+            }
+        }
+
+        val sourceDirs = if (root.isDirectory) {
+            root.listFiles().orEmpty().filter { it.isDirectory }.sortedBy { it.name }
+        } else {
+            emptyList()
+        }
+
+        val fixedEntryTime = 1577836800000L // 2020-01-01T00:00:00Z, fixed for byte-identical ZIPs
+        val entries = mutableListOf<Triple<String, String, Long>>()
+
+        for (dir in sourceDirs) {
+            val manifest = File(dir, "manifest.json")
+            val mainJs = File(dir, "main.js")
+            val missing = mutableListOf<String>()
+            if (!manifest.isFile) missing.add("manifest.json")
+            if (!mainJs.isFile) missing.add("main.js")
+            if (missing.isNotEmpty()) {
+                throw org.gradle.api.GradleException(
+                    "Seed extension '${dir.name}' is missing required file(s): ${missing.joinToString(", ")} " +
+                        "(expected extensions/${dir.name}/manifest.json and extensions/${dir.name}/main.js)"
+                )
+            }
+
+            val zipFile = File(outDir, "${dir.name}.zip")
+            ZipOutputStream(FileOutputStream(zipFile)).use { zos ->
+                zos.setLevel(Deflater.BEST_COMPRESSION)
+                listOf(manifest, mainJs).sortedBy { it.name }.forEach { file ->
+                    val entry = ZipEntry(file.name)
+                    entry.method = ZipEntry.DEFLATED
+                    entry.time = fixedEntryTime
+                    zos.putNextEntry(entry)
+                    file.inputStream().use { it.copyTo(zos) }
+                    zos.closeEntry()
+                }
+            }
+
+            val sha256 = MessageDigest.getInstance("SHA-256")
+                .digest(zipFile.readBytes())
+                .joinToString("") { "%02x".format(it) }
+            entries.add(Triple(dir.name, sha256, zipFile.length()))
+        }
+
+        val indexJson = buildString {
+            append("{\"sources\":[")
+            entries.forEachIndexed { index, (id, sha256, size) ->
+                if (index > 0) append(",")
+                append("{\"id\":\"" + "${jsonEscape(id)}" + "\",\"file\":\"" + "${jsonEscape("$id.zip")}" + "\",\"sha256\":\"" + "$sha256" + "\",\"size\":" + "$size}")
+            }
+            append("]}")
+        }
+        File(outDir, "index.json").writeText(indexJson + "\n")
+    }
+}
+
+val packageSeedExtensions = tasks.register<PackageSeedExtensionsTask>("packageSeedExtensions") {
+    description = "Package repo-root extensions/ source dirs into deterministic seed ZIPs and index.json."
+    extensionsRootPath.set(seedExtensionsRoot.absolutePath)
+    outputRoot.set(seedAssetsRoot)
+    inputs.files(fileTree(seedExtensionsRoot))
+}
+
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
+    dependsOn(packageSeedExtensions)
+}
+
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    dependsOn(packageSeedExtensions)
+    systemProperty("seedExtensions.dir", seedExtensionsDir.get().asFile.absolutePath)
 }
 
 android {
@@ -43,6 +150,11 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
+        }
+    }
+    sourceSets {
+        getByName("main") {
+            assets.directories.add(seedAssetsRoot.get().asFile.absolutePath)
         }
     }
 }
