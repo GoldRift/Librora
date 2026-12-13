@@ -38,6 +38,7 @@ data class LibGenDetail(
     val format: AssetFormat?,
     val fileName: String?,
     val downloadUrl: String?,
+    val coverUrl: String?,
 )
 
 /**
@@ -94,6 +95,7 @@ class LibGenParser {
             format = format,
             fileName = fileName(document),
             downloadUrl = parseDownloadLink(html, baseUrl, md5),
+            coverUrl = detailCoverUrl(document),
         )
     }
 
@@ -253,6 +255,13 @@ class LibGenParser {
             ?.let { return normalize(it.text()).takeIf(String::isNotEmpty) }
         return strong.nextSibling()?.toString()?.let(::normalize)?.takeIf { it.isNotEmpty() }
     }
+
+    /** The detail page's cover image; both layouts serve it from a `covers/` path, made absolute. */
+    private fun detailCoverUrl(document: Document): String? =
+        document.select("img[src]")
+            .firstOrNull { it.attr("src").contains("covers/", ignoreCase = true) }
+            ?.absUrl("src")
+            ?.takeIf(String::isNotBlank)
 
     private fun fileName(document: Document): String? {
         document.selectFirst("input#textarea-example")

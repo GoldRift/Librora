@@ -150,6 +150,10 @@ class LibGenParserTest {
             "https://libgen.li/get.php?md5=e0d1e178d828288622b7ee6b8dc4dfbe",
             page.downloadUrl,
         )
+        assertEquals(
+            "https://libgen.li/comicscovers/913000/e0d1e178d828288622b7ee6b8dc4dfbe_small.jpg",
+            page.coverUrl,
+        )
     }
 
     @Test
@@ -171,6 +175,10 @@ class LibGenParserTest {
         assertEquals(AssetFormat.PDF, page.format)
         assertEquals("Edward W Said-Orientalism-Pantheon Books (1978).pdf", page.fileName)
         assertNull(page.downloadUrl)
+        assertEquals(
+            "https://libgen.is/covers/211000/f7d8db14eb015fa886b0e4f7aa2f3ce7.jpg",
+            page.coverUrl,
+        )
     }
 
     @Test

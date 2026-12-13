@@ -240,6 +240,7 @@ class LibGenSourceAdapter @Inject constructor(
         mediaType = MediaType.EBOOK,
         format = detail.format,
         sizeBytes = detail.sizeBytes,
+        coverUrl = detail.coverUrl,
         hashType = HashType.MD5,
         hashValue = detail.md5,
     )
