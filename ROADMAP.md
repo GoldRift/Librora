@@ -557,7 +557,7 @@ New screens and changed screens re-record their affected Roborazzi goldens in th
   - `./gradlew :app:verifyRoborazziDebug`
   - `./gradlew :app:assembleDebug`
 
-### - [ ] Step S10.4: Backup container, export and import (`step-s10-4-backup-domain`)
+### - [x] Step S10.4: Backup container, export and import (`step-s10-4-backup-domain`)
 
 - **Goal:** A user can export the library metadata, the held files, or both into one plain ZIP, and import any of the three back by merging on `contentKey`, with no data written for a malformed file.
 - **In Scope:**
