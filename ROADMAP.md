@@ -12,7 +12,7 @@
 - [x] S7 — Build the Downloads screen: progress, controls and resume (contracts below)
 - [x] S8 — Build the library: import, tags, sort/filter, open, export and delete
 - [x] S9 — Complete the e-ink profile (manual On/Off, no detection) and add screenshot tests
-- [ ] S10 — Build settings, source health, backup and the in-app APK updater
+- [x] S10 — Build settings, source health, backup and the in-app APK updater
 - [ ] S11 — Harden security, privacy, legal notices and failure handling
 - [ ] S12 — Test the device matrix, fixtures, TorBox contracts and e-ink screens
 - [ ] S13 — Add the release CI, latest.json and checksums; release on GitHub with Obtainium instructions
@@ -625,7 +625,7 @@ New screens and changed screens re-record their affected Roborazzi goldens in th
   - `./gradlew :app:testDebugUnitTest`
   - `./gradlew :app:assembleDebug`
 
-### - [ ] Step S10.7: Updater installer and UI (`step-s10-7-updater-installer`)
+### - [x] Step S10.7: Updater installer and UI (`step-s10-7-updater-installer`)
 
 - **Goal:** A pending update downloads into a `PackageInstaller` session with size and SHA-256 checked while streaming, the system installer confirms it, and the user sees the badge, the dialog and honest progress in both modes.
 - **In Scope:**
