@@ -516,7 +516,7 @@ New screens and changed screens re-record their affected Roborazzi goldens in th
   - `./gradlew :app:testDebugUnitTest`
   - `./gradlew :app:assembleDebug`
 
-### - [ ] Step S10.2: Settings screen (`step-s10-2-settings-screen`)
+### - [x] Step S10.2: Settings screen (`step-s10-2-settings-screen`)
 
 - **Goal:** Settings becomes the one control surface section 3.11 describes, minus the source sections cut for the extension pivot and the backup/updater sections that land in S10.5 and S10.7.
 - **In Scope:**
