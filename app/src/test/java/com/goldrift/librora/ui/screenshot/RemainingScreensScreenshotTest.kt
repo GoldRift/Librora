@@ -24,6 +24,7 @@ import com.goldrift.librora.ui.library.LibraryDeleteWorkDialog
 import com.goldrift.librora.ui.library.LibraryWorkDetail
 import com.goldrift.librora.ui.library.LibraryWorkDetailScreen
 import com.goldrift.librora.ui.onboarding.OnboardingScreen
+import com.goldrift.librora.ui.onboarding.OnboardingUiState
 import com.goldrift.librora.ui.search.SearchDetailScreen
 import com.goldrift.librora.ui.search.SearchDetailUiState
 import com.goldrift.librora.ui.search.SearchScreen
@@ -229,12 +230,28 @@ class RemainingScreensScreenshotTest : ScreenshotCaptureTestBase() {
 
     @Test
     fun onboardingNormal() = captureScreenshot("onboarding_normal", eink = false) {
-        OnboardingScreen(einkEnabled = false, onEinkChange = {}, onAccept = {})
+        OnboardingScreen(
+            state = OnboardingUiState(),
+            onEinkChange = {},
+            onAccept = {},
+            onPickFolder = {},
+            onTestAndSaveTorBoxKey = {},
+            onClearTorBoxKey = {},
+            onDismissFolderMessage = {},
+        )
     }
 
     @Test
     fun onboardingEink() = captureScreenshot("onboarding_eink", eink = true) {
-        OnboardingScreen(einkEnabled = true, onEinkChange = {}, onAccept = {})
+        OnboardingScreen(
+            state = OnboardingUiState(einkEnabled = true),
+            onEinkChange = {},
+            onAccept = {},
+            onPickFolder = {},
+            onTestAndSaveTorBoxKey = {},
+            onClearTorBoxKey = {},
+            onDismissFolderMessage = {},
+        )
     }
 
     private fun screenshotItem() = SourceItem(

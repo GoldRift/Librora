@@ -6,6 +6,10 @@
 
     <string name="onboarding_title">Librora</string>
     <string name="onboarding_accept">Accept and continue</string>
+    <string name="onboarding_folder_section">Library folder</string>
+    <string name="onboarding_folder_body">You can choose or change the library folder later in Settings and Downloads.</string>
+    <string name="onboarding_torbox_section">TorBox API key</string>
+    <string name="onboarding_torbox_body">Optional. You can add or change this later in Settings.</string>
 
     <string name="eink_toggle_label">E-ink mode</string>
     <string name="eink_toggle_on">On</string>

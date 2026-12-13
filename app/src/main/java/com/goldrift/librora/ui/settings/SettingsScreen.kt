@@ -381,7 +381,7 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun TorBoxKeyEntry(
+internal fun TorBoxKeyEntry(
     torBoxKeyMessage: String?,
     testing: Boolean,
     onTestAndSave: (String) -> Unit,
