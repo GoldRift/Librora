@@ -416,4 +416,23 @@ class ExtensionStoreTest {
         assertFalse(File(sourceDir(), "2.0.0").exists())
         assertEquals("1.0.0", store().installed(exampleId)?.entity?.version)
     }
+
+    @Test
+    fun markerOnlyDivergenceReportsRemotelyDisabledAndRowWinsWhenMarkerGone() = runBlocking {
+        val dao = database.installedExtensionDao()
+        val store = store()
+        store.install(writePackage(version = "1.0.0"), ExtensionOrigin.Seed)
+        store.setRemotelyDisabled(exampleId, true)
+        // Simulate crash divergence: marker present, DAO row says enabled.
+        dao.setRemotelyDisabled(exampleId, false)
+        val fresh = store()
+        assertTrue(fresh.list().single().entity.remotelyDisabled)
+        assertTrue(fresh.installed(exampleId)?.entity?.remotelyDisabled == true)
+        // Inverse: marker deleted, row says disabled — row still wins.
+        File(sourceDir(), ".remotely-disabled").delete()
+        dao.setRemotelyDisabled(exampleId, true)
+        val fresh2 = store()
+        assertTrue(fresh2.list().single().entity.remotelyDisabled)
+        assertTrue(fresh2.installed(exampleId)?.entity?.remotelyDisabled == true)
+    }
 }

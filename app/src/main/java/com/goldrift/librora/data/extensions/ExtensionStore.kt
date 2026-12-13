@@ -396,13 +396,16 @@ class FileExtensionStore(
         val dir = File(sourceDir, dirVersion)
         val manifestFile = File(dir, "manifest.json")
         if (!dir.isDirectory || !manifestFile.isFile) return null
+        // Fail-closed: marker or row disabled wins; returned copy carries the effective flag
+        // (persistence reconciles on the next setRemotelyDisabled/refresh write, never here).
+        val effectiveDisabled = row.remotelyDisabled || disabledMarkerFile(sourceDir).exists()
         // Crash-recovery divergence: pointer was swapped but the DAO row was not.
         // Prefer the on-disk manifest in the pointed directory; keep row origin/fingerprint/installedAt/disabled.
         if (pointerVersion != null && pointerVersion != row.version) {
             val diskJson = try { manifestFile.readText() } catch (e: Exception) { if (e is CancellationException) throw e; return null }
             val disk = (ExtensionManifestParser.parse(diskJson) as? ExtensionManifestResult.Valid)?.manifest ?: return null
             if (disk.id != row.sourceId) return null
-            val entity = row.copy(name = disk.name, version = disk.version.storage(), apiVersion = disk.apiVersion, manifestJson = diskJson)
+            val entity = row.copy(name = disk.name, version = disk.version.storage(), apiVersion = disk.apiVersion, manifestJson = diskJson, remotelyDisabled = effectiveDisabled)
             return InstalledPackage(entity, disk, dir)
         }
         val manifest = when (val parsed = ExtensionManifestParser.parse(row.manifestJson)) {
@@ -418,7 +421,7 @@ class FileExtensionStore(
             }
         }
         if (manifest.id != row.sourceId) return null
-        return InstalledPackage(row, manifest, dir)
+        return InstalledPackage(row.copy(remotelyDisabled = effectiveDisabled), manifest, dir)
     }
 
     private fun scanCache() {
