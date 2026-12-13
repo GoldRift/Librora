@@ -832,7 +832,7 @@ Decisions from planning this phase:
 - The manual device matrix stays as manual taps in step criteria. No separate matrix document and no `androidTest` source set are created in this phase.
 - Legal and failure handling is an audit that fixes what it proves, including syncing the stale encrypted backup wording in §2, §3.11 and §3.13 to the S10 plain ZIP decision.
 
-### - [ ] Step S12.1: Redaction sentinel sweep (`step-s12-1-redaction-sweep`)
+### - [x] Step S12.1: Redaction sentinel sweep (`step-s12-1-redaction-sweep`)
 
 - **Goal:** No fixture secret exists in any persisted field, settings value or backup export, proven end to end through the public write paths.
 - **In Scope:**
