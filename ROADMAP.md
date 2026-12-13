@@ -604,7 +604,7 @@ New screens and changed screens re-record their affected Roborazzi goldens in th
   - `./gradlew :app:verifyRoborazziDebug`
   - `./gradlew :app:assembleDebug`
 
-### - [ ] Step S10.6: Updater core: manifest, checker and persistence (`step-s10-6-updater-core`)
+### - [x] Step S10.6: Updater core: manifest, checker and persistence (`step-s10-6-updater-core`)
 
 - **Goal:** The fixed `latest.json` is fetched, validated exactly as section 3.12 requires, and a newer release is persisted as pending under the daily-check rules, with no UI yet.
 - **In Scope:**
