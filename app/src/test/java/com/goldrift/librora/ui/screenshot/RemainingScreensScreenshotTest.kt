@@ -1,0 +1,343 @@
+package com.goldrift.librora.ui.screenshot
+
+import com.goldrift.librora.core.model.AssetFormat
+import com.goldrift.librora.core.model.DownloadKind
+import com.goldrift.librora.core.model.DownloadState
+import com.goldrift.librora.core.model.HashType
+import com.goldrift.librora.core.model.LocalState
+import com.goldrift.librora.core.model.MediaType
+import com.goldrift.librora.core.model.SourceId
+import com.goldrift.librora.data.sources.SourceItem
+import com.goldrift.librora.domain.search.SearchOccurrence
+import com.goldrift.librora.domain.search.SearchResult
+import com.goldrift.librora.ui.downloads.DownloadRow
+import com.goldrift.librora.ui.downloads.DownloadsScreen
+import com.goldrift.librora.ui.downloads.DownloadsUiState
+import com.goldrift.librora.ui.downloads.TorBoxFilePicker
+import com.goldrift.librora.ui.downloads.TorBoxPickerCandidateUi
+import com.goldrift.librora.ui.downloads.TorBoxPickerUiState
+import com.goldrift.librora.ui.library.LibraryAssetDetail
+import com.goldrift.librora.ui.library.LibraryDetailUiState
+import com.goldrift.librora.ui.library.LibraryWorkDetail
+import com.goldrift.librora.ui.library.LibraryWorkDetailScreen
+import com.goldrift.librora.ui.onboarding.OnboardingScreen
+import com.goldrift.librora.ui.search.SearchDetailScreen
+import com.goldrift.librora.ui.search.SearchDetailUiState
+import com.goldrift.librora.ui.search.SearchScreen
+import com.goldrift.librora.ui.search.SearchUiState
+import org.junit.Test
+
+class RemainingScreensScreenshotTest : ScreenshotCaptureTestBase() {
+
+    @Test
+    fun searchEmptyNormal() = captureScreenshot("search_empty_normal", eink = false) {
+        SearchScreen(
+            state = SearchUiState(),
+            onQueryChange = {},
+            onSubmit = {},
+            onRefresh = {},
+            onLoadMore = {},
+            onToggleSource = {},
+            onSetMediaTypes = {},
+            onRetrySource = {},
+            onAddResult = {},
+            onDismissNotice = {},
+            onOpenSettings = {},
+            onResultClick = {},
+        )
+    }
+
+    @Test
+    fun searchEmptyEink() = captureScreenshot("search_empty_eink", eink = true) {
+        SearchScreen(
+            state = SearchUiState(),
+            onQueryChange = {},
+            onSubmit = {},
+            onRefresh = {},
+            onLoadMore = {},
+            onToggleSource = {},
+            onSetMediaTypes = {},
+            onRetrySource = {},
+            onAddResult = {},
+            onDismissNotice = {},
+            onOpenSettings = {},
+            onResultClick = {},
+        )
+    }
+
+    @Test
+    fun searchResultNormal() = captureScreenshot("search_result_normal", eink = false) {
+        SearchScreen(
+            state = searchResultState(),
+            onQueryChange = {},
+            onSubmit = {},
+            onRefresh = {},
+            onLoadMore = {},
+            onToggleSource = {},
+            onSetMediaTypes = {},
+            onRetrySource = {},
+            onAddResult = {},
+            onDismissNotice = {},
+            onOpenSettings = {},
+            onResultClick = {},
+        )
+    }
+
+    @Test
+    fun searchResultEink() = captureScreenshot("search_result_eink", eink = true) {
+        SearchScreen(
+            state = searchResultState(),
+            onQueryChange = {},
+            onSubmit = {},
+            onRefresh = {},
+            onLoadMore = {},
+            onToggleSource = {},
+            onSetMediaTypes = {},
+            onRetrySource = {},
+            onAddResult = {},
+            onDismissNotice = {},
+            onOpenSettings = {},
+            onResultClick = {},
+        )
+    }
+
+    @Test
+    fun searchDetailNormal() = captureScreenshot("search_detail_normal", eink = false) {
+        SearchDetailScreen(
+            detail = searchDetail(),
+            notice = null,
+            einkGrayscaleCovers = false,
+            onBack = {},
+            onAdd = {},
+            onDismissNotice = {},
+            onOpenSource = {},
+        )
+    }
+
+    @Test
+    fun searchDetailEink() = captureScreenshot("search_detail_eink", eink = true) {
+        SearchDetailScreen(
+            detail = searchDetail(),
+            notice = null,
+            einkGrayscaleCovers = true,
+            onBack = {},
+            onAdd = {},
+            onDismissNotice = {},
+            onOpenSource = {},
+        )
+    }
+
+    @Test
+    fun downloadsNormal() = captureScreenshot("downloads_normal", eink = false) {
+        DownloadsScreen(
+            state = downloadsState(),
+            onPause = {},
+            onResume = {},
+            onRetry = {},
+            onCancelRequest = {},
+            onClearFinished = {},
+            onChooseFile = {},
+            onPickFolder = {},
+            onDismissFolderMessage = {},
+        )
+    }
+
+    @Test
+    fun downloadsEink() = captureScreenshot("downloads_eink", eink = true) {
+        DownloadsScreen(
+            state = downloadsState(),
+            onPause = {},
+            onResume = {},
+            onRetry = {},
+            onCancelRequest = {},
+            onClearFinished = {},
+            onChooseFile = {},
+            onPickFolder = {},
+            onDismissFolderMessage = {},
+        )
+    }
+
+    @Test
+    fun torboxPickerNormal() = captureScreenshot("torbox_picker_normal", eink = false) {
+        TorBoxFilePicker(picker = torboxPickerState(), onPick = {}, onDismiss = {})
+    }
+
+    @Test
+    fun torboxPickerEink() = captureScreenshot("torbox_picker_eink", eink = true) {
+        TorBoxFilePicker(picker = torboxPickerState(), onPick = {}, onDismiss = {})
+    }
+
+    @Test
+    fun libraryWorkDetailNormal() = captureScreenshot("library_work_detail_normal", eink = false) {
+        LibraryWorkDetailScreen(
+            workId = SCREENSHOT_WORK_ID,
+            detailState = libraryDetailState(),
+            message = null,
+            einkGrayscaleCovers = false,
+            onDismissMessage = {},
+            onBack = {},
+            onAddTag = {},
+            onRemoveTag = {},
+            onOpenAsset = {},
+            onShareAsset = {},
+            onViewInDownloads = {},
+            onDeleteAssetRequest = {},
+            onDeleteWorkRequest = {},
+        )
+    }
+
+    @Test
+    fun libraryWorkDetailEink() = captureScreenshot("library_work_detail_eink", eink = true) {
+        LibraryWorkDetailScreen(
+            workId = SCREENSHOT_WORK_ID,
+            detailState = libraryDetailState(),
+            message = null,
+            einkGrayscaleCovers = true,
+            onDismissMessage = {},
+            onBack = {},
+            onAddTag = {},
+            onRemoveTag = {},
+            onOpenAsset = {},
+            onShareAsset = {},
+            onViewInDownloads = {},
+            onDeleteAssetRequest = {},
+            onDeleteWorkRequest = {},
+        )
+    }
+
+    @Test
+    fun onboardingNormal() = captureScreenshot("onboarding_normal", eink = false) {
+        OnboardingScreen(einkEnabled = false, onEinkChange = {}, onAccept = {})
+    }
+
+    @Test
+    fun onboardingEink() = captureScreenshot("onboarding_eink", eink = true) {
+        OnboardingScreen(einkEnabled = true, onEinkChange = {}, onAccept = {})
+    }
+
+    private fun screenshotItem() = SourceItem(
+        sourceId = SourceId.LIBGEN,
+        sourceRef = "screenshot-ref",
+        sourceUrl = "https://example.invalid/screenshot-ref",
+        title = "The Screenshot Search Result",
+        author = "Screenshot Search Author",
+        coverUrl = null,
+        year = 2026,
+        mediaType = MediaType.EBOOK,
+        format = AssetFormat.EPUB,
+        sizeBytes = 1_234_567L,
+        hashType = HashType.MD5,
+        hashValue = "0123456789abcdef0123456789abcdef",
+    )
+
+    private fun screenshotResult(): SearchResult {
+        val item = screenshotItem()
+        return SearchResult(
+            contentKey = item.contentKey,
+            occurrences = listOf(SearchOccurrence(item, isPrimary = true)),
+        )
+    }
+
+    private fun searchResultState() = SearchUiState(
+        query = "Screenshot",
+        availableSources = listOf(SourceId.LIBGEN),
+        selectedSources = setOf(SourceId.LIBGEN),
+        results = listOf(screenshotResult()),
+        page = 1,
+    )
+
+    private fun searchDetail(): SearchDetailUiState.Ready {
+        val item = screenshotItem().copy(
+            title = "The Screenshot Search Detail",
+            description = "A distinctive screenshot search detail description.",
+            coverUrl = null,
+        )
+        return SearchDetailUiState.Ready(
+            result = screenshotResult(),
+            displayedItem = item,
+            detailsUnavailable = false,
+            storedCoverUri = null,
+            magnetUri = null,
+        )
+    }
+
+    private fun downloadsState() = DownloadsUiState(
+        active = listOf(
+            DownloadRow(
+                jobId = "screenshot-job",
+                assetId = "screenshot-asset",
+                workId = "screenshot-work",
+                title = "The Screenshot Download Title",
+                kind = DownloadKind.HTTP,
+                state = DownloadState.DEVICE_DOWNLOADING,
+                phaseText = "Downloading",
+                isSelectionRequired = false,
+                progress = 0.42f,
+                bytesDownloaded = 5_242_880L,
+                bytesTotal = 12_582_912L,
+                speedBytesPerSecond = 1_048_576L,
+                errorMessage = null,
+                torboxActiveDownloads = null,
+                torboxActiveLimit = null,
+                createdAt = 1L,
+                updatedAt = 2L,
+                noFolderSet = false,
+                format = AssetFormat.EPUB,
+                assetSizeBytes = 12_582_912L,
+            ),
+        ),
+        folderAccessible = true,
+    )
+
+    private fun torboxPickerState() = TorBoxPickerUiState(
+        jobId = "screenshot-job",
+        title = "The Screenshot TorBox Title",
+        candidates = listOf(
+            TorBoxPickerCandidateUi(
+                id = 1L,
+                name = "The Screenshot Audio Part One.mp3",
+                sizeText = "12 MB",
+            ),
+            TorBoxPickerCandidateUi(
+                id = 2L,
+                name = "The Screenshot Audio Part Two.mp3",
+                sizeText = "9 MB",
+            ),
+        ),
+        isLoading = false,
+    )
+
+    private fun libraryDetailState(): LibraryDetailUiState.Ready = LibraryDetailUiState.Ready(
+        detail = LibraryWorkDetail(
+            workId = SCREENSHOT_WORK_ID,
+            title = "The Screenshot Library Work Detail",
+            author = "Screenshot Detail Author",
+            narrator = null,
+            description = "A distinctive screenshot library detail description.",
+            language = "English",
+            publisher = null,
+            year = 2026,
+            tags = emptyList(),
+            assets = listOf(
+                LibraryAssetDetail(
+                    assetId = "screenshot-asset-detail",
+                    format = AssetFormat.EPUB,
+                    mediaType = MediaType.EBOOK,
+                    localState = LocalState.READY,
+                    statusText = "Downloaded",
+                    sizeBytes = 1_234_567L,
+                    sourceLabels = listOf("LibGen"),
+                    canOpenShare = true,
+                    magnetUri = null,
+                    showInDownloads = false,
+                ),
+            ),
+            coverUrl = null,
+            storedCoverUri = null,
+        ),
+    )
+
+    private companion object {
+        const val SCREENSHOT_WORK_ID = "screenshot-work-detail"
+    }
+}
