@@ -237,6 +237,7 @@ class ExtensionPackageTest {
         assertFalse(ExtensionPackage.isPackageFileName("foo.librora-source.ZIP"))
         // Full-string suffix only: a directory prefix keeps a non-blank stem, so it passes.
         assertTrue(ExtensionPackage.isPackageFileName("dir/foo.librora-source.zip"))
+        assertFalse(ExtensionPackage.isPackageFileName("dir/.librora-source.zip"))
     }
 
     private fun assertRefused(result: ExtensionPackageResult, reason: ExtensionPackageRefusalReason) {

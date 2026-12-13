@@ -37,10 +37,11 @@ object ExtensionPackage {
 
     private val windowsDrive = Regex("^[A-Za-z]:")
 
-    // Full-string suffix check only; callers pass a bare file name or a path, either is accepted if the stem is non-blank.
+    // Suffix check on the basename only: a directory prefix must not supply the stem.
     fun isPackageFileName(fileName: String): Boolean {
-        if (!fileName.endsWith(PACKAGE_SUFFIX)) return false
-        return fileName.removeSuffix(PACKAGE_SUFFIX).isNotBlank()
+        val baseName = fileName.substring(maxOf(fileName.lastIndexOf('/'), fileName.lastIndexOf('\\')) + 1)
+        if (!baseName.endsWith(PACKAGE_SUFFIX)) return false
+        return baseName.removeSuffix(PACKAGE_SUFFIX).isNotBlank()
     }
 
     fun unpack(input: InputStream, targetDir: File): ExtensionPackageResult {

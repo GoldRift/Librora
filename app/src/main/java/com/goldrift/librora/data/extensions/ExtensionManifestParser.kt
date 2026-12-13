@@ -204,6 +204,10 @@ object ExtensionManifestParser {
                 if (validation !is UrlValidation.Valid) {
                     return refused(ManifestRefusalReason.INVALID_SETTINGS, "settings.default: url default must be an HTTPS url on port 443 without userinfo")
                 }
+                // HttpUrl may canonicalize an abbreviated numeric host, so check the raw host too.
+                if (numericHostProblem(validation.url.host) != null || rawUrlHost(default)?.let { numericHostProblem(it) } != null) {
+                    return refused(ManifestRefusalReason.INVALID_SETTINGS, "settings.default: url default must not use an abbreviated or malformed numeric IP host")
+                }
                 val allowedHosts: List<String> = if (!obj.has("allowedHosts")) {
                     emptyList()
                 } else {
@@ -287,12 +291,32 @@ object ExtensionManifestParser {
             if (label.startsWith("-") || label.endsWith("-")) return "labels must not start or end with '-'"
             if (!label.all { it in 'a'..'z' || it in '0'..'9' || it == '-' }) return "labels must contain only lowercase letters, digits, and '-'"
         }
+        numericHostProblem(host)?.let { return it }
         if (ipv4Literal.matches(host)) {
             if (urlValidator.validateStructure("https://$host/") !is UrlValidation.Valid) {
                 return "must not be an IP literal in a blocked range"
             }
         }
         return null
+    }
+
+    // Syntactic only: resolvers interpret all-numeric hosts ("2130706433", "127.1") as IP literals.
+    // Null for non-numeric hosts and for valid dotted quads, which the validator then range-checks.
+    private fun numericHostProblem(host: String): String? {
+        val labels = host.split('.')
+        if (labels.any { label -> label.isEmpty() || !label.all { it in '0'..'9' } }) return null
+        val isDottedQuad = labels.size == 4 && labels.all { label ->
+            (label == "0" || !label.startsWith("0")) && label.toIntOrNull()?.let { it in 0..255 } == true
+        }
+        return if (isDottedQuad) null else "must not be an abbreviated or malformed numeric IP literal"
+    }
+
+    private fun rawUrlHost(rawUrl: String): String? {
+        val schemeEnd = rawUrl.indexOf("://")
+        if (schemeEnd < 0) return null
+        val authority = rawUrl.substring(schemeEnd + 3).takeWhile { it !in "/?#" }.substringAfterLast('@')
+        if (authority.startsWith("[")) return null
+        return authority.substringBefore(':')
     }
 
     private fun refused(reason: ManifestRefusalReason, message: String): ExtensionManifestResult.Refused =

@@ -91,7 +91,7 @@ class ExtensionManifestParserTest {
 
     @Test
     fun legacyIdsAccepted() {
-        for (legacy in listOf(SourceId.LIBGEN, SourceId.ABB)) {
+        for (legacy in listOf(SourceId.LIBGEN, SourceId.ZLIBRARY, SourceId.ABB, SourceId.ANNAS, SourceId.WELIB)) {
             val result = ExtensionManifestParser.parse(validJson(id = legacy.value))
             assertTrue("$legacy should parse: $result", result is ExtensionManifestResult.Valid)
             assertEquals(legacy, (result as ExtensionManifestResult.Valid).manifest.id)
@@ -167,6 +167,30 @@ class ExtensionManifestParserTest {
     fun privateAndLoopbackIpHostsRefused() {
         assertRefused(validJson().replace("\"example.com\", \"cdn", "\"192.168.1.1\", \"cdn"), ManifestRefusalReason.INVALID_HOST)
         assertRefused(validJson().replace("\"example.com\", \"cdn", "\"127.0.0.1\", \"cdn"), ManifestRefusalReason.INVALID_HOST)
+    }
+
+    @Test
+    fun abbreviatedNumericHostsRefused() {
+        for (host in listOf("2130706433", "2852039166", "127.1", "192.168.1", "999.1.1.1")) {
+            assertRefused(validJson().replace("\"example.com\", \"cdn", "\"$host\", \"cdn"), ManifestRefusalReason.INVALID_HOST)
+        }
+    }
+
+    @Test
+    fun publicDottedQuadHostAccepted() {
+        val result = ExtensionManifestParser.parse(validJson().replace("\"example.com\", \"cdn", "\"93.184.216.34\", \"cdn"))
+        assertTrue(result is ExtensionManifestResult.Valid)
+        assertEquals(listOf("93.184.216.34", "cdn.example.org"), (result as ExtensionManifestResult.Valid).manifest.hosts)
+    }
+
+    @Test
+    fun urlDefaultAbbreviatedNumericHostRefused() {
+        assertRefused(validJson().replace("\"https://example.com/books\"", "\"https://2130706433/\""), ManifestRefusalReason.INVALID_SETTINGS)
+    }
+
+    @Test
+    fun allowedHostsAbbreviatedNumericRefused() {
+        assertRefused(validJson().replace("\"allowedHosts\": [\"example.com\"]", "\"allowedHosts\": [\"2130706433\"]"), ManifestRefusalReason.INVALID_SETTINGS)
     }
 
     @Test
