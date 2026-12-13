@@ -1,6 +1,7 @@
 package com.goldrift.librora.core.updater
 
 import android.content.Context
+import android.os.Build
 import com.goldrift.librora.data.settings.LibroraSettings
 import dagger.Module
 import dagger.Provides
@@ -31,4 +32,27 @@ object UpdaterModule {
         installedVersionProvider: InstalledVersionProvider,
         clock: Clock,
     ): UpdateChecker = UpdateChecker(settings, transport, installedVersionProvider, clock)
+
+    @Provides
+    @Singleton
+    fun providePackageInstallSessionPort(@ApplicationContext context: Context): PackageInstallSessionPort =
+        AndroidPackageInstallSessionPort(context)
+
+    @Provides
+    @Singleton
+    fun provideInstallPermissionProvider(@ApplicationContext context: Context): InstallPermissionProvider =
+        AndroidInstallPermissionProvider(context)
+
+    @Provides
+    @Singleton
+    fun provideApkInstaller(
+        transport: UpdaterTransport,
+        port: PackageInstallSessionPort,
+        permissionProvider: InstallPermissionProvider,
+    ): ApkInstaller = ApkInstaller(
+        transport,
+        port,
+        permissionProvider,
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+    )
 }
