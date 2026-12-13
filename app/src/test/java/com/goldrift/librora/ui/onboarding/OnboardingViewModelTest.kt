@@ -1,0 +1,194 @@
+package com.goldrift.librora.ui.onboarding
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
+import com.goldrift.librora.core.security.SecretCipher
+import com.goldrift.librora.core.security.SecretStorage
+import com.goldrift.librora.core.security.TorBoxApiKeyStore
+import com.goldrift.librora.data.download.FakeStorageFolder
+import com.goldrift.librora.data.settings.LibroraSettings
+import com.goldrift.librora.data.torbox.TorBoxKeyTestResult
+import com.goldrift.librora.data.torbox.TorBoxKeyTester
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class OnboardingViewModelTest {
+    private val dispatcher = StandardTestDispatcher()
+
+    @Before
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    @Test
+    fun acceptWithNeitherFolderNorKeyRecordsLegalAcceptance() = runTest(dispatcher) {
+        val fixture = Fixture(folder = FakeStorageFolder(tree = null, accessible = false))
+        fixture.collectState(backgroundScope)
+        assertFalse(fixture.settings.snapshot.first().legalNoticeAccepted)
+
+        fixture.viewModel.accept()
+        advanceUntilIdle()
+
+        assertTrue(fixture.settings.snapshot.first().legalNoticeAccepted)
+        assertNull(fixture.folder.treeUri())
+        assertNull(fixture.keyStore.read())
+    }
+
+    @Test
+    fun einkToggleWritesOnThenOff() = runTest(dispatcher) {
+        val fixture = Fixture()
+        fixture.collectState(backgroundScope)
+
+        fixture.viewModel.setEinkEnabled(true)
+        advanceUntilIdle()
+        assertTrue(fixture.settings.snapshot.first().einkEnabled)
+        assertTrue(fixture.viewModel.state.value.einkEnabled)
+
+        fixture.viewModel.setEinkEnabled(false)
+        advanceUntilIdle()
+        assertFalse(fixture.settings.snapshot.first().einkEnabled)
+        assertFalse(fixture.viewModel.state.value.einkEnabled)
+    }
+
+    @Test
+    fun grantedFolderPickStoresUriAndReportsAccessible() = runTest(dispatcher) {
+        val fixture = Fixture(folder = FakeStorageFolder(tree = null, accessible = false))
+        fixture.collectState(backgroundScope)
+        advanceUntilIdle()
+        assertFalse(fixture.viewModel.state.value.folderAccessible)
+
+        fixture.viewModel.rememberFolder("content://tree/granted")
+        advanceUntilIdle()
+
+        assertEquals("content://tree/granted", fixture.folder.treeUri())
+        assertTrue(fixture.viewModel.state.value.folderAccessible)
+        assertNull(fixture.viewModel.state.value.folderMessage)
+    }
+
+    @Test
+    fun refusedFolderPickStoresNothingAndReportsRefusal() = runTest(dispatcher) {
+        val fixture = Fixture(folder = FakeStorageFolder(tree = null, accessible = false, rememberSucceeds = false))
+        fixture.collectState(backgroundScope)
+        advanceUntilIdle()
+        assertFalse(fixture.viewModel.state.value.folderAccessible)
+
+        fixture.viewModel.rememberFolder("content://tree/refused")
+        advanceUntilIdle()
+
+        assertNull(fixture.folder.treeUri())
+        assertEquals(OnboardingFolderMessage.REFUSED, fixture.viewModel.state.value.folderMessage)
+        assertFalse(fixture.viewModel.state.value.folderAccessible)
+    }
+
+    @Test
+    fun testAndSaveWithOkTesterPersistsKey() = runTest(dispatcher) {
+        val fixture = Fixture(testerResult = TorBoxKeyTestResult.Ok)
+        fixture.collectState(backgroundScope)
+
+        fixture.viewModel.testAndSaveTorBoxKey("candidate-key")
+        advanceUntilIdle()
+
+        assertEquals(listOf("candidate-key"), fixture.tester.candidates)
+        assertTrue(fixture.keyStore.hasKey.value)
+        assertTrue(fixture.viewModel.state.value.hasTorBoxKey)
+        assertNull(fixture.viewModel.state.value.torBoxKeyMessage)
+    }
+
+    @Test
+    fun testAndSaveWithRefusedTesterPersistsNothingAndSurfacesLiteralMessage() = runTest(dispatcher) {
+        val fixture = Fixture(testerResult = TorBoxKeyTestResult.Refused("bad key literal"))
+        fixture.collectState(backgroundScope)
+
+        fixture.viewModel.testAndSaveTorBoxKey("candidate-key")
+        advanceUntilIdle()
+
+        assertNull(fixture.keyStore.read())
+        assertFalse(fixture.viewModel.state.value.hasTorBoxKey)
+        assertEquals("bad key literal", fixture.viewModel.state.value.torBoxKeyMessage)
+    }
+
+    @Test
+    fun clearRemovesKey() = runTest(dispatcher) {
+        val fixture = Fixture(testerResult = TorBoxKeyTestResult.Ok)
+        fixture.collectState(backgroundScope)
+        fixture.keyStore.save("saved-key")
+        advanceUntilIdle()
+        assertTrue(fixture.viewModel.state.value.hasTorBoxKey)
+
+        fixture.viewModel.clearTorBoxKey()
+        advanceUntilIdle()
+
+        assertNull(fixture.keyStore.read())
+        assertFalse(fixture.viewModel.state.value.hasTorBoxKey)
+    }
+
+    private class FakeStorage : SecretStorage {
+        var payload: String? = null
+        override fun read(): String? = payload
+        override fun write(payload: String) { this.payload = payload }
+        override fun clear() { payload = null }
+    }
+
+    private object IdentityCipher : SecretCipher {
+        override fun encrypt(plaintext: String): ByteArray = plaintext.toByteArray(Charsets.UTF_8)
+        override fun decrypt(ciphertext: ByteArray): String = ciphertext.toString(Charsets.UTF_8)
+    }
+
+    private class FakeTester(var result: TorBoxKeyTestResult) : TorBoxKeyTester {
+        val candidates = mutableListOf<String>()
+        override suspend fun test(candidate: String): TorBoxKeyTestResult {
+            candidates += candidate
+            return result
+        }
+    }
+
+    private class FakePreferencesDataStore : DataStore<Preferences> {
+        private val flow = MutableStateFlow(emptyPreferences())
+        override val data: Flow<Preferences> = flow
+        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
+            val updated = transform(flow.value)
+            flow.value = updated
+            return updated
+        }
+    }
+
+    private class Fixture(
+        testerResult: TorBoxKeyTestResult = TorBoxKeyTestResult.Ok,
+        folder: FakeStorageFolder = FakeStorageFolder(),
+    ) {
+        val settings = LibroraSettings(FakePreferencesDataStore())
+        val keyStore = TorBoxApiKeyStore(IdentityCipher, FakeStorage())
+        val tester = FakeTester(testerResult)
+        val folder: FakeStorageFolder = folder
+
+        val viewModel = OnboardingViewModel(
+            settings = settings,
+            keyStore = keyStore,
+            tester = tester,
+            folder = this.folder,
+        )
+
+        fun collectState(scope: kotlinx.coroutines.CoroutineScope) {
+            scope.launch { viewModel.state.collect { } }
+        }
+    }
+}
