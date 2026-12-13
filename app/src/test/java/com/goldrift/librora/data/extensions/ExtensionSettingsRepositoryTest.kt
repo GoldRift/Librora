@@ -236,6 +236,16 @@ class ExtensionSettingsRepositoryTest {
     }
 
     @Test
+    fun legacyMigrationNonStringValueClearedWithoutCopy() = runTest {
+        withRepo { repo, dataStore ->
+            dataStore.edit { it[booleanPreferencesKey("sources.abb_base_url")] = true }
+            repo.migrateLegacyAbbBaseUrl(abbManifest())
+            assertTrue(dataStore.data.first().asMap().keys.none { it.name == "sources.abb_base_url" })
+            assertEquals("https://audiobookbay.lu", repo.values(SourceId.ABB, abbManifest())["baseUrl"])
+        }
+    }
+
+    @Test
     fun legacyMigrationAbsentIsNoOp() = runTest {
         withRepo { repo, dataStore ->
             val before = dataStore.data.first().asMap()

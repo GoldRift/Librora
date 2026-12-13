@@ -101,7 +101,14 @@ class ExtensionSettingsRepository(private val dataStore: DataStore<Preferences>)
      */
     suspend fun migrateLegacyAbbBaseUrl(manifest: ExtensionManifest) {
         if (manifest.id != SourceId.ABB) return
-        val raw = dataStore.data.first().asMap()[LEGACY_ABB_BASE_URL_KEY] as? String ?: return
+        val stored = dataStore.data.first().asMap()
+        if (!stored.containsKey(LEGACY_ABB_BASE_URL_KEY)) return
+        val raw = stored[LEGACY_ABB_BASE_URL_KEY] as? String
+        if (raw == null) {
+            // Corrupt non-String value under the legacy key: clear it so migration does not retry forever.
+            dataStore.edit { it.remove(LEGACY_ABB_BASE_URL_KEY) }
+            return
+        }
         val field = manifest.settings.filterIsInstance<ExtensionSettingField.Url>()
             .firstOrNull { it.key == ABB_BASE_URL_FIELD_KEY }
         val copy = if (field != null && validUrl(field, raw)) raw else null
