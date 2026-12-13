@@ -47,4 +47,7 @@ interface AssetSourceDao {
 
     @Query("SELECT * FROM asset_source ORDER BY isPrimary DESC, firstSeenAt")
     fun observeAll(): Flow<List<AssetSource>>
+
+    @Query("SELECT * FROM asset_source ORDER BY isPrimary DESC, firstSeenAt")
+    suspend fun getAll(): List<AssetSource>
 }

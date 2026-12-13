@@ -27,7 +27,7 @@ class LibroraSettings(private val dataStore: DataStore<Preferences>) {
 
     val abbBaseUrl: Flow<String?> = snapshot.map { it.abbBaseUrl }
 
-    val backupIncludeFiles: Flow<Boolean> = snapshot.map { it.backupIncludeFiles }
+    val backupMode: Flow<BackupMode> = snapshot.map { it.backupMode }
 
     val legalNoticeAccepted: Flow<Boolean> = snapshot.map { it.legalNoticeAccepted }
 
@@ -90,8 +90,8 @@ class LibroraSettings(private val dataStore: DataStore<Preferences>) {
         }
     }
 
-    suspend fun setBackupIncludeFiles(value: Boolean) {
-        dataStore.edit { it[BACKUP_INCLUDE_FILES_KEY] = value }
+    suspend fun setBackupMode(mode: BackupMode) {
+        dataStore.edit { it[BACKUP_MODE_KEY] = mode.storageValue }
     }
 
     suspend fun acceptLegalNotice() {
@@ -115,7 +115,7 @@ private fun Preferences.toSnapshot(): LibroraSettingsSnapshot {
         dynamicColor = booleanOr(DYNAMIC_COLOR_KEY, true),
         automaticUpdateCheck = booleanOr(AUTOMATIC_UPDATE_CHECK_KEY, true),
         abbBaseUrl = stringOrNull(ABB_BASE_URL_KEY),
-        backupIncludeFiles = booleanOr(BACKUP_INCLUDE_FILES_KEY, false),
+        backupMode = BackupMode.fromStorageValue(stringOrNull(BACKUP_MODE_KEY)),
         legalNoticeAccepted = booleanOr(LEGAL_NOTICE_ACCEPTED_KEY, false),
     )
 }
@@ -143,6 +143,6 @@ private val AUTOMATIC_UPDATE_CHECK_KEY = booleanPreferencesKey("updates.automati
 
 private val ABB_BASE_URL_KEY = stringPreferencesKey("sources.abb_base_url")
 
-private val BACKUP_INCLUDE_FILES_KEY = booleanPreferencesKey("backup.include_files")
+private val BACKUP_MODE_KEY = stringPreferencesKey("backup.mode")
 
 private val LEGAL_NOTICE_ACCEPTED_KEY = booleanPreferencesKey("legal_notice_accepted")

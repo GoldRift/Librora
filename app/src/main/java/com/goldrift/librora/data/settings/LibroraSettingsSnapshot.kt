@@ -10,7 +10,7 @@ data class LibroraSettingsSnapshot(
     val dynamicColor: Boolean = true,
     val automaticUpdateCheck: Boolean = true,
     val abbBaseUrl: String? = null,
-    val backupIncludeFiles: Boolean = false,
+    val backupMode: BackupMode = BackupMode.METADATA_ONLY,
     val legalNoticeAccepted: Boolean = false,
 ) {
     val einkEnabled: Boolean
