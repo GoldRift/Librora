@@ -11,16 +11,47 @@ import com.goldrift.librora.data.download.DownloadActionIntents
 import com.goldrift.librora.data.download.DownloadController
 import com.goldrift.librora.data.download.DownloadEngine
 import com.goldrift.librora.data.download.DownloadLinkRefresher
+import com.goldrift.librora.core.network.HttpRequest
+import com.goldrift.librora.core.network.HttpResponse
+import com.goldrift.librora.core.network.HttpTransport
+import com.goldrift.librora.core.security.SecretCipher
+import com.goldrift.librora.core.security.SecretStorage
+import com.goldrift.librora.core.security.TorBoxApiKeyStore
+import com.goldrift.librora.core.updater.InstalledVersion
+import com.goldrift.librora.core.updater.InstalledVersionProvider
+import com.goldrift.librora.core.updater.UpdateChecker
+import com.goldrift.librora.core.updater.UpdateManifestParser
+import com.goldrift.librora.core.updater.UpdaterFetch
+import com.goldrift.librora.core.updater.UpdaterTransport
+import com.goldrift.librora.data.download.BOOK_BYTES
+import com.goldrift.librora.data.download.DownloadLinkRefresh
 import com.goldrift.librora.data.download.DownloadNotifications
 import com.goldrift.librora.data.download.FakeDocumentWriter
 import com.goldrift.librora.data.download.FakeDownloadTransport
 import com.goldrift.librora.data.download.FileSystemDownloadFiles
 import com.goldrift.librora.data.download.FreeSpaceProbe
 import com.goldrift.librora.data.download.NetworkPolicy
+import com.goldrift.librora.data.download.TorBoxDownloadRequestSource
+import com.goldrift.librora.data.download.downloadRequest
+import com.goldrift.librora.data.download.seedJob
+import com.goldrift.librora.data.download.seedTorBoxJob
+import com.goldrift.librora.data.download.streamResponse
+import com.goldrift.librora.data.extensions.ExtensionCookieJar
+import com.goldrift.librora.data.extensions.ExtensionInstallResult
+import com.goldrift.librora.data.extensions.ExtensionManifestParser
+import com.goldrift.librora.data.extensions.ExtensionManifestResult
+import com.goldrift.librora.data.extensions.ExtensionOrigin
+import com.goldrift.librora.data.extensions.ExtensionProbe
+import com.goldrift.librora.data.extensions.FileExtensionStore
+import com.goldrift.librora.data.extensions.JsExtensionContext
+import com.goldrift.librora.data.extensions.QuickJsRuntime
 import com.goldrift.librora.data.settings.LibroraSettings
+import com.goldrift.librora.data.sources.SourceHealth
 import com.goldrift.librora.data.sources.SourceResult
+import com.goldrift.librora.data.sources.SourceStateRepository
 import com.goldrift.librora.data.torbox.TorBoxJobManager
 import com.goldrift.librora.data.torbox.TorBoxServer
+import com.goldrift.librora.data.torbox.failureEnvelope
 import com.goldrift.librora.data.torbox.torBoxClient
 import com.goldrift.librora.domain.search.FakeSearchAdapter
 import com.goldrift.librora.domain.search.SearchOccurrence
@@ -33,6 +64,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.job
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -181,5 +217,244 @@ class RedactionSentinelSweepTest {
         }
         // The content hash is a public identifier, not a secret: it must survive verbatim.
         assertEquals(SWEEP_MD5, source.hashValue)
+    }
+
+    @Test
+    fun noSentinelPersistsInDownloadJobEtagAndLastModifiedViaEngine() = runBlocking {
+        seedJob(database)
+        val transport = FakeDownloadTransport {
+            streamResponse(
+                headers = mapOf(
+                    "ETag" to "\"https://store-4f2.torbox.app/9b1c/requestdl?token=$REQUESTDL_TOKEN\"",
+                    "Last-Modified" to "Bearer $BEARER_VALUE c_token=$C_TOKEN_VALUE c_time=$C_TIME_VALUE",
+                ),
+            )
+        }
+        val engine = DownloadEngine(
+            database = database,
+            transport = transport,
+            files = files,
+            writer = FakeDocumentWriter(),
+            refresher = DownloadLinkRefresher.None,
+            freeSpace = FreeSpaceProbe { 1_000_000L },
+            network = NetworkPolicy { true },
+            now = { SWEEP_NOW },
+        )
+
+        engine.download(downloadRequest(expectedSize = BOOK_BYTES.size.toLong()))
+
+        val job = database.downloadJobDao().getAll().single()
+        assertNoSentinel(listOf(job.errorCode, job.errorMessage, job.etag, job.lastModified), "DownloadJob via engine headers")
+    }
+
+    @Test
+    fun noSentinelPersistsInDownloadJobErrorViaRefresherMessage() = runBlocking {
+        seedJob(database)
+        val message = "refused Bearer $BEARER_VALUE c_token=$C_TOKEN_VALUE c_time=$C_TIME_VALUE " +
+            "https://store-4f2.torbox.app/9b1c/requestdl?token=$REQUESTDL_TOKEN " +
+            "https://api.test/v1?api_key=$TORBOX_KEY https://books.test/b?token=$GENERIC_TOKEN"
+        val transport = FakeDownloadTransport { streamResponse(status = 403) }
+        val engine = DownloadEngine(
+            database = database,
+            transport = transport,
+            files = files,
+            writer = FakeDocumentWriter(),
+            refresher = DownloadLinkRefresher { DownloadLinkRefresh.Unavailable(message) },
+            freeSpace = FreeSpaceProbe { 1_000_000L },
+            network = NetworkPolicy { true },
+            now = { SWEEP_NOW },
+        )
+
+        engine.download(downloadRequest())
+
+        val job = database.downloadJobDao().getAll().single()
+        assertNoSentinel(listOf(job.errorCode, job.errorMessage), "DownloadJob via refresher error")
+    }
+
+    @Test
+    fun noSentinelPersistsInTorBoxRefusedJobViaRequestSource() = runBlocking {
+        val job = seedTorBoxJob(database)
+        val detail = "invalid key $TORBOX_KEY Bearer $BEARER_VALUE c_token=$C_TOKEN_VALUE " +
+            "c_time=$C_TIME_VALUE https://store-4f2.torbox.app/9b1c/requestdl?token=$REQUESTDL_TOKEN " +
+            "https://api.test/v1?api_key=$API_KEY_VALUE https://books.test/b?token=$GENERIC_TOKEN"
+        val server = TorBoxServer(linkReply = failureEnvelope(detail))
+        val source = TorBoxDownloadRequestSource(torBoxClient(server, apiKey = TORBOX_KEY), database)
+
+        source.request(job, size = null)
+
+        val failed = database.downloadJobDao().getById(job.id)!!
+        assertNoSentinel(listOf(failed.errorCode, failed.errorMessage), "DownloadJob via TorBox request source")
+    }
+
+    @Test
+    fun noSentinelPersistsInSourceStateViaRepository() = runBlocking {
+        val repository = SourceStateRepository(database.sourceStateDao())
+        val raw = "failed Bearer $BEARER_VALUE c_token=$C_TOKEN_VALUE c_time=$C_TIME_VALUE " +
+            "https://store-4f2.torbox.app/9b1c/requestdl?token=$REQUESTDL_TOKEN " +
+            "https://api.test/v1?api_key=$TORBOX_KEY https://books.test/b?token=$GENERIC_TOKEN"
+
+        repository.recordError(SourceId.LIBGEN, raw, SourceHealth.DEGRADED)
+        repository.recordSuccess(SourceId.LIBGEN, parserVersion = "v2 $raw", now = SWEEP_NOW)
+        repository.setHealth(SourceId.LIBGEN, SourceHealth.HEALTHY)
+
+        val stored = database.sourceStateDao().getById(SourceId.LIBGEN)!!
+        assertNoSentinel(
+            listOf(stored.lastError, stored.health, stored.parserVersion),
+            "SourceState via repository",
+        )
+    }
+
+    @Test
+    fun noSentinelPersistsInInstalledExtensionViaStore() = runBlocking {
+        val dir = temporaryFolder.newFolder("pkg").apply { mkdirs() }
+        val manifestJson = """
+            {
+              "id": "com.example.books",
+              "name": "Ex Bearer $BEARER_VALUE https://dl.test/requestdl?token=$REQUESTDL_TOKEN",
+              "version": "1.0.0",
+              "apiVersion": 1,
+              "mediaTypes": ["ebook"],
+              "hosts": ["example.com"],
+              "capabilities": ["search"],
+              "pagination": "page"
+            }
+        """.trimIndent()
+        File(dir, "manifest.json").writeText(manifestJson)
+        File(dir, "main.js").writeText("function search() { return []; }")
+        val store = FileExtensionStore(
+            temporaryFolder.newFolder("extensions"),
+            database.installedExtensionDao(),
+            ExtensionProbe { _, _ -> true },
+            clock = { SWEEP_NOW },
+        )
+        val origin = ExtensionOrigin.Repository(
+            "https://repo.test/index?token=$GENERIC_TOKEN&api_key=$TORBOX_KEY",
+        )
+
+        val result = store.install(dir, origin)
+
+        val installed = (result as ExtensionInstallResult.Installed).installedPackage
+        val stored = database.installedExtensionDao().getById(installed.entity.sourceId)!!
+        assertNoSentinel(listOf(stored.name, stored.origin, stored.manifestJson), "InstalledExtension via store")
+        // The stored manifestJson is parsed back on read: redaction must keep it parseable.
+        assertEquals(listOf(installed.entity.sourceId), store.list().map { it.entity.sourceId })
+    }
+
+    @Test
+    fun noSentinelPersistsInTagViaLibraryTags() = runBlocking {
+        val name = "Fiction Bearer $BEARER_VALUE c_token=$C_TOKEN_VALUE c_time=$C_TIME_VALUE " +
+            "https://store-4f2.torbox.app/9b1c/requestdl?token=$REQUESTDL_TOKEN " +
+            "https://api.test/v1?api_key=$TORBOX_KEY https://books.test/b?token=$GENERIC_TOKEN"
+
+        LibraryTags(database).getOrCreateTag(name)
+
+        val stored = database.tagDao().getAll().single()
+        assertNoSentinel(listOf(stored.name), "Tag via LibraryTags")
+    }
+
+    @Test
+    fun noSentinelPersistsInSettingsSnapshotViaUpdateCheckerAndFolderUri() = runBlocking {
+        val sha256 = "0123456789abcdef".repeat(4)
+        val manifestJson = """{"version":"1.2.4","versionCode":10204,""" +
+            """"notes":"Bearer $BEARER_VALUE c_token=$C_TOKEN_VALUE c_time=$C_TIME_VALUE """ +
+            """https://store-4f2.torbox.app/9b1c/requestdl?token=$REQUESTDL_TOKEN """ +
+            """https://api.test/v1?api_key=$TORBOX_KEY",""" +
+            """"apk":{"url":"https://github.com/GoldRift/Librora/releases/download/v1.2.4/librora.apk?token=$GENERIC_TOKEN",""" +
+            """"size":12345678,"sha256":"$sha256"}}"""
+        val transport = object : UpdaterTransport {
+            override suspend fun fetch(url: String): UpdaterFetch =
+                UpdaterFetch(manifestJson.toByteArray(Charsets.UTF_8), manifestJson.length.toLong())
+        }
+        val provider = object : InstalledVersionProvider {
+            override fun get(): InstalledVersion = InstalledVersion("1.2.3", 10203, canSelfUpdate = true)
+        }
+        val clock = object : Clock() {
+            override fun getZone(): ZoneId = ZoneOffset.UTC
+            override fun withZone(zone: ZoneId): Clock = this
+            override fun instant(): Instant = Instant.ofEpochMilli(SWEEP_NOW)
+        }
+        val checker = UpdateChecker(settings, transport, provider, clock)
+
+        checker.check(manual = true)
+        settings.setDownloadFolderUri(
+            "content://com.android.externalstorage.documents/tree/books?token=$GENERIC_TOKEN",
+        )
+
+        val snapshot = settings.snapshot.first()
+        assertNoSentinel(
+            listOf(snapshot.downloadFolderUri, snapshot.pendingUpdateManifestJson),
+            "settings snapshot",
+        )
+        // The stored pending manifest is parsed back by UpdateChecker: it must stay parseable.
+        val parsed = UpdateManifestParser.parse(snapshot.pendingUpdateManifestJson!!)
+        assertEquals(10204, parsed?.versionCode)
+    }
+
+    @Test
+    fun noSentinelPersistsInEncryptedTorBoxKeyPayload() {
+        var storedPayload: String? = null
+        val storage = object : SecretStorage {
+            override fun read(): String? = storedPayload
+            override fun write(payload: String) { storedPayload = payload }
+            override fun clear() { storedPayload = null }
+        }
+        val cipher = object : SecretCipher {
+            override fun encrypt(plaintext: String): ByteArray =
+                plaintext.map { (it.code xor 0x5A).toChar() }.joinToString("").toByteArray(Charsets.UTF_8)
+
+            override fun decrypt(ciphertext: ByteArray): String =
+                String(ciphertext, Charsets.UTF_8).map { (it.code xor 0x5A).toChar() }.joinToString("")
+        }
+        val store = TorBoxApiKeyStore(cipher, storage)
+
+        store.save(TORBOX_KEY)
+
+        assertNoSentinel(listOf(storedPayload), "encrypted TorBox key payload")
+        assertEquals(TORBOX_KEY, store.read())
+    }
+
+    @Test
+    fun noSentinelReachesExtensionLogAtBridge() = runBlocking {
+        val logs = mutableListOf<String>()
+        val transport = object : HttpTransport {
+            override suspend fun execute(request: HttpRequest): HttpResponse =
+                HttpResponse(request.url, 200, emptyMap(), "ok")
+        }
+        val manifest = (ExtensionManifestParser.parse(
+            """
+            {
+              "id": "com.example.books",
+              "name": "Example Books",
+              "version": "1.0.0",
+              "apiVersion": 1,
+              "mediaTypes": ["ebook"],
+              "hosts": ["example.com"],
+              "capabilities": ["search"],
+              "pagination": "page"
+            }
+            """.trimIndent(),
+        ) as ExtensionManifestResult.Valid).manifest
+        val script = """
+            async function search(req) {
+              log("Bearer $BEARER_VALUE Bearer $TORBOX_KEY c_token=$C_TOKEN_VALUE c_time=$C_TIME_VALUE " +
+                "https://dl.test/requestdl?token=$REQUESTDL_TOKEN https://api.test/v1?api_key=$API_KEY_VALUE");
+              return {done: true};
+            }
+        """.trimIndent()
+        val runtime = QuickJsRuntime(transport = transport, logger = { logs += it })
+        val context = JsExtensionContext(manifest, script, emptyMap(), ExtensionCookieJar())
+
+        runtime.call(context, "search", emptyMap())
+
+        assertEquals(1, logs.size)
+        assertNoSentinel(logs, "extension bridge log")
+    }
+
+    private fun assertNoSentinel(fields: List<String?>, surface: String) {
+        for (sentinel in SENTINELS) {
+            for (field in fields) {
+                assertFalse("sentinel leaked into $surface: $field", field.orEmpty().contains(sentinel))
+            }
+        }
     }
 }
