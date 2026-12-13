@@ -321,15 +321,17 @@ class JsBridgeTest {
         val transport = FakeTransport { req -> HttpResponse(req.url, 200, emptyMap(), "ok") }
         val script = """
             async function search(req) {
-              log("token c_token=SECRETVALUE url https://x/?c_token=abc");
+              log("Bearer SECRETB https://dl.test/requestdl?token=SECRETR&file=b.epub https://api.test/v1?api_key=SECRETK c_token=SECRETC c_time=SECRETT");
               return {done: true};
             }
         """.trimIndent()
         runtime(transport, logs).call(context(script), "search", emptyMap())
         assertEquals(1, logs.size)
-        assertFalse(logs[0].contains("SECRETVALUE"))
-        assertFalse(logs[0].contains("abc"))
-        assertTrue(logs[0].contains("[redacted]"))
+        assertEquals(
+            "Bearer [redacted] https://dl.test/requestdl?token=[redacted]&file=[redacted] " +
+                "https://api.test/v1?api_key=[redacted] c_token=[redacted] c_time=[redacted]",
+            logs[0],
+        )
     }
 
     @Test

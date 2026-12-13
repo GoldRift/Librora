@@ -118,6 +118,26 @@ class ExtensionStoreTest {
     private fun sourceDir(id: SourceId = exampleId): File = File(rootDir, id.value)
 
     @Test
+    fun installRedactsSecretsFromNameOriginAndManifestJson() = runBlocking {
+        val manifestJson = """{"id":"com.example.books","name":"Ex Bearer SECRETB https://dl.test/requestdl?token=SECRETR","version":"1.0.0","apiVersion":1,"mediaTypes":["ebook"],"hosts":["example.com"],"capabilities":["search"],"pagination":"page"}"""
+        val packageDir = writePackage(manifestJson = manifestJson)
+        val origin = ExtensionOrigin.Repository("https://repo.test/index?token=SECRET1&api_key=SECRET2")
+
+        val result = store().install(packageDir, origin)
+
+        assertTrue(result is ExtensionInstallResult.Installed)
+        val stored = database.installedExtensionDao().getById(exampleId)!!
+        assertEquals("Ex Bearer [redacted] https://dl.test/requestdl?token=[redacted]", stored.name)
+        assertEquals("https://repo.test/index?token=[redacted]&api_key=[redacted]", stored.origin)
+        assertEquals(
+            """{"id":"com.example.books","name":"Ex Bearer [redacted] https://dl.test/requestdl?token=[redacted]","version":"1.0.0","apiVersion":1,"mediaTypes":["ebook"],"hosts":["example.com"],"capabilities":["search"],"pagination":"page"}""",
+            stored.manifestJson,
+        )
+        // The stored manifestJson is parsed back on read, so it must stay parseable.
+        assertEquals(listOf(exampleId), store().list().map { it.entity.sourceId })
+    }
+
+    @Test
     fun installThenFreshStoreListsSourceAndCachedListWorksBeforeSuspend() = runBlocking {
         val store = store()
         val result = store.install(writePackage(), ExtensionOrigin.Seed)

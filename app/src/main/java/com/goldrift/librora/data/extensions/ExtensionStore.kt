@@ -3,6 +3,7 @@ package com.goldrift.librora.data.extensions
 import com.goldrift.librora.core.database.InstalledExtension
 import com.goldrift.librora.core.database.InstalledExtensionDao
 import com.goldrift.librora.core.model.SourceId
+import com.goldrift.librora.core.security.Redactor
 import java.io.File
 import java.io.IOException
 import java.nio.file.AtomicMoveNotSupportedException
@@ -240,12 +241,12 @@ class FileExtensionStore(
         }
         val newRow = InstalledExtension(
             sourceId = sourceId,
-            name = prevManifest.name,
+            name = Redactor.redactText(prevManifest.name),
             version = previousVersion,
             apiVersion = prevManifest.apiVersion,
-            origin = row.origin,
+            origin = Redactor.redactUrl(row.origin),
             signerFingerprint = row.signerFingerprint,
-            manifestJson = prevJson,
+            manifestJson = Redactor.redactText(prevJson),
             installedAt = clock(),
             remotelyDisabled = row.remotelyDisabled,
         )
@@ -308,12 +309,12 @@ class FileExtensionStore(
             val existingRow = dao.getById(sourceId)
             val entity = InstalledExtension(
                 sourceId = sourceId,
-                name = manifest.name,
+                name = Redactor.redactText(manifest.name),
                 version = version,
                 apiVersion = manifest.apiVersion,
-                origin = origin.storageValue,
+                origin = Redactor.redactUrl(origin.storageValue),
                 signerFingerprint = signerFingerprint,
-                manifestJson = manifestJson,
+                manifestJson = Redactor.redactText(manifestJson),
                 installedAt = clock(),
                 remotelyDisabled = existingRow?.remotelyDisabled ?: disabledMarkerFile(sourceDir(sourceId)).exists(),
             )
