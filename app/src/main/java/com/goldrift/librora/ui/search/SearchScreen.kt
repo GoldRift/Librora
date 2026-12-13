@@ -502,7 +502,10 @@ private fun SearchField(
                     modifier = Modifier.padding(end = 6.dp),
                 ) {
                     if (query.isNotEmpty()) {
-                        IconButton(onClick = { onQueryChange("") }) {
+                        IconButton(
+                            onClick = { onQueryChange("") },
+                            modifier = if (eink) Modifier.size(LibroraDimens.MinTapTarget) else Modifier,
+                        ) {
                             Icon(
                                 imageVector = LibroraIcons.Close,
                                 contentDescription = stringResource(R.string.search_clear),
@@ -513,7 +516,7 @@ private fun SearchField(
                         Surface(
                             onClick = onSearch,
                             enabled = query.isNotBlank(),
-                            modifier = Modifier.size(44.dp),
+                            modifier = Modifier.size(LibroraDimens.MinTapTarget),
                             shape = MaterialTheme.shapes.small,
                             color = if (query.isNotBlank()) {
                                 MaterialTheme.colorScheme.primary
