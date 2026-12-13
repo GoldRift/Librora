@@ -1,6 +1,8 @@
 package com.goldrift.librora.data.extensions
 
 import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import com.goldrift.librora.core.database.InstalledExtensionDao
 import dagger.Module
 import dagger.Provides
@@ -31,6 +33,11 @@ object ExtensionsModule {
                 ),
             )
         }
+
+    @Provides
+    @Singleton
+    fun provideExtensionSettingsRepository(dataStore: DataStore<Preferences>): ExtensionSettingsRepository =
+        ExtensionSettingsRepository(dataStore)
 
     @Provides
     @Singleton
