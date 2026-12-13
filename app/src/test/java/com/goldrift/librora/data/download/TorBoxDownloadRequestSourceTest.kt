@@ -99,6 +99,7 @@ class TorBoxDownloadRequestSourceTest {
         val failed = database.downloadJobDao().getById(job.id)!!
         assertEquals(DownloadState.FAILED, failed.state)
         assertEquals("TORBOX_REFUSED", failed.errorCode)
+        assertEquals("invalid key [redacted]", failed.errorMessage)
         assertFalse(failed.errorMessage.orEmpty().contains(TORBOX_KEY))
     }
 

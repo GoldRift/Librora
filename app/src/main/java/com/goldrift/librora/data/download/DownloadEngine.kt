@@ -196,8 +196,9 @@ class DownloadEngine(
                     current = save(
                         current.copy(
                             attempts = attempt,
-                            etag = response.header("etag") ?: current.etag,
-                            lastModified = response.header("last-modified") ?: current.lastModified,
+                            etag = response.header("etag")?.let { Redactor.redactText(it) } ?: current.etag,
+                            lastModified = response.header("last-modified")?.let { Redactor.redactText(it) }
+                                ?: current.lastModified,
                             bytesTotal = total,
                             resumeByte = startAt,
                             nextAttemptAt = null,

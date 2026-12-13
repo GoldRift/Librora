@@ -85,6 +85,26 @@ class DownloadEngineTest {
     }
 
     @Test
+    fun responseValidatorsAreRedactedBeforeTheyArePersisted() = runBlocking {
+        seedJob(database)
+        val transport = FakeDownloadTransport {
+            streamResponse(
+                headers = mapOf(
+                    "ETag" to "\"https://dl.test/requestdl?token=SECRETR\"",
+                    "Last-Modified" to "Bearer SECRETB c_token=SECRETC",
+                ),
+            )
+        }
+
+        val outcome = engine(transport).download(downloadRequest())
+
+        assertTrue(outcome is DownloadOutcome.Completed)
+        val job = job(JOB_ID)
+        assertEquals("\"https://dl.test/requestdl?token=[redacted]\"", job.etag)
+        assertEquals("Bearer [redacted] c_token=[redacted]", job.lastModified)
+    }
+
+    @Test
     fun a416MeansThePartIsAlreadyComplete() = runBlocking {
         seedJob(database, resumeByte = 35L)
         partFile().writeBytes(BOOK_BYTES)
