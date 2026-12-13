@@ -732,7 +732,7 @@ New screens re-record their Roborazzi goldens in the step that changes them (the
   - `./gradlew :app:testDebugUnitTest`
   - `./gradlew :app:assembleDebug`
 
-### - [ ] Step S11.4: Extension store, registry and per-source settings (`step-s11-4-extension-store`)
+### - [x] Step S11.4: Extension store, registry and per-source settings (`step-s11-4-extension-store`)
 
 - **Goal:** Installed packages persist across restarts, the registry serves them dynamically, and per-source settings have a validated home.
 - **In Scope:**
