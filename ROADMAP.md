@@ -775,7 +775,7 @@ New screens re-record their Roborazzi goldens in the step that changes them (the
   - `./gradlew :app:testDebugUnitTest`
   - `./gradlew :app:assembleDebug`
 
-### - [ ] Step S11.6: Port LibGen, AudiobookBay and Z-Library to JavaScript packages (`step-s11-6-port-sources`)
+### - [x] Step S11.6: Port LibGen, AudiobookBay and Z-Library to JavaScript packages (`step-s11-6-port-sources`)
 
 - **Goal:** The three sources exist as reviewable JS packages with fixture parity against the Kotlin adapters they replace.
 - **In Scope:**
