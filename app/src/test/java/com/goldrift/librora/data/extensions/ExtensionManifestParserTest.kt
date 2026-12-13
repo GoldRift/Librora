@@ -167,6 +167,8 @@ class ExtensionManifestParserTest {
     fun privateAndLoopbackIpHostsRefused() {
         assertRefused(validJson().replace("\"example.com\", \"cdn", "\"192.168.1.1\", \"cdn"), ManifestRefusalReason.INVALID_HOST)
         assertRefused(validJson().replace("\"example.com\", \"cdn", "\"127.0.0.1\", \"cdn"), ManifestRefusalReason.INVALID_HOST)
+        assertRefused(validJson().replace("\"example.com\", \"cdn", "\"10.0.0.5\", \"cdn"), ManifestRefusalReason.INVALID_HOST)
+        assertRefused(validJson().replace("\"example.com\", \"cdn", "\"169.254.169.254\", \"cdn"), ManifestRefusalReason.INVALID_HOST)
     }
 
     @Test

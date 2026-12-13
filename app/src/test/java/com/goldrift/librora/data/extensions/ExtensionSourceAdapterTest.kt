@@ -307,6 +307,8 @@ class ExtensionSourceAdapterTest {
             "https://user:pass@example.com/dl",
             "https://foreign.example.net/dl",
             "https://sub.example.com/dl",
+            "https://127.0.0.1/dl",
+            "https://localhost/dl",
             "not a url",
         )
         for (url in refusedCases) {

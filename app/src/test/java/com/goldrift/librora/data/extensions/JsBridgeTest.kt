@@ -165,6 +165,23 @@ class JsBridgeTest {
     }
 
     @Test
+    fun fetchCleartextToAllowedHostIsRefusedWithoutTransport() = runBlocking {
+        val transport = FakeTransport { req -> HttpResponse(req.url, 200, emptyMap(), "ok") }
+        val script = """
+            async function search(req) {
+              const r = await fetch("http://example.com/s");
+              return {refusedReason: r.refused && r.refused.reason, urlRefusal: r.refused && r.refused.urlRefusal, hasRefused: !!r.refused};
+            }
+        """.trimIndent()
+        val result = runtime(transport).call(context(script), "search", emptyMap())
+        val map = asMap(result)
+        assertEquals(true, map["hasRefused"])
+        assertEquals("INVALID_URL", map["refusedReason"])
+        assertEquals("NOT_HTTPS", map["urlRefusal"])
+        assertEquals(0, transport.requests.size)
+    }
+
+    @Test
     fun redirectToForeignHostIsRefusedAfterFirstHopOnly() = runBlocking {
         val transport = FakeTransport { req ->
             HttpResponse(req.url, 302, mapOf("Location" to "https://foreign.example.net/final"), "")
