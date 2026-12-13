@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.map
 @Singleton
 class SourceStateRepository(
     private val sourceStateDao: SourceStateDao,
+    private val remotelyDisabledIds: suspend () -> Set<SourceId> = { emptySet() },
     private val installedSourceIds: suspend () -> List<SourceId> = { SourceId.SEED_IDS },
 ) {
     // Provider breaks the cycle: ZLibrarySourceAdapter eagerly needs this repository,
@@ -24,13 +25,21 @@ class SourceStateRepository(
         sourceStateDao: SourceStateDao,
         store: ExtensionStore,
         legacyAdapters: Provider<List<@JvmSuppressWildcards SourceAdapter>>,
-    ) : this(sourceStateDao, { legacyAdapters.get().map { it.sourceId } + store.list().map { it.entity.sourceId } })
+    ) : this(
+        sourceStateDao,
+        { store.list().filter { it.entity.remotelyDisabled }.map { it.entity.sourceId }.toSet() },
+        { legacyAdapters.get().map { it.sourceId } + store.list().map { it.entity.sourceId } },
+    )
 
     constructor(
         sourceStateDao: SourceStateDao,
         store: ExtensionStore,
         legacyAdapters: List<@JvmSuppressWildcards SourceAdapter>,
-    ) : this(sourceStateDao, { legacyAdapters.map { it.sourceId } + store.list().map { it.entity.sourceId } })
+    ) : this(
+        sourceStateDao,
+        { store.list().filter { it.entity.remotelyDisabled }.map { it.entity.sourceId }.toSet() },
+        { legacyAdapters.map { it.sourceId } + store.list().map { it.entity.sourceId } },
+    )
 
     suspend fun getAll(): List<SourceState> = withDefaults(sourceStateDao.getAll())
 
@@ -39,7 +48,13 @@ class SourceStateRepository(
             .map { stored -> withDefaults(stored) }
             .distinctUntilChanged()
 
+    /**
+     * Enabling a remotely disabled (kill-switched) source is refused: nothing is
+     * written and no exception is thrown, so the stored enabled flag cannot flip
+     * while the kill switch holds. Disabling is always allowed.
+     */
     suspend fun setEnabled(sourceId: SourceId, enabled: Boolean) {
+        if (enabled && sourceId in remotelyDisabledIds()) return
         val current = sourceStateDao.getById(sourceId) ?: defaultState(sourceId)
         sourceStateDao.upsert(current.copy(enabled = enabled))
     }

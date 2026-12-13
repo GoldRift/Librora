@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import com.goldrift.librora.core.database.InstalledExtensionDao
+import com.goldrift.librora.data.sources.SourceStateRepository
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -38,6 +39,39 @@ object ExtensionsModule {
     @Singleton
     fun provideExtensionSettingsRepository(dataStore: DataStore<Preferences>): ExtensionSettingsRepository =
         ExtensionSettingsRepository(dataStore)
+
+    @Provides
+    @Singleton
+    fun provideRepoTrustStore(dataStore: DataStore<Preferences>): RepoTrustStore =
+        RepoTrustStore(dataStore)
+
+    @Provides
+    @Singleton
+    fun provideRepoTransport(): RepoTransport = OkHttpRepoTransport()
+
+    @Provides
+    @Singleton
+    fun provideSignedRepoIndexVerifier(trustStore: RepoTrustStore): SignedRepoIndexVerifier =
+        SignedRepoIndexVerifier(trustStore)
+
+    @Provides
+    @Singleton
+    fun provideExtensionUpdater(
+        @ApplicationContext context: Context,
+        store: ExtensionStore,
+        trustStore: RepoTrustStore,
+        verifier: SignedRepoIndexVerifier,
+        transport: RepoTransport,
+        sourceStateRepository: SourceStateRepository,
+    ): ExtensionUpdater = ExtensionUpdater(
+        store = store,
+        trustStore = trustStore,
+        verifier = verifier,
+        transport = transport,
+        sourceStates = sourceStateRepository,
+        tempDir = File(context.cacheDir, "extension-updates"),
+        clock = { System.currentTimeMillis() },
+    )
 
     @Provides
     @Singleton

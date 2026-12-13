@@ -206,6 +206,28 @@ class SourceStateRepositoryTest {
     }
 
     @Test
+    fun setEnabledTrueRefusedWhileRemotelyDisabledButDisableAlwaysWorks() = runBlocking {
+        val fixture = SourceId("com.example.books")
+        var disabledIds = setOf(fixture)
+        val gated = SourceStateRepository(
+            sourceStateDao,
+            remotelyDisabledIds = { disabledIds },
+            installedSourceIds = { listOf(fixture) },
+        )
+
+        gated.setEnabled(fixture, false)
+        assertEquals(false, gated.getAll().first { it.sourceId == fixture }.enabled)
+
+        gated.setEnabled(fixture, true)
+        assertEquals(false, gated.getAll().first { it.sourceId == fixture }.enabled)
+        assertEquals(false, checkNotNull(sourceStateDao.getById(fixture)).enabled)
+
+        disabledIds = emptySet()
+        gated.setEnabled(fixture, true)
+        assertEquals(true, gated.getAll().first { it.sourceId == fixture }.enabled)
+    }
+
+    @Test
     fun recordErrorWithoutAHealthKeepsTheKnownHealth() = runBlocking {
         sourceStateDao.insert(
             SourceState(
