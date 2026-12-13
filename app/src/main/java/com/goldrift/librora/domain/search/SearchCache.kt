@@ -5,6 +5,11 @@ import java.time.Duration
 import java.time.Instant
 import javax.inject.Singleton
 
+/** The clear-cache action Settings needs, separable so its ViewModel tests can count calls. */
+fun interface ClearSearchCache {
+    fun clearSearchCache()
+}
+
 /**
  * In-memory cache for one search request. The injected [clock] is the only time source, so expiry
  * is provable on the JVM without waiting. An entry expires at exactly [ttl], not after it.

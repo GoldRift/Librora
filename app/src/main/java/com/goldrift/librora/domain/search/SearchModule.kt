@@ -32,6 +32,10 @@ abstract class SearchModule {
         fun provideSearchCache(clock: Clock): SearchCache = SearchCache(clock)
 
         @Provides
+        fun provideClearSearchCache(cache: SearchCache): ClearSearchCache =
+            ClearSearchCache { cache.clear() }
+
+        @Provides
         @Singleton
         fun provideSearchOrchestrator(
             registry: SourceRegistry,

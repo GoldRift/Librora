@@ -179,6 +179,10 @@ object DownloadModule {
     )
 
     @Provides
+    fun provideClearCompletedDownloads(controller: DownloadController): ClearCompletedDownloads =
+        ClearCompletedDownloads { controller.clearFinished() }
+
+    @Provides
     @Singleton
     fun provideDownloadReconciler(
         database: LibroraDatabase,

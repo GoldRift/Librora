@@ -20,6 +20,11 @@ data class DownloadStart(
     val kind: DownloadKind = DownloadKind.HTTP,
 )
 
+/** The clear-completed action Settings needs, separable so its ViewModel tests can count calls. */
+fun interface ClearCompletedDownloads {
+    suspend fun clearCompletedDownloads()
+}
+
 sealed interface DownloadStartResult {
     data class Queued(val job: DownloadJob) : DownloadStartResult
 
