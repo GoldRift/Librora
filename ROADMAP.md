@@ -710,7 +710,7 @@ New screens re-record their Roborazzi goldens in the step that changes them (the
   - `./gradlew :app:testDebugUnitTest`
   - `./gradlew :app:assembleDebug`
 
-### - [ ] Step S11.3: QuickJS runtime, host bridges and the extension adapter (`step-s11-3-quickjs-runtime`)
+### - [x] Step S11.3: QuickJS runtime, host bridges and the extension adapter (`step-s11-3-quickjs-runtime`)
 
 - **Goal:** A JavaScript source runs behind the existing `SourceAdapter` contract, with every network, parsing and crypto capability mediated by the host.
 - **In Scope:**
