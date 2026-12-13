@@ -75,6 +75,10 @@ object ExtensionsModule {
 
     @Provides
     @Singleton
+    fun provideRepoChecker(updater: ExtensionUpdater): RepoChecker = updater
+
+    @Provides
+    @Singleton
     fun provideSeedAssetLoader(@ApplicationContext context: Context): SeedAssetLoader =
         SeedAssetLoader { path ->
             try {

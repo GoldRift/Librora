@@ -70,16 +70,22 @@ import com.goldrift.librora.core.design.LocalEinkEnabled
 import com.goldrift.librora.data.settings.AppearanceMode
 import com.goldrift.librora.data.settings.BackupMode
 import com.goldrift.librora.ui.eink.EinkToggle
+import com.goldrift.librora.ui.sources.SourcesActions
+import com.goldrift.librora.ui.sources.SourcesSection
+import com.goldrift.librora.ui.sources.SourcesUiState
+import com.goldrift.librora.ui.sources.SourcesViewModel
 import java.util.Locale
 import kotlinx.coroutines.delay
 
 @Composable
 fun SettingsRoute(
     viewModel: SettingsViewModel,
+    sourcesViewModel: SourcesViewModel,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val sourcesState by sourcesViewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let { viewModel.rememberFolder(it.toString()) }
@@ -142,6 +148,21 @@ fun SettingsRoute(
                 Intent(AndroidSettings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + context.packageName)),
             )
         },
+        sourcesState = sourcesState,
+        sourcesActions = SourcesActions(
+            onRepoUrlChange = sourcesViewModel::onRepoUrlChange,
+            onAddRepo = sourcesViewModel::addRepo,
+            onRemoveRepo = sourcesViewModel::removeRepo,
+            onRefreshNow = sourcesViewModel::refreshNow,
+            onConfirmPendingKey = sourcesViewModel::confirmPendingKey,
+            onDismissPendingKey = sourcesViewModel::dismissPendingKey,
+            onToggleEnabled = sourcesViewModel::toggleEnabled,
+            onSetSetting = sourcesViewModel::setSourceSetting,
+            onRequestRemove = sourcesViewModel::requestRemove,
+            onConfirmRemove = sourcesViewModel::confirmRemove,
+            onCancelRemove = sourcesViewModel::cancelRemove,
+            onRollback = sourcesViewModel::rollback,
+        ),
         onBack = onBack,
         modifier = modifier,
     )
@@ -177,6 +198,8 @@ fun SettingsScreen(
     onDownloadUpdate: () -> Unit,
     onCancelUpdateDownload: () -> Unit,
     onOpenInstallPermissionSettings: () -> Unit,
+    sourcesState: SourcesUiState,
+    sourcesActions: SourcesActions,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -389,6 +412,9 @@ fun SettingsScreen(
                 )
             }
         }
+        Spacer(Modifier.height(LibroraDimens.SectionSpacing))
+
+        SourcesSection(state = sourcesState, actions = sourcesActions)
         Spacer(Modifier.height(LibroraDimens.SectionSpacing))
 
         // Display
@@ -866,6 +892,8 @@ private fun SettingsPreviewContent(state: SettingsUiState) {
         onDownloadUpdate = {},
         onCancelUpdateDownload = {},
         onOpenInstallPermissionSettings = {},
+        sourcesState = SourcesUiState(),
+        sourcesActions = SourcesActions(),
         onBack = {},
     )
 }

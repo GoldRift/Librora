@@ -34,6 +34,7 @@ import com.goldrift.librora.ui.search.SearchRoute
 import com.goldrift.librora.ui.search.SearchViewModel
 import com.goldrift.librora.ui.settings.SettingsRoute
 import com.goldrift.librora.ui.settings.SettingsViewModel
+import com.goldrift.librora.ui.sources.SourcesViewModel
 
 internal object LibroraRoutes {
     const val Home = "home"
@@ -75,6 +76,7 @@ fun LibroraNavHost(
     downloadsViewModel: DownloadsViewModel,
     libraryViewModel: LibraryViewModel,
     settingsViewModel: SettingsViewModel,
+    sourcesViewModel: SourcesViewModel,
     einkEnabled: Boolean,
 ) {
     val transitions = libroraNavTransitions(einkEnabled, MaterialTheme.motionScheme)
@@ -169,6 +171,7 @@ fun LibroraNavHost(
             composable(LibroraRoutes.Settings) {
                 SettingsRoute(
                     viewModel = settingsViewModel,
+                    sourcesViewModel = sourcesViewModel,
                     onBack = { navController.popBackStack() },
                 )
             }

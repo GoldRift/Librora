@@ -22,6 +22,7 @@ import com.goldrift.librora.ui.onboarding.OnboardingRoute
 import com.goldrift.librora.ui.onboarding.OnboardingViewModel
 import com.goldrift.librora.ui.search.SearchViewModel
 import com.goldrift.librora.ui.settings.SettingsViewModel
+import com.goldrift.librora.ui.sources.SourcesViewModel
 
 @Composable
 fun LibroraApp(settings: LibroraSettings) {
@@ -34,6 +35,7 @@ fun LibroraApp(settings: LibroraSettings) {
     val downloadsViewModel: DownloadsViewModel = viewModel()
     val libraryViewModel: LibraryViewModel = viewModel()
     val settingsViewModel: SettingsViewModel = viewModel()
+    val sourcesViewModel: SourcesViewModel = viewModel()
     val onboardingViewModel: OnboardingViewModel = viewModel()
 
     val enabled = einkEnabled ?: false
@@ -57,6 +59,7 @@ fun LibroraApp(settings: LibroraSettings) {
                     downloadsViewModel = downloadsViewModel,
                     libraryViewModel = libraryViewModel,
                     settingsViewModel = settingsViewModel,
+                    sourcesViewModel = sourcesViewModel,
                     einkEnabled = enabled,
                 )
             }

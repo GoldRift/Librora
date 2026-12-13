@@ -1,5 +1,7 @@
 package com.goldrift.librora.ui.settings
 
+import com.goldrift.librora.ui.sources.SourcesActions
+import com.goldrift.librora.ui.sources.SourcesUiState
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -67,6 +69,8 @@ class SettingsClearCacheScreenTest : ScreenshotCaptureTestBase() {
                     onDownloadUpdate = {},
                     onCancelUpdateDownload = {},
                     onOpenInstallPermissionSettings = {},
+                    sourcesState = SourcesUiState(),
+                    sourcesActions = SourcesActions(),
                     onBack = {},
                 )
             }

@@ -71,6 +71,13 @@ sealed interface RepoCheckOutcome {
  * Outcome messages are fixed literals passed through [Redactor.redactText]; they never
  * carry URLs, query strings, signatures, fingerprints, or key material.
  */
+/** Narrow seam so UI tests can fake repo checks without mocking the updater. */
+interface RepoChecker {
+    suspend fun checkRepo(repoUrl: String, manual: Boolean): RepoCheckOutcome
+    suspend fun confirmKey(keyId: String, publicKeyDer: ByteArray): PinnedRepoKey
+    suspend fun checkAll(manual: Boolean): List<RepoCheckOutcome>
+}
+
 class ExtensionUpdater(
     private val store: ExtensionStore,
     private val trustStore: RepoTrustStore,
@@ -79,9 +86,9 @@ class ExtensionUpdater(
     private val sourceStates: SourceStateRepository,
     private val tempDir: File,
     private val clock: () -> Long = System::currentTimeMillis,
-) {
+) : RepoChecker {
 
-    suspend fun checkAll(manual: Boolean): List<RepoCheckOutcome> {
+    override suspend fun checkAll(manual: Boolean): List<RepoCheckOutcome> {
         val outcomes = mutableListOf<RepoCheckOutcome>()
         for (repoUrl in trustStore.repos()) {
             outcomes += try {
@@ -95,7 +102,7 @@ class ExtensionUpdater(
         return outcomes
     }
 
-    suspend fun checkRepo(repoUrl: String, manual: Boolean): RepoCheckOutcome {
+    override suspend fun checkRepo(repoUrl: String, manual: Boolean): RepoCheckOutcome {
         val now = clock()
         if (!manual) {
             val lastCheck = trustStore.lastCheckAt(repoUrl)
@@ -151,7 +158,7 @@ class ExtensionUpdater(
     }
 
     /** Pins [publicKeyDer] under [keyId]; the S11.7 confirmation dialog calls this. */
-    suspend fun confirmKey(keyId: String, publicKeyDer: ByteArray): PinnedRepoKey =
+    override suspend fun confirmKey(keyId: String, publicKeyDer: ByteArray): PinnedRepoKey =
         trustStore.pinKey(keyId, publicKeyDer)
 
     private suspend fun fetchIndexBytes(repoUrl: String): ByteArray? = withContext(Dispatchers.IO) {

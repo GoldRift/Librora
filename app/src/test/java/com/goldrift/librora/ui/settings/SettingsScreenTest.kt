@@ -1,5 +1,7 @@
 package com.goldrift.librora.ui.settings
 
+import com.goldrift.librora.ui.sources.SourcesActions
+import com.goldrift.librora.ui.sources.SourcesUiState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -8,6 +10,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -76,6 +79,8 @@ class SettingsScreenTest : ScreenshotCaptureTestBase() {
                     onDownloadUpdate = onDownloadUpdate,
                     onCancelUpdateDownload = onCancelUpdateDownload,
                     onOpenInstallPermissionSettings = onOpenInstallPermissionSettings,
+                    sourcesState = SourcesUiState(),
+                    sourcesActions = SourcesActions(),
                     onBack = {},
                 )
             }
@@ -115,7 +120,7 @@ class SettingsScreenTest : ScreenshotCaptureTestBase() {
         val candidates = mutableListOf<String>()
         setSettings(SettingsUiState(), onTestAndSaveTorBoxKey = { candidates += it })
         composeRule.onNodeWithText("Test and save").assertIsNotEnabled()
-        composeRule.onNode(hasSetTextAction()).performTextInput("candidate-key")
+        composeRule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("candidate-key")
         composeRule.onNodeWithText("Test and save").assertIsEnabled()
         composeRule.onNodeWithText("Test and save").performClick()
         assertEquals(listOf("candidate-key"), candidates)
@@ -158,11 +163,13 @@ class SettingsScreenTest : ScreenshotCaptureTestBase() {
                     onDownloadUpdate = {},
                     onCancelUpdateDownload = {},
                     onOpenInstallPermissionSettings = {},
+                    sourcesState = SourcesUiState(),
+                    sourcesActions = SourcesActions(),
                     onBack = {},
                 )
             }
         }
-        composeRule.onNode(hasSetTextAction()).performTextInput("candidate-key")
+        composeRule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("candidate-key")
         composeRule.onNodeWithText("Test and save").performClick()
         composeRule.onNodeWithText("bad key literal").assertExists()
         assertEquals(listOf("candidate-key"), candidates)
@@ -203,11 +210,13 @@ class SettingsScreenTest : ScreenshotCaptureTestBase() {
                     onDownloadUpdate = {},
                     onCancelUpdateDownload = {},
                     onOpenInstallPermissionSettings = {},
+                    sourcesState = SourcesUiState(),
+                    sourcesActions = SourcesActions(),
                     onBack = {},
                 )
             }
         }
-        composeRule.onNode(hasSetTextAction()).performTextInput("candidate-key")
+        composeRule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("candidate-key")
         composeRule.onNodeWithText("Test and save").performClick()
         composeRule.onNodeWithText("API key saved").assertExists()
         composeRule.onNodeWithText("Test and save").assertDoesNotExist()
@@ -287,6 +296,8 @@ class SettingsScreenTest : ScreenshotCaptureTestBase() {
                     onDownloadUpdate = {},
                     onCancelUpdateDownload = {},
                     onOpenInstallPermissionSettings = {},
+                    sourcesState = SourcesUiState(),
+                    sourcesActions = SourcesActions(),
                     onBack = {},
                 )
             }
@@ -368,6 +379,8 @@ class SettingsScreenTest : ScreenshotCaptureTestBase() {
                     onDownloadUpdate = {},
                     onCancelUpdateDownload = {},
                     onOpenInstallPermissionSettings = {},
+                    sourcesState = SourcesUiState(),
+                    sourcesActions = SourcesActions(),
                     onBack = {},
                 )
             }

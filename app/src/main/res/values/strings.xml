@@ -106,6 +106,37 @@
     <string name="settings_version_label">Version</string>
     <string name="settings_sources_row">Sources and credits</string>
     <string name="settings_sources_body">LibGen, Z-Library, and AudiobookBay are third-party sources. Librora is not affiliated with them. The source list comes from the catalogue at open-slum.org. That catalogue is also a third party and is not affiliated with Librora. Librora does not host or serve content from any source.</string>
+    <string name="sources_section">Sources</string>
+    <string name="sources_repositories">Repositories</string>
+    <string name="sources_repository_url_label">Repository URL</string>
+    <string name="sources_add_repository">Add repository</string>
+    <string name="sources_refresh_now">Refresh now</string>
+    <string name="sources_remove_repository">Remove</string>
+    <string name="sources_installed">Installed sources</string>
+    <string name="sources_none_installed">No sources installed.</string>
+    <string name="sources_origin_seed">Built in</string>
+    <string name="sources_version_api">Version %1$s · API %2$d</string>
+    <string name="sources_health">Health: %1$s</string>
+    <string name="sources_enabled">Enabled</string>
+    <string name="sources_remotely_disabled">This source was disabled by its repository and cannot be enabled.</string>
+    <string name="sources_rollback">Roll back</string>
+    <string name="sources_remove">Remove</string>
+    <string name="sources_save">Save</string>
+    <string name="sources_confirm_key_title">Confirm repository key</string>
+    <string name="sources_confirm_key_body">Repository: %1$s
+Key: %2$s
+Fingerprint: %3$s
+
+Only confirm if you trust this key. Librora will pin it for this repository.</string>
+    <string name="sources_confirm">Confirm</string>
+    <string name="sources_cancel">Cancel</string>
+    <string name="sources_remove_confirm_title">Remove source</string>
+    <string name="sources_remove_confirm_body">Remove %1$s? Its files already in your library stay.</string>
+    <string name="sources_invalid_repository_url">That repository URL is not valid.</string>
+    <string name="sources_repository_check_failed">Repository check failed.</string>
+    <string name="sources_remove_failed">Could not remove the source.</string>
+    <string name="sources_rollback_failed">Could not roll back to the previous version.</string>
+    <string name="sources_setting_refused">That setting was refused. Check the value and try again.</string>
     <string name="settings_licenses_row">Open-source licenses</string>
     <string name="settings_licenses_title">Open-source licenses</string>
     <string name="settings_licenses_body">AndroidX Core KTX, Compose BOM, Material 3, Compose UI, Lifecycle, Activity Compose, Navigation Compose, DataStore, and Room: Apache License 2.0.\nOkHttp: Apache License 2.0.\nJsoup: MIT License.\nGson: Apache License 2.0.\nCoil: Apache License 2.0.\nHilt and Dagger: Apache License 2.0.</string>
