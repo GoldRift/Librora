@@ -668,7 +668,7 @@ Decisions from planning this phase:
 
 New screens re-record their Roborazzi goldens in the step that changes them (the S9.3 precedent).
 
-### - [ ] Step S11.1: Source identity becomes a string (`step-s11-1-source-id-string`)
+### - [x] Step S11.1: Source identity becomes a string (`step-s11-1-source-id-string`)
 
 - **Goal:** Source ids are validated strings instead of the `SourceId` enum, with every stored value unchanged.
 - **In Scope:**
