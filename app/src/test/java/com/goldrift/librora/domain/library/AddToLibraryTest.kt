@@ -143,6 +143,49 @@ class AddToLibraryTest {
     }
 
     @Test
+    fun secretsInSourceItemFieldsAreRedactedBeforeTheyReachRoom() = runBlocking {
+        val item = md5Item(SourceId.LIBGEN, ADD_MD5).copy(
+            title = "Dune Bearer eyJSENTINELbearerTOKENvalue123",
+            author = "Frank c_token=AD67SENTINELctokenVALUE; c_time=176SENTINELctime9999",
+            description = "See https://books.example.invalid/view?token=generictokSENTINELvalue " +
+                "and https://api.torbox.app/v1?api_key=tbx_SENTINELapiKEY1234567890",
+            coverUrl = "https://store-4f2.torbox.app/9b1c/requestdl" +
+                "?token=tbxpresignedSENTINEL98765&expires=1760000000&file=cover.jpg",
+            language = "English https://books.example.invalid/lang?token=generictokSENTINELvalue",
+            publisher = "Ace Bearer eyJSENTINELbearerTOKENvalue123",
+            sourceRef = "c_token=AD67SENTINELctokenVALUE;c_time=176SENTINELctime9999",
+            sourceUrl = "https://books.example.invalid/book?api_key=apikeySENTINELvalue&page=2",
+        )
+
+        addToLibrary.add(resultOf(item))
+
+        val work = database.workDao().getAll().single()
+        assertEquals("Dune Bearer [redacted]", work.title)
+        assertEquals("Frank c_token=[redacted]; c_time=[redacted]", work.author)
+        assertEquals(
+            "See https://books.example.invalid/view?token=[redacted] " +
+                "and https://api.torbox.app/v1?api_key=[redacted]",
+            work.description,
+        )
+        assertEquals(
+            "https://store-4f2.torbox.app/9b1c/requestdl" +
+                "?token=[redacted]&expires=[redacted]&file=[redacted]",
+            work.coverUrl,
+        )
+        assertEquals("English https://books.example.invalid/lang?token=[redacted]", work.language)
+        assertEquals("Ace Bearer [redacted]", work.publisher)
+        assertEquals("LIBGEN", work.metadataSource)
+
+        val source = database.assetSourceDao().getAll().single()
+        assertEquals("c_token=[redacted];c_time=[redacted]", source.sourceRef)
+        assertEquals(
+            "https://books.example.invalid/book?api_key=[redacted]&page=2",
+            source.sourceUrl,
+        )
+        assertEquals(ADD_MD5, source.hashValue)
+    }
+
+    @Test
     fun aSecondResultWithTheSameHashMergesInsteadOfDuplicating() = runBlocking {
         addToLibrary.add(resultOf(md5Item(SourceId.LIBGEN, ADD_MD5)))
 

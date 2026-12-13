@@ -6,6 +6,7 @@ import com.goldrift.librora.core.model.DownloadKind
 import com.goldrift.librora.core.model.HashType
 import com.goldrift.librora.core.model.MagnetUri
 import com.goldrift.librora.core.model.MediaType
+import com.goldrift.librora.core.security.Redactor
 import com.goldrift.librora.data.download.DownloadController
 import com.goldrift.librora.data.download.DownloadRefusal
 import com.goldrift.librora.data.download.DownloadStart
@@ -80,14 +81,14 @@ class AddToLibrary @Inject constructor(
             database.workDao().insert(
                 Work(
                     id = workId,
-                    title = item.title,
-                    author = item.author,
-                    description = item.description,
-                    coverUrl = item.coverUrl,
-                    language = item.language,
+                    title = Redactor.redactText(item.title),
+                    author = item.author?.let { Redactor.redactText(it) },
+                    description = item.description?.let { Redactor.redactText(it) },
+                    coverUrl = item.coverUrl?.let { Redactor.redactText(it) },
+                    language = item.language?.let { Redactor.redactText(it) },
                     year = item.year,
-                    publisher = item.publisher,
-                    metadataSource = item.sourceId.value,
+                    publisher = item.publisher?.let { Redactor.redactText(it) },
+                    metadataSource = Redactor.redactText(item.sourceId.value),
                     createdAt = now(),
                     updatedAt = now(),
                 ),

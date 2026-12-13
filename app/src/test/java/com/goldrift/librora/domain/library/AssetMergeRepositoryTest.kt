@@ -837,6 +837,28 @@ class AssetMergeRepositoryTest {
     }
 
     @Test
+    fun sourceRefsAreRedactedBeforeTheyReachRoom() = runBlocking {
+        seedWork(CANONICAL_WORK)
+        val occurrence = occurrence(
+            SourceId.ANNAS,
+            "c_token=AD67SENTINELctokenVALUE;c_time=176SENTINELctime9999",
+            hashValue = MD5,
+        )
+        val incoming = incoming(workId = CANONICAL_WORK, contentKey = ContentKey.md5(MediaType.EBOOK, MD5))
+
+        val outcome = repository.insertOrMerge(incoming = incoming, occurrence = occurrence, now = 1_000L)
+
+        val assetId = (outcome as MergeOutcome.Inserted).assetId
+        val stored = database.assetSourceDao().getByAssetId(assetId).single()
+        assertEquals("c_token=[redacted];c_time=[redacted]", stored.sourceRef)
+        assertEquals(MD5, stored.hashValue)
+
+        // The redacted ref is the stored identity: re-attaching the same occurrence must not duplicate it.
+        repository.insertOrMerge(incoming = incoming, occurrence = occurrence, now = 2_000L)
+        assertEquals(1, database.assetSourceDao().getByAssetId(assetId).size)
+    }
+
+    @Test
     fun reselectingAFileDoesNotRewriteACompletedJob() = runBlocking {
         seedWork(CANONICAL_WORK)
         val torrentKey = ContentKey.btih(MediaType.AUDIOBOOK, INFOHASH).value

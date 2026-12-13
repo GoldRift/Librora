@@ -326,7 +326,11 @@ class AssetMergeRepository @Inject constructor(
     }
 
     private suspend fun attachOccurrence(assetId: String, occurrence: SourceOccurrence, now: Long) {
-        val existing = assetSourceDao.find(assetId, occurrence.sourceId, occurrence.sourceRef)
+        val existing = assetSourceDao.find(
+            assetId,
+            occurrence.sourceId,
+            Redactor.redactText(occurrence.sourceRef),
+        )
         if (existing != null) {
             assetSourceDao.update(existing.copy(lastSeenAt = maxOf(existing.lastSeenAt, now)))
             return
@@ -345,7 +349,7 @@ class AssetMergeRepository @Inject constructor(
                 id = UUID.randomUUID().toString(),
                 assetId = assetId,
                 sourceId = occurrence.sourceId,
-                sourceRef = occurrence.sourceRef,
+                sourceRef = Redactor.redactText(occurrence.sourceRef),
                 hashType = occurrence.hashType,
                 firstSeenAt = now,
                 lastSeenAt = now,
