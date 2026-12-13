@@ -60,6 +60,13 @@ private const val MD5_K2 = "22222222222222222222222222222222"
 private const val KEY_K0 = "EBOOK:MD5:$MD5_K0"
 private const val KEY_K1 = "EBOOK:MD5:$MD5_K1"
 private const val KEY_K2 = "EBOOK:MD5:$MD5_K2"
+private const val TORBOX_KEY = "tbx_SENTINELapiKEY1234567890"
+private const val REQUESTDL_TOKEN = "tbxpresignedSENTINEL98765"
+private const val BEARER_VALUE = "eyJSENTINELbearerTOKENvalue123"
+private const val C_TOKEN_VALUE = "AD67SENTINELctokenVALUE"
+private const val C_TIME_VALUE = "176SENTINELctime9999"
+private const val GENERIC_TOKEN = "generictokSENTINELvalue"
+private const val API_KEY_VALUE = "apikeySENTINELvalue"
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = Application::class)
@@ -455,6 +462,141 @@ class BackupImporterTest {
 
         assertFalse(report.refused)
         assertNull(extensionSettings.rawValue(SourceId.ABB, "baseUrl"))
+        assertTempDirEmpty()
+    }
+
+
+    @Test
+    fun craftedMetadataSentinelsAreRedactedOnImportedRows() = runBlocking {
+        val metadata = baseMetadata(BackupMode.METADATA_ONLY)
+        val work = workObj("work-s", "Dune Bearer $TORBOX_KEY https://books.test/view?token=$GENERIC_TOKEN")
+        work.addProperty("sortTitle", "Sort https://api.torbox.app/v1?api_key=$TORBOX_KEY")
+        work.addProperty("author", "Frank c_token=$C_TOKEN_VALUE c_time=$C_TIME_VALUE")
+        work.addProperty("narrator", "Narrator Bearer $BEARER_VALUE")
+        work.addProperty(
+            "description",
+            "Get https://store-4f2.torbox.app/9b1c/requestdl?token=$REQUESTDL_TOKEN&file=book.epub",
+        )
+        work.addProperty(
+            "coverUrl",
+            "https://store-4f2.torbox.app/9b1c/requestdl?token=$REQUESTDL_TOKEN&expires=1760000000&file=cover.jpg",
+        )
+        work.addProperty("language", "English https://books.test/lang?token=$GENERIC_TOKEN")
+        work.addProperty("publisher", "Ace Bearer $BEARER_VALUE")
+        work.addProperty(
+            "metadataJson",
+            "{\"note\":\"Bearer $BEARER_VALUE https://books.test/b?token=$GENERIC_TOKEN\"}",
+        )
+        work.addProperty("metadataSource", "LIBGEN Bearer $BEARER_VALUE")
+        work.addProperty("year", 1965)
+        metadata.getAsJsonArray("works").add(work)
+        metadata.getAsJsonArray("assets").add(
+            assetObj("asset-s", "work-s", "EBOOK:MD5:" + MD5_ONE, MD5_ONE, "content://library/book.epub?token=$GENERIC_TOKEN"),
+        )
+        metadata.getAsJsonArray("assetSources").add(
+            sourceObj(
+                "source-s", "asset-s", "LIBGEN",
+                "c_token=$C_TOKEN_VALUE;c_time=$C_TIME_VALUE", true,
+                "https://books.test/book?api_key=$API_KEY_VALUE&page=2",
+            ),
+        )
+        metadata.getAsJsonArray("tags").add(
+            tagObj("tag-s", "Fiction Bearer $BEARER_VALUE https://books.test/b?token=$GENERIC_TOKEN"),
+        )
+        metadata.getAsJsonArray("workTags").add(workTagObj("work-s", "tag-s"))
+        val state = JsonObject()
+        state.addProperty("sourceId", "LIBGEN")
+        state.addProperty("enabled", true)
+        state.addProperty("health", "BROKEN Bearer $BEARER_VALUE")
+        state.addProperty("lastError", "failed https://store-4f2.torbox.app/9b1c/requestdl?token=$REQUESTDL_TOKEN")
+        state.addProperty("lastSuccess", 2100L)
+        state.addProperty("parserVersion", "v2 https://api.test/v1?api_key=$TORBOX_KEY")
+        metadata.getAsJsonArray("sourceStates").add(state)
+        metadata.getAsJsonObject("settings").addProperty(
+            "abbBaseUrl", "https://www.audiobookbay.lu/?token=$GENERIC_TOKEN",
+        )
+
+        val report = importer().import(containerBytes(metadata, emptyMap()).inputStream())
+
+        assertFalse(report.refused)
+        val importedWork = database.workDao().getAll().single()
+        assertEquals(
+            Work(
+                id = "work-s",
+                title = "Dune Bearer [redacted] https://books.test/view?token=[redacted]",
+                createdAt = 1000L,
+                updatedAt = 2000L,
+                sortTitle = "Sort https://api.torbox.app/v1?api_key=[redacted]",
+                author = "Frank c_token=[redacted] c_time=[redacted]",
+                narrator = "Narrator Bearer [redacted]",
+                description = "Get https://store-4f2.torbox.app/9b1c/requestdl?token=[redacted]&file=[redacted]",
+                coverUrl = "https://store-4f2.torbox.app/9b1c/requestdl?token=[redacted]&expires=[redacted]&file=[redacted]",
+                language = "English https://books.test/lang?token=[redacted]",
+                year = 1965,
+                publisher = "Ace Bearer [redacted]",
+                metadataJson = "{\"note\":\"Bearer [redacted] https://books.test/b?token=[redacted]\"}",
+                metadataSource = "LIBGEN Bearer [redacted]",
+            ),
+            importedWork,
+        )
+        val importedAsset = database.assetDao().getAll().single()
+        assertEquals("content://library/book.epub?token=[redacted]", importedAsset.localUri)
+        // Hash identifiers are public and survive verbatim.
+        assertEquals(MD5_ONE, importedAsset.canonicalHashValue)
+        assertEquals("EBOOK:MD5:$MD5_ONE", importedAsset.contentKey)
+        assertEquals(MD5_ONE, importedAsset.fileMd5)
+        val importedSource = database.assetSourceDao().getAll().single()
+        assertEquals("c_token=[redacted];c_time=[redacted]", importedSource.sourceRef)
+        assertEquals("https://books.test/book?api_key=[redacted]&page=2", importedSource.sourceUrl)
+        assertEquals(
+            "Fiction Bearer [redacted] https://books.test/b?token=[redacted]",
+            database.tagDao().getAll().single().name,
+        )
+        val importedState = database.sourceStateDao().getAll().single()
+        assertEquals("BROKEN Bearer [redacted]", importedState.health)
+        assertEquals(
+            "failed https://store-4f2.torbox.app/9b1c/requestdl?token=[redacted]",
+            importedState.lastError,
+        )
+        assertEquals("v2 https://api.test/v1?api_key=[redacted]", importedState.parserVersion)
+        assertEquals(
+            "https://www.audiobookbay.lu/?token=[redacted]",
+            extensionSettings.rawValue(SourceId.ABB, "baseUrl"),
+        )
+        assertTempDirEmpty()
+    }
+
+    @Test
+    fun sentinelFileNameIsRedactedInReportLineAndWriterRequest() = runBlocking {
+        val metadata = baseMetadata(BackupMode.BOTH)
+        metadata.getAsJsonArray("works").add(workObj("work-b", "Backup"))
+        metadata.getAsJsonArray("assets").add(
+            assetObj("asset-k1", "work-b", KEY_K1, MD5_K1, "content://backup/k1.epub"),
+        )
+        metadata.getAsJsonArray("files").add(
+            fileObj(KEY_K1, "files/0001.epub", "Bearer $BEARER_VALUE book.epub"),
+        )
+        val entries = mapOf("files/0001.epub" to "dune-bytes".toByteArray())
+
+        val report = importer().import(containerBytes(metadata, entries).inputStream())
+
+        assertFalse(report.refused)
+        assertEquals(listOf("Bearer [redacted] book.epub: Placed"), report.lines)
+        assertEquals("Bearer [redacted] book.epub", writer.requests.single().fileName)
+        assertTempDirEmpty()
+    }
+
+    @Test
+    fun sentinelEntryNameIsRedactedInFilesOnlyReportLine() = runBlocking {
+        val zipBytes = containerBytes(
+            null,
+            mapOf("files/Bearer $BEARER_VALUE book.epub" to "one".toByteArray()),
+        )
+
+        val report = importer().import(zipBytes.inputStream())
+
+        assertFalse(report.refused)
+        assertEquals(listOf("files/Bearer [redacted] book.epub: Imported"), report.lines)
         assertTempDirEmpty()
     }
 

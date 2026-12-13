@@ -372,19 +372,19 @@ class BackupImporter(
         val works = root.reqArray("works").map { obj ->
             com.goldrift.librora.core.database.Work(
                 id = obj.reqString("id"),
-                title = obj.reqString("title"),
+                title = obj.reqRedactedString("title"),
                 createdAt = obj.reqLong("createdAt"),
                 updatedAt = obj.reqLong("updatedAt"),
-                sortTitle = obj.optString("sortTitle"),
-                author = obj.optString("author"),
-                narrator = obj.optString("narrator"),
-                description = obj.optString("description"),
-                coverUrl = obj.optString("coverUrl"),
-                language = obj.optString("language"),
+                sortTitle = obj.optRedactedString("sortTitle"),
+                author = obj.optRedactedString("author"),
+                narrator = obj.optRedactedString("narrator"),
+                description = obj.optRedactedString("description"),
+                coverUrl = obj.optRedactedString("coverUrl"),
+                language = obj.optRedactedString("language"),
                 year = obj.optInt("year"),
-                publisher = obj.optString("publisher"),
-                metadataJson = obj.optString("metadataJson"),
-                metadataSource = obj.optString("metadataSource"),
+                publisher = obj.optRedactedString("publisher"),
+                metadataJson = obj.optRedactedString("metadataJson"),
+                metadataSource = obj.optRedactedString("metadataSource"),
             )
         }
         val assets = root.reqArray("assets").map { obj ->
@@ -403,7 +403,7 @@ class BackupImporter(
                 sizeBytes = obj.optLong("sizeBytes"),
                 durationSeconds = obj.optLong("durationSeconds"),
                 bitrate = obj.optInt("bitrate"),
-                localUri = obj.optString("localUri"),
+                localUri = obj.optRedactedString("localUri"),
                 localState = LocalState.fromStorageValue(obj.reqString("localState")),
             )
         }
@@ -412,17 +412,17 @@ class BackupImporter(
                 id = obj.reqString("id"),
                 assetId = obj.reqString("assetId"),
                 sourceId = SourceId(obj.reqString("sourceId")),
-                sourceRef = obj.reqString("sourceRef"),
+                sourceRef = obj.reqRedactedString("sourceRef"),
                 hashType = HashType.fromStorageValue(obj.reqString("hashType")),
                 firstSeenAt = obj.reqLong("firstSeenAt"),
                 lastSeenAt = obj.reqLong("lastSeenAt"),
-                sourceUrl = obj.optString("sourceUrl"),
+                sourceUrl = obj.optRedactedString("sourceUrl"),
                 hashValue = obj.optString("hashValue"),
                 isPrimary = obj.reqBoolean("isPrimary"),
             )
         }
         val tags = root.reqArray("tags").map { obj ->
-            Tag(id = obj.reqString("id"), name = obj.reqString("name"))
+            Tag(id = obj.reqString("id"), name = obj.reqRedactedString("name"))
         }
         val workTags = root.reqArray("workTags").map { obj ->
             WorkTag(workId = obj.reqString("workId"), tagId = obj.reqString("tagId"))
@@ -431,17 +431,17 @@ class BackupImporter(
             SourceState(
                 sourceId = SourceId(obj.reqString("sourceId")),
                 enabled = obj.reqBoolean("enabled"),
-                health = obj.optString("health") ?: SourceState.UNKNOWN_HEALTH,
-                lastError = obj.optString("lastError"),
+                health = obj.optRedactedString("health") ?: SourceState.UNKNOWN_HEALTH,
+                lastError = obj.optRedactedString("lastError"),
                 lastSuccess = obj.optLong("lastSuccess"),
-                parserVersion = obj.optString("parserVersion"),
+                parserVersion = obj.optRedactedString("parserVersion"),
             )
         }
         val files = root.reqArray("files").map { obj ->
             BackupFileEntry(
                 contentKey = obj.reqString("contentKey"),
                 entry = obj.reqString("entry"),
-                fileName = obj.reqString("fileName"),
+                fileName = obj.reqRedactedString("fileName"),
             )
         }
         val settings = parseSettings(root.get("settings"))
@@ -459,16 +459,17 @@ class BackupImporter(
             appearanceMode = obj.get("appearanceMode")?.takeIf { !it.isJsonNull }?.let { AppearanceMode.fromStorageValue(it.asString) },
             dynamicColor = obj.optBoolean("dynamicColor"),
             automaticUpdateCheck = obj.optBoolean("automaticUpdateCheck"),
-            legacyAbbBaseUrl = obj.optString("abbBaseUrl"),
+            legacyAbbBaseUrl = obj.optRedactedString("abbBaseUrl"),
             legalNoticeAccepted = obj.optBoolean("legalNoticeAccepted"),
         )
     }
 
+    // FILES_ONLY entry names come from the ZIP itself, so the report surface redacts them here.
     private fun importOutcomeLine(outcome: ImportOutcome): String = when (outcome) {
-        is ImportOutcome.Imported -> outcome.fileName + ": Imported"
-        is ImportOutcome.Linked -> outcome.fileName + ": Linked"
-        is ImportOutcome.AlreadyHeld -> outcome.fileName + ": Already in library"
-        is ImportOutcome.Refused -> outcome.fileName + ": " + outcome.reason
+        is ImportOutcome.Imported -> Redactor.redactText(outcome.fileName) + ": Imported"
+        is ImportOutcome.Linked -> Redactor.redactText(outcome.fileName) + ": Linked"
+        is ImportOutcome.AlreadyHeld -> Redactor.redactText(outcome.fileName) + ": Already in library"
+        is ImportOutcome.Refused -> Redactor.redactText(outcome.fileName) + ": " + Redactor.redactText(outcome.reason)
     }
 }
 
@@ -482,6 +483,15 @@ private fun JsonObject.reqString(name: String): String {
     }
     return element.asString
 }
+
+// Free-text fields are redacted at this parse sink, mirroring the exporter's redacted()
+// serialization: a crafted backup must not persist secrets the exporter would have stripped.
+// Hash identifiers (contentKey, *HashValue, fileMd5/fileSha256) stay verbatim; they are public.
+
+private fun JsonObject.reqRedactedString(name: String): String = Redactor.redactText(reqString(name))
+
+private fun JsonObject.optRedactedString(name: String): String? =
+    optString(name)?.let { Redactor.redactText(it) }
 
 private fun JsonObject.optString(name: String): String? {
     val element = get(name) ?: return null
