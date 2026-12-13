@@ -194,6 +194,66 @@ class ExtensionManifestParserTest {
     }
 
     @Test
+    fun hexNumericHostsRefused() {
+        for (host in listOf("0x7f000001", "0x7f.0.0.1", "0x7f.1")) {
+            assertRefused(validJson().replace("\"example.com\", \"cdn", "\"$host\", \"cdn"), ManifestRefusalReason.INVALID_HOST)
+        }
+    }
+
+    @Test
+    fun hexAllowedHostRefused() {
+        assertRefused(validJson().replace("\"allowedHosts\": [\"example.com\"]", "\"allowedHosts\": [\"0x7f000001\"]"), ManifestRefusalReason.INVALID_SETTINGS)
+    }
+
+    @Test
+    fun hexUrlDefaultRefused() {
+        val withAllowed = validJson()
+            .replace("\"https://example.com/books\"", "\"https://0x7f000001/\"")
+            .replace("\"allowedHosts\": [\"example.com\"]", "\"allowedHosts\": [\"0x7f000001\"]")
+        val withoutAllowed = validJson()
+            .replace("\"https://example.com/books\"", "\"https://0x7f000001/\"")
+            .replace(", \"allowedHosts\": [\"example.com\"]", "")
+        assertRefused(withAllowed, ManifestRefusalReason.INVALID_SETTINGS)
+        assertRefused(withoutAllowed, ManifestRefusalReason.INVALID_SETTINGS)
+    }
+
+    @Test
+    fun trailingDotNumericUrlDefaultsRefusedWithoutAllowedHosts() {
+        for (url in listOf("https://2130706433./", "https://127.0.0.1./", "https://127.1./", "https://192.168.1./")) {
+            val json = validJson()
+                .replace("\"https://example.com/books\"", "\"$url\"")
+                .replace(", \"allowedHosts\": [\"example.com\"]", "")
+            assertRefused(json, ManifestRefusalReason.INVALID_SETTINGS)
+        }
+    }
+
+    @Test
+    fun publicDottedQuadUrlDefaultsAccepted() {
+        // Trailing-dot public quad was accepted before the fix (OkHttp keeps the dot, range check misses it); pin that.
+        for (url in listOf("https://93.184.216.34/", "https://93.184.216.34./")) {
+            val json = validJson()
+                .replace("\"https://example.com/books\"", "\"$url\"")
+                .replace(", \"allowedHosts\": [\"example.com\"]", "")
+            val result = ExtensionManifestParser.parse(json)
+            assertTrue("$url should parse: $result", result is ExtensionManifestResult.Valid)
+        }
+    }
+
+    @Test
+    fun labelOver63CharsRefused() {
+        val longHost = "${"a".repeat(64)}.com"
+        assertRefused(validJson().replace("\"example.com\", \"cdn", "\"$longHost\", \"cdn"), ManifestRefusalReason.INVALID_HOST)
+    }
+
+    @Test
+    fun labelOf63CharsAccepted() {
+        val host = "${"a".repeat(63)}.com"
+        val result = ExtensionManifestParser.parse(validJson().replace("\"example.com\", \"cdn", "\"$host\", \"cdn"))
+        assertTrue(result is ExtensionManifestResult.Valid)
+        assertEquals(listOf(host, "cdn.example.org"), (result as ExtensionManifestResult.Valid).manifest.hosts)
+    }
+
+    @Test
     fun localhostHostRefused() {
         assertRefused(validJson().replace("\"example.com\", \"cdn", "\"localhost\", \"cdn"), ManifestRefusalReason.INVALID_HOST)
     }

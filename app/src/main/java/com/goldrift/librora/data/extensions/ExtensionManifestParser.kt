@@ -208,6 +208,11 @@ object ExtensionManifestParser {
                 if (numericHostProblem(validation.url.host) != null || rawUrlHost(default)?.let { numericHostProblem(it) } != null) {
                     return refused(ManifestRefusalReason.INVALID_SETTINGS, "settings.default: url default must not use an abbreviated or malformed numeric IP host")
                 }
+                // A trailing dot hides a dotted quad from the validator's literal check; range-check the stripped host.
+                val strippedHosts = listOfNotNull(validation.url.host, rawUrlHost(default)).map { it.removeSuffix(".") }.distinct()
+                if (strippedHosts.any { ipv4Literal.matches(it) && urlValidator.validateStructure("https://$it/") !is UrlValidation.Valid }) {
+                    return refused(ManifestRefusalReason.INVALID_SETTINGS, "settings.default: url default must not use an IP literal in a blocked range")
+                }
                 val allowedHosts: List<String> = if (!obj.has("allowedHosts")) {
                     emptyList()
                 } else {
@@ -288,6 +293,7 @@ object ExtensionManifestParser {
         if (host.any { it in 'A'..'Z' }) return "must be lowercase"
         for (label in host.split('.')) {
             if (label.isEmpty()) return "must not contain empty labels"
+            if (label.length > 63) return "labels must be at most 63 characters"
             if (label.startsWith("-") || label.endsWith("-")) return "labels must not start or end with '-'"
             if (!label.all { it in 'a'..'z' || it in '0'..'9' || it == '-' }) return "labels must contain only lowercase letters, digits, and '-'"
         }
@@ -300,13 +306,19 @@ object ExtensionManifestParser {
         return null
     }
 
-    // Syntactic only: resolvers interpret all-numeric hosts ("2130706433", "127.1") as IP literals.
+    private val hexLabel = Regex("0[xX][0-9a-fA-F]+")
+
+    // Syntactic only: resolvers interpret all-numeric hosts ("2130706433", "127.1", "0x7f000001") as IP literals.
+    // A single trailing dot is dropped for analysis (OkHttp keeps it on URL hosts; bare hosts refuse it earlier).
     // Null for non-numeric hosts and for valid dotted quads, which the validator then range-checks.
     private fun numericHostProblem(host: String): String? {
-        val labels = host.split('.')
-        if (labels.any { label -> label.isEmpty() || !label.all { it in '0'..'9' } }) return null
+        val labels = host.removeSuffix(".").split('.')
+        if (labels.any { it.isEmpty() }) return null
+        val isNumericLabel = { label: String -> label.all { it in '0'..'9' } || hexLabel.matches(label) }
+        if (!labels.all(isNumericLabel)) return null
         val isDottedQuad = labels.size == 4 && labels.all { label ->
-            (label == "0" || !label.startsWith("0")) && label.toIntOrNull()?.let { it in 0..255 } == true
+            label.all { it in '0'..'9' } && (label == "0" || !label.startsWith("0")) &&
+                label.toIntOrNull()?.let { it in 0..255 } == true
         }
         return if (isDottedQuad) null else "must not be an abbreviated or malformed numeric IP literal"
     }
