@@ -8,6 +8,14 @@ import com.goldrift.librora.core.model.HashType
 import com.goldrift.librora.core.model.MediaType
 import com.goldrift.librora.core.model.SourceId
 import com.goldrift.librora.core.network.ChallengeProvider
+import com.goldrift.librora.core.updater.InstalledVersion
+import com.goldrift.librora.core.updater.InstalledVersionProvider
+import com.goldrift.librora.core.updater.UpdateChecker
+import com.goldrift.librora.core.updater.UpdaterFetch
+import com.goldrift.librora.core.updater.UpdaterTransport
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 import com.goldrift.librora.core.network.ChallengeSignal
 import com.goldrift.librora.data.download.CoverStore
 import com.goldrift.librora.data.settings.LibroraSettings
@@ -687,6 +695,39 @@ class SearchViewModelTest {
         assertFalse(fixture.state().einkGrayscaleCovers)
     }
 
+    @Test
+    fun updateBadgeHiddenWithoutPendingManifest() = runTest(dispatcher) {
+        val fixture = Fixture(FakeSearchAdapter(SourceId.LIBGEN) { SourceResult.Empty })
+        advanceUntilIdle()
+
+        assertFalse(fixture.state().updateBadgeVisible)
+    }
+
+    @Test
+    fun updateBadgeShownForPendingNewerManifest() = runTest(dispatcher) {
+        val fixture = Fixture(FakeSearchAdapter(SourceId.LIBGEN) { SourceResult.Empty })
+        advanceUntilIdle()
+        assertFalse(fixture.state().updateBadgeVisible)
+
+        fixture.settings.setPendingUpdateManifestJson(pendingManifestJson())
+        advanceUntilIdle()
+
+        assertTrue(fixture.state().updateBadgeVisible)
+    }
+
+    @Test
+    fun updateBadgeHiddenAfterSeenVersionCode() = runTest(dispatcher) {
+        val fixture = Fixture(FakeSearchAdapter(SourceId.LIBGEN) { SourceResult.Empty })
+        fixture.settings.setPendingUpdateManifestJson(pendingManifestJson())
+        advanceUntilIdle()
+        assertTrue(fixture.state().updateBadgeVisible)
+
+        fixture.settings.setUpdateSeenVersionCode(10204)
+        advanceUntilIdle()
+
+        assertFalse(fixture.state().updateBadgeVisible)
+    }
+
     private class Fixture(
         vararg adapters: SourceAdapter,
         val library: FakeLibraryAdd = FakeLibraryAdd(),
@@ -716,11 +757,28 @@ class SearchViewModelTest {
             folder = folder,
             coverStore = coverStore,
             settings = settings,
+            updateChecker = UpdateChecker(
+                settings,
+                FakeBadgeTransport,
+                FakeBadgeInstalledVersionProvider,
+                Clock.fixed(Instant.ofEpochMilli(1760000000000L), ZoneOffset.UTC),
+            ),
         )
 
         fun state(): SearchUiState = viewModel.state.value
 
         fun titles(): List<String> = state().results.map { it.primary.item.title }
+    }
+
+    private object FakeBadgeTransport : UpdaterTransport {
+        override suspend fun fetch(url: String): UpdaterFetch {
+            val bytes = pendingManifestJson(installed = true).toByteArray()
+            return UpdaterFetch(bytes, bytes.size.toLong())
+        }
+    }
+
+    private object FakeBadgeInstalledVersionProvider : InstalledVersionProvider {
+        override fun get(): InstalledVersion = InstalledVersion("1.2.3", 10203, canSelfUpdate = false)
     }
 
     private class FakeCoverStore(
@@ -769,6 +827,14 @@ class SearchViewModelTest {
     private companion object {
         const val DUNE_MD5 = "0123456789abcdef0123456789abcdef"
         const val MESSIAH_MD5 = "fedcba9876543210fedcba9876543210"
+
+        fun pendingManifestJson(installed: Boolean = false): String {
+            val version = if (installed) "1.2.3" else "1.2.4"
+            val code = if (installed) 10203 else 10204
+            val tag = if (installed) "v1.2.3" else "v1.2.4"
+            val sha = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+            return """{"version":"$version","versionCode":$code,"notes":"Bug fixes","apk":{"url":"https://github.com/GoldRift/Librora/releases/download/$tag/librora.apk","size":12345678,"sha256":"$sha"}}"""
+        }
 
         fun resultOf(sourceId: SourceId): SearchResult {
             val item = md5Item(sourceId, DUNE_MD5)

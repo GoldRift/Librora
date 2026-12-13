@@ -29,6 +29,7 @@ data class SearchUiState(
     val notice: SearchNotice? = null,
     val detail: SearchDetailUiState? = null,
     val einkGrayscaleCovers: Boolean = true,
+    val updateBadgeVisible: Boolean = false,
 )
 
 sealed interface SearchDetailUiState {

@@ -6,6 +6,7 @@ import com.goldrift.librora.core.model.HashType
 import com.goldrift.librora.core.model.MagnetUri
 import com.goldrift.librora.core.model.MediaType
 import com.goldrift.librora.core.model.SourceId
+import com.goldrift.librora.core.updater.UpdateChecker
 import com.goldrift.librora.data.download.CoverStore
 import com.goldrift.librora.data.download.DownloadServiceStarter
 import com.goldrift.librora.data.download.StorageFolder
@@ -47,6 +48,7 @@ class SearchViewModel @Inject constructor(
     private val folder: StorageFolder,
     private val coverStore: CoverStore,
     settings: LibroraSettings,
+    updateChecker: UpdateChecker,
 ) : ViewModel() {
 
     private val availableSources = registry.all().map { it.sourceId }
@@ -64,6 +66,11 @@ class SearchViewModel @Inject constructor(
         viewModelScope.launch {
             settings.einkGrayscaleCovers.collect { grayscale ->
                 _state.update { it.copy(einkGrayscaleCovers = grayscale) }
+            }
+        }
+        viewModelScope.launch {
+            updateChecker.updateAvailable.collect { badge ->
+                _state.update { it.copy(updateBadgeVisible = badge) }
             }
         }
     }

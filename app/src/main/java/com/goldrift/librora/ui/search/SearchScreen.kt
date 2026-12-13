@@ -3,6 +3,8 @@ package com.goldrift.librora.ui.search
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -55,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -194,9 +198,9 @@ fun SearchScreen(
                             onClick = onRefresh,
                         )
                     }
-                    LibroraTopBarIconButton(
-                        icon = LibroraIcons.Settings,
-                        contentDescription = stringResource(R.string.search_open_settings),
+                    SettingsGearWithBadge(
+                        showBadge = state.updateBadgeVisible,
+                        eink = false,
                         onClick = onOpenSettings,
                     )
                 },
@@ -231,6 +235,42 @@ fun SearchScreen(
                 vertical = 12.dp,
             ),
         )
+    }
+}
+
+@Composable
+private fun SettingsGearWithBadge(showBadge: Boolean, eink: Boolean, onClick: () -> Unit) {
+    Box {
+        LibroraTopBarIconButton(
+            icon = LibroraIcons.Settings,
+            contentDescription = stringResource(R.string.search_open_settings),
+            onClick = onClick,
+        )
+        if (showBadge) {
+            if (eink) {
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 2.dp, y = 2.dp)
+                        .size(8.dp)
+                        .testTag("search_settings_update_badge"),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.background,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                ) {}
+            } else {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 2.dp, y = 2.dp)
+                        .size(8.dp)
+                        .background(MaterialTheme.colorScheme.primary, CircleShape)
+                        .testTag("search_settings_update_badge"),
+                )
+            }
+        }
     }
 }
 
@@ -285,9 +325,9 @@ private fun EinkSearchLayout(
                             onClick = onRefresh,
                         )
                     }
-                    LibroraTopBarIconButton(
-                        icon = LibroraIcons.Settings,
-                        contentDescription = stringResource(R.string.search_open_settings),
+                    SettingsGearWithBadge(
+                        showBadge = state.updateBadgeVisible,
+                        eink = true,
                         onClick = onOpenSettings,
                     )
                 }

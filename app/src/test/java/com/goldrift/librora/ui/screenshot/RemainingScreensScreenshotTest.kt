@@ -104,6 +104,42 @@ class RemainingScreensScreenshotTest : ScreenshotCaptureTestBase() {
     }
 
     @Test
+    fun searchBadgeNormal() = captureScreenshot("search_badge_normal", eink = false) {
+        SearchScreen(
+            state = SearchUiState(updateBadgeVisible = true),
+            onQueryChange = {},
+            onSubmit = {},
+            onRefresh = {},
+            onLoadMore = {},
+            onToggleSource = {},
+            onSetMediaTypes = {},
+            onRetrySource = {},
+            onAddResult = {},
+            onDismissNotice = {},
+            onOpenSettings = {},
+            onResultClick = {},
+        )
+    }
+
+    @Test
+    fun searchBadgeEink() = captureScreenshot("search_badge_eink", eink = true) {
+        SearchScreen(
+            state = SearchUiState(updateBadgeVisible = true),
+            onQueryChange = {},
+            onSubmit = {},
+            onRefresh = {},
+            onLoadMore = {},
+            onToggleSource = {},
+            onSetMediaTypes = {},
+            onRetrySource = {},
+            onAddResult = {},
+            onDismissNotice = {},
+            onOpenSettings = {},
+            onResultClick = {},
+        )
+    }
+
+    @Test
     fun searchDetailNormal() = captureScreenshot("search_detail_normal", eink = false) {
         SearchDetailScreen(
             detail = searchDetail(),
