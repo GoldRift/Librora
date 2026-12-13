@@ -910,7 +910,7 @@ Decisions from planning this phase:
   - `./gradlew :app:verifyRoborazziDebug`
   - `./gradlew :app:assembleDebug`
 
-### - [ ] Step S13.1: Section 5 contract gap tests (`step-s13-1-contract-gaps`)
+### - [x] Step S13.1: Section 5 contract gap tests (`step-s13-1-contract-gaps`)
 
 - **Goal:** Every §5 contract and engine case gains a test exactly where the existing suite does not already pin it, inventoried instead of duplicated.
 - **In Scope:**
