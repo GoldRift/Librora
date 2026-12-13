@@ -583,7 +583,7 @@ New screens and changed screens re-record their affected Roborazzi goldens in th
   - `./gradlew :app:testDebugUnitTest`
   - `./gradlew :app:assembleDebug`
 
-### - [ ] Step S10.5: Backup Settings UI (`step-s10-5-backup-ui`)
+### - [x] Step S10.5: Backup Settings UI (`step-s10-5-backup-ui`)
 
 - **Goal:** The S10.4 container is reachable from Settings: choose a mode, export to a picked file, import a picked file, and read the literal report.
 - **In Scope:**
