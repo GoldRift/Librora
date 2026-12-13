@@ -363,7 +363,16 @@ class FileExtensionStore(
                     }
                 }
             } else {
-                runCatching { replacedDir?.deleteRecursively() }
+                // Post-swap failure: pointers were restored, so restore the previous
+                // package bytes too (same-version reinstall must not diverge from the DAO row).
+                runCatching {
+                    if (replacedDir != null) {
+                        targetDir.deleteRecursively()
+                        moveDir(replacedDir, targetDir)
+                    } else {
+                        targetDir.deleteRecursively()
+                    }
+                }
             }
             return ExtensionInstallResult.Refused(
                 ExtensionInstallRefusal.WriteFailed(e.message ?: "install write failed"),

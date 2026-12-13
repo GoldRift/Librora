@@ -73,6 +73,21 @@ class ExtensionStoreTest {
     private fun store(): FileExtensionStore =
         FileExtensionStore(rootDir, database.installedExtensionDao(), probe, clock = { 42L })
 
+    private fun upsertThrowingStore(): FileExtensionStore {
+        val delegate = database.installedExtensionDao()
+        val throwing = object : InstalledExtensionDao {
+            override suspend fun insert(extension: InstalledExtension) = delegate.insert(extension)
+            override suspend fun upsert(extension: InstalledExtension): Unit = throw RuntimeException("dao write failed")
+            override suspend fun deleteById(sourceId: SourceId) = delegate.deleteById(sourceId)
+            override suspend fun getById(sourceId: SourceId) = delegate.getById(sourceId)
+            override suspend fun getAll() = delegate.getAll()
+            override fun observeAll() = delegate.observeAll()
+            override suspend fun setRemotelyDisabled(sourceId: SourceId, disabled: Boolean) =
+                delegate.setRemotelyDisabled(sourceId, disabled)
+        }
+        return FileExtensionStore(rootDir, throwing, probe, clock = { 42L })
+    }
+
     private fun writePackage(
         version: String = "1.0.0",
         script: String = "function search() { return []; }",
@@ -345,5 +360,60 @@ class ExtensionStoreTest {
         assertEquals(ExtensionRollbackResult.Failed("rollback failed"), result)
         assertEquals("2.0.0", File(sourceDir(), "current.txt").readText())
         assertEquals("1.0.0", File(sourceDir(), "previous.txt").readText())
+    }
+
+    @Test
+    fun sameVersionReinstallDaoFailureAfterSwapRestoresPreviousPackageBytes() = runBlocking {
+        val scriptA = "function search() { return ['A']; }"
+        val scriptB = "function search() { return ['B']; }"
+        val installed = store().install(writePackage(version = "1.0.0", script = scriptA), ExtensionOrigin.Seed)
+        assertTrue(installed is ExtensionInstallResult.Installed)
+        val rowBefore = database.installedExtensionDao().getById(exampleId)!!
+        val manifestB = """
+            {
+              "id": "com.example.books",
+              "name": "Example Books B",
+              "version": "1.0.0",
+              "apiVersion": 1,
+              "mediaTypes": ["ebook"],
+              "hosts": ["example.com"],
+              "capabilities": ["search"],
+              "pagination": "page"
+            }
+        """.trimIndent()
+        val result = upsertThrowingStore().install(
+            writePackage(version = "1.0.0", script = scriptB, manifestJson = manifestB),
+            ExtensionOrigin.Repository("https://example.com/repo.json"),
+        )
+        val refusal = (result as? ExtensionInstallResult.Refused)?.reason
+        assertTrue(refusal is ExtensionInstallRefusal.WriteFailed)
+        assertEquals("1.0.0", File(sourceDir(), "current.txt").readText())
+        assertEquals(scriptA, File(File(sourceDir(), "1.0.0"), "main.js").readText())
+        val rowAfter = database.installedExtensionDao().getById(exampleId)!!
+        assertEquals(rowBefore.manifestJson, rowAfter.manifestJson)
+        assertEquals(rowBefore.origin, rowAfter.origin)
+        assertEquals(rowBefore.installedAt, rowAfter.installedAt)
+        val pkg = store().installed(exampleId)
+        assertNotNull(pkg)
+        assertEquals("Example Books", pkg!!.manifest.name)
+        assertEquals("seed", pkg.entity.origin)
+        assertEquals(scriptA, File(pkg.directory, "main.js").readText())
+    }
+
+    @Test
+    fun differentVersionInstallDaoFailureAfterSwapLeavesPreviousPackageIntact() = runBlocking {
+        val scriptA = "function search() { return ['A']; }"
+        val scriptB = "function search() { return ['B']; }"
+        store().install(writePackage(version = "1.0.0", script = scriptA), ExtensionOrigin.Seed)
+        val result = upsertThrowingStore().install(
+            writePackage(version = "2.0.0", script = scriptB),
+            ExtensionOrigin.Seed,
+        )
+        val refusal = (result as? ExtensionInstallResult.Refused)?.reason
+        assertTrue(refusal is ExtensionInstallRefusal.WriteFailed)
+        assertEquals("1.0.0", File(sourceDir(), "current.txt").readText())
+        assertEquals(scriptA, File(File(sourceDir(), "1.0.0"), "main.js").readText())
+        assertFalse(File(sourceDir(), "2.0.0").exists())
+        assertEquals("1.0.0", store().installed(exampleId)?.entity?.version)
     }
 }
