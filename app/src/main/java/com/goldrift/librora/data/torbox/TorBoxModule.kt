@@ -18,4 +18,8 @@ object TorBoxModule {
     @Singleton
     fun provideTorBoxClient(apiKeyStore: TorBoxApiKeyStore): TorBoxClient =
         TorBoxClient(apiKey = { apiKeyStore.read() })
+
+    @Provides
+    @Singleton
+    fun provideTorBoxKeyTester(): TorBoxKeyTester = DefaultTorBoxKeyTester()
 }
