@@ -463,8 +463,9 @@ class DownloadEngine(
         job: DownloadJob,
         linkHeaders: Map<String, String> = emptyMap(),
     ): DownloadStreamResponse {
-        // Structure only for the first hop: a signed link must not be plaintext or carry user info.
-        var url = when (val validation = validator.validateStructure(link)) {
+        // Fully validate the first hop incl. DNS resolution: a signed link must not be plaintext,
+        // carry user info, or resolve to a private/loopback/link-local address.
+        var url = when (val validation = withContext(Dispatchers.IO) { validator.validate(link) }) {
             is UrlValidation.Valid -> validation.url.toString()
             is UrlValidation.Refused -> throw DownloadHalt(UNSAFE_LINK, UNSAFE_LINK_MESSAGE)
         }

@@ -619,12 +619,40 @@ class DownloadEngineTest {
                 headers = mapOf("Location" to "https://private.test/book.epub"),
             )
         }
-        val validator = SourceUrlValidator(DnsResolver { listOf(InetAddress.getByName("10.0.0.5")) })
+        val validator = SourceUrlValidator(
+            DnsResolver { host ->
+                if (host == "private.test") listOf(InetAddress.getByName("10.0.0.5")) else listOf(PUBLIC_ADDRESS)
+            },
+        )
 
         val outcome = engine(transport, validator = validator).download(downloadRequest())
 
         assertEquals("DOWNLOAD_UNSAFE_LINK", (outcome as DownloadOutcome.Failed).job.errorCode)
         assertEquals(1, transport.requests.size)
+    }
+
+    @Test
+    fun aFirstHopHostResolvingToAPrivateAddressIsRefusedBeforeAnyRequest() = runBlocking {
+        seedJob(database)
+        val transport = FakeDownloadTransport { streamResponse(status = 200) }
+        val validator = SourceUrlValidator(DnsResolver { listOf(InetAddress.getByName("10.0.0.5")) })
+
+        val outcome = engine(transport, validator = validator).download(downloadRequest())
+
+        assertEquals("DOWNLOAD_UNSAFE_LINK", (outcome as DownloadOutcome.Failed).job.errorCode)
+        assertEquals(0, transport.requests.size)
+    }
+
+    @Test
+    fun aFirstHopHttpLinkIsRefusedBeforeAnyRequest() = runBlocking {
+        seedJob(database)
+        val transport = FakeDownloadTransport { streamResponse(status = 200) }
+
+        val outcome = engine(transport, validator = publicDnsValidator())
+            .download(downloadRequest(link = "http://download.test/book.epub"))
+
+        assertEquals("DOWNLOAD_UNSAFE_LINK", (outcome as DownloadOutcome.Failed).job.errorCode)
+        assertEquals(0, transport.requests.size)
     }
 
     @Test
@@ -689,7 +717,7 @@ class DownloadEngineTest {
         refresher: DownloadLinkRefresher = DownloadLinkRefresher.None,
         availableBytes: Long = 1_000_000L,
         wifi: Boolean = true,
-        validator: SourceUrlValidator = SourceUrlValidator(),
+        validator: SourceUrlValidator = publicDnsValidator(),
         sleep: (suspend (Long) -> Unit)? = null,
     ): DownloadEngine = DownloadEngine(
         database = database,

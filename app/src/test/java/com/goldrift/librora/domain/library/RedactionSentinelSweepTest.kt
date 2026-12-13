@@ -44,6 +44,7 @@ import com.goldrift.librora.data.download.FreeSpaceProbe
 import com.goldrift.librora.data.download.NetworkPolicy
 import com.goldrift.librora.data.download.TorBoxDownloadRequestSource
 import com.goldrift.librora.data.download.downloadRequest
+import com.goldrift.librora.data.download.publicDnsValidator
 import com.goldrift.librora.data.download.seedJob
 import com.goldrift.librora.data.download.seedTorBoxJob
 import com.goldrift.librora.data.download.streamResponse
@@ -269,6 +270,7 @@ class RedactionSentinelSweepTest {
             refresher = DownloadLinkRefresher.None,
             freeSpace = FreeSpaceProbe { 1_000_000L },
             network = NetworkPolicy { true },
+            validator = publicDnsValidator(),
             now = { SWEEP_NOW },
         )
 
@@ -293,6 +295,7 @@ class RedactionSentinelSweepTest {
             refresher = DownloadLinkRefresher { DownloadLinkRefresh.Unavailable(message) },
             freeSpace = FreeSpaceProbe { 1_000_000L },
             network = NetworkPolicy { true },
+            validator = publicDnsValidator(),
             now = { SWEEP_NOW },
         )
 
