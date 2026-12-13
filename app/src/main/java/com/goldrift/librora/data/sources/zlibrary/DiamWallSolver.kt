@@ -13,26 +13,49 @@ class DiamWallSolver {
     fun solve(
         challenge: DiamWallChallenge,
         maxCounter: Int = DEFAULT_MAX_COUNTER,
+    ): DiamWallAnswer? = solvePow(
+        seed = challenge.seed,
+        comparisonByteIndex = challenge.comparisonByteIndex,
+        expectedHex = EXPECTED_HEX,
+        maxCounter = maxCounter,
+    )
+
+    fun solvePow(
+        seed: String,
+        comparisonByteIndex: Int,
+        expectedHex: String,
+        maxCounter: Int,
     ): DiamWallAnswer? {
-        val index = challenge.comparisonByteIndex
+        val expected = parseExpectedHex(expectedHex) ?: return null
+        if (maxCounter < 0) return null
+        if (comparisonByteIndex !in 0..SHA_1_DIGEST_BYTES - expected.size) return null
         val digest = MessageDigest.getInstance(SHA_1)
-        // The parser only ever derives a single hex digit, so its index already sits in 0..15, but a
-        // caller can build the challenge directly, and an index that cannot address two digest
-        // bytes would read past the end of the SHA-1 hash.
-        if (index !in 0..SHA_1_DIGEST_BYTES - 2) return null
         val startedAt = System.nanoTime()
 
         for (counter in 0..maxCounter) {
-            val candidate = challenge.seed + counter
+            val candidate = seed + counter
             val hash = digest.digest(candidate.toByteArray(Charsets.UTF_8))
-            if ((hash[index].toInt() and UNSIGNED_BYTE) == FIRST_BYTE &&
-                (hash[index + 1].toInt() and UNSIGNED_BYTE) == SECOND_BYTE
-            ) {
+            val matches = expected.indices.all { offset ->
+                (hash[comparisonByteIndex + offset].toInt() and UNSIGNED_BYTE) ==
+                    (expected[offset].toInt() and UNSIGNED_BYTE)
+            }
+            if (matches) {
                 val elapsedSeconds = (System.nanoTime() - startedAt) / NANOS_PER_SECOND
                 return DiamWallAnswer(answer = candidate, elapsedSeconds = elapsedSeconds)
             }
         }
         return null
+    }
+
+    private fun parseExpectedHex(expectedHex: String): ByteArray? {
+        if (expectedHex.isEmpty() || expectedHex.length % 2 != 0) return null
+        val bytes = ByteArray(expectedHex.length / 2)
+        for (i in bytes.indices) {
+            val hi = expectedHex[2 * i].digitToIntOrNull(HEX_RADIX) ?: return null
+            val lo = expectedHex[2 * i + 1].digitToIntOrNull(HEX_RADIX) ?: return null
+            bytes[i] = ((hi shl 4) or lo).toByte()
+        }
+        return bytes
     }
 
     private companion object {
@@ -41,10 +64,9 @@ class DiamWallSolver {
         const val DEFAULT_MAX_COUNTER = 1_000_000
         const val NANOS_PER_SECOND = 1_000_000_000L
         const val UNSIGNED_BYTE = 0xFF
+        const val HEX_RADIX = 16
 
-        // The page stops at the first digest carrying these two bytes at the compared index; the
-        // values come from its `(s[n1]===0xb0)&&(s[n1+0x1]===0xb)` check, not from the protocol.
-        const val FIRST_BYTE = 0xb0
-        const val SECOND_BYTE = 0x0b
+        // The DiamWall page compares digest bytes 0xb0 then 0x0b at the compared index.
+        const val EXPECTED_HEX = "b00b"
     }
 }
