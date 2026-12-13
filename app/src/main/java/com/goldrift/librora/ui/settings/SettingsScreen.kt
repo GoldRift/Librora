@@ -1,5 +1,7 @@
 package com.goldrift.librora.ui.settings
 
+import android.net.Uri
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -8,6 +10,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -33,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -60,6 +65,7 @@ import com.goldrift.librora.core.design.LibroraSwitch
 import com.goldrift.librora.core.design.LibroraTheme
 import com.goldrift.librora.core.design.LocalEinkEnabled
 import com.goldrift.librora.data.settings.AppearanceMode
+import com.goldrift.librora.data.settings.BackupMode
 import com.goldrift.librora.ui.eink.EinkToggle
 import kotlinx.coroutines.delay
 
@@ -70,8 +76,23 @@ fun SettingsRoute(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let { viewModel.rememberFolder(it.toString()) }
+    }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) {
+            val stream = runCatching { context.contentResolver.openOutputStream(uri) }.getOrNull()
+            if (stream != null) {
+                viewModel.exportBackup(stream)
+            } else {
+                viewModel.reportBackupFailure(context.getString(R.string.settings_backup_export_failed))
+            }
+        }
+    }
+    var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        pendingImportUri = uri
     }
     SettingsScreen(
         state = state,
@@ -87,11 +108,30 @@ fun SettingsRoute(
         onClearCompleted = viewModel::clearCompleted,
         onClearSearchCache = viewModel::clearSearchCache,
         onDismissFolderMessage = viewModel::dismissFolderMessage,
+        onBackupModeChange = viewModel::setBackupMode,
+        onExportBackup = { exportLauncher.launch(viewModel.suggestedBackupName()) },
+        onImportBackup = { importLauncher.launch(arrayOf("application/zip")) },
+        importConfirmVisible = pendingImportUri != null,
+        onConfirmImport = {
+            val uri = pendingImportUri
+            pendingImportUri = null
+            if (uri != null) {
+                val stream = runCatching { context.contentResolver.openInputStream(uri) }.getOrNull()
+                if (stream != null) {
+                    viewModel.importBackup(stream)
+                } else {
+                    viewModel.reportBackupFailure(context.getString(R.string.settings_backup_import_failed))
+                }
+            }
+        },
+        onCancelImport = { pendingImportUri = null },
+        onDismissBackupReport = viewModel::dismissBackupReport,
         onBack = onBack,
         modifier = modifier,
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     state: SettingsUiState,
@@ -107,6 +147,13 @@ fun SettingsScreen(
     onClearCompleted: () -> Unit,
     onClearSearchCache: () -> Unit,
     onDismissFolderMessage: () -> Unit,
+    onBackupModeChange: (BackupMode) -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
+    importConfirmVisible: Boolean,
+    onConfirmImport: () -> Unit,
+    onCancelImport: () -> Unit,
+    onDismissBackupReport: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -213,6 +260,55 @@ fun SettingsScreen(
                 text = stringResource(R.string.settings_download_folder_refused),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error,
+            )
+        }
+
+        Spacer(Modifier.height(LibroraDimens.SectionSpacing))
+
+        // Backup
+        LibroraSectionHeader(title = stringResource(R.string.settings_backup_section))
+        val backupBusy = state.backupExporting || state.backupImporting
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SettingsChoiceChip(
+                text = stringResource(R.string.settings_backup_mode_metadata_only),
+                selected = state.backupMode == BackupMode.METADATA_ONLY,
+                enabled = !backupBusy,
+                onClick = { onBackupModeChange(BackupMode.METADATA_ONLY) },
+            )
+            SettingsChoiceChip(
+                text = stringResource(R.string.settings_backup_mode_files_only),
+                selected = state.backupMode == BackupMode.FILES_ONLY,
+                enabled = !backupBusy,
+                onClick = { onBackupModeChange(BackupMode.FILES_ONLY) },
+            )
+            SettingsChoiceChip(
+                text = stringResource(R.string.settings_backup_mode_both),
+                selected = state.backupMode == BackupMode.BOTH,
+                enabled = !backupBusy,
+                onClick = { onBackupModeChange(BackupMode.BOTH) },
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        SettingsActionButton(
+            text = stringResource(if (state.backupExporting) R.string.settings_backup_exporting else R.string.settings_backup_export),
+            enabled = !backupBusy,
+            onClick = onExportBackup,
+        )
+        Spacer(Modifier.height(12.dp))
+        SettingsActionButton(
+            text = stringResource(if (state.backupImporting) R.string.settings_backup_importing else R.string.settings_backup_import),
+            enabled = !backupBusy,
+            onClick = onImportBackup,
+        )
+        if (state.backupReportLines.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            SettingsBackupReportBlock(
+                lines = state.backupReportLines,
+                folderGateVisible = state.backupFolderGateVisible,
+                onDismiss = onDismissBackupReport,
             )
         }
 
@@ -349,6 +445,24 @@ fun SettingsScreen(
         )
     }
 
+    if (importConfirmVisible) {
+        AlertDialog(
+            onDismissRequest = onCancelImport,
+            title = { Text(text = stringResource(R.string.settings_backup_import_confirm_title)) },
+            text = { Text(text = stringResource(R.string.settings_backup_import_confirm_body)) },
+            confirmButton = {
+                LibroraDialogTextButton(onClick = onConfirmImport) {
+                    Text(text = stringResource(R.string.settings_backup_import_confirm_action))
+                }
+            },
+            dismissButton = {
+                LibroraDialogTextButton(onClick = onCancelImport) {
+                    Text(text = stringResource(R.string.settings_torbox_clear_cancel))
+                }
+            },
+        )
+    }
+
     if (showSources) {
         AlertDialog(
             onDismissRequest = { showSources = false },
@@ -377,6 +491,45 @@ fun SettingsScreen(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun SettingsBackupReportBlock(
+    lines: List<String>,
+    folderGateVisible: Boolean,
+    onDismiss: () -> Unit,
+) {
+    val eink = LocalEinkEnabled.current
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = if (eink) MaterialTheme.shapes.small else MaterialTheme.shapes.large,
+        color = if (eink) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = if (eink) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSecondaryContainer,
+        border = if (eink) BorderStroke(1.dp, MaterialTheme.colorScheme.outline) else null,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            lines.forEach { line ->
+                Text(text = line, style = MaterialTheme.typography.bodyMedium)
+            }
+            if (folderGateVisible) {
+                Text(
+                    text = stringResource(R.string.settings_backup_folder_gate),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = LibroraDimens.MinTapTarget),
+            ) {
+                Text(text = stringResource(R.string.settings_dismiss))
+            }
+        }
     }
 }
 
@@ -536,6 +689,13 @@ private fun SettingsPreviewContent(state: SettingsUiState) {
         onClearCompleted = {},
         onClearSearchCache = {},
         onDismissFolderMessage = {},
+        onBackupModeChange = {},
+        onExportBackup = {},
+        onImportBackup = {},
+        importConfirmVisible = false,
+        onConfirmImport = {},
+        onCancelImport = {},
+        onDismissBackupReport = {},
         onBack = {},
     )
 }

@@ -358,6 +358,25 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun reportBackupFailureRedactsMessageAndClearsFlags() = runTest(dispatcher) {
+        val fixture = Fixture()
+        fixture.collectState(backgroundScope)
+        fixture.backupImport.result = BackupImportReport(listOf("backup: Refused, library folder is inaccessible"), refused = true)
+        fixture.viewModel.importBackup(ByteArrayInputStream("zip".toByteArray(Charsets.UTF_8)))
+        advanceUntilIdle()
+        assertTrue(fixture.viewModel.state.value.backupFolderGateVisible)
+
+        fixture.viewModel.reportBackupFailure("failed https://x.test/?token=secret123")
+        advanceUntilIdle()
+
+        assertEquals(listOf("failed https://x.test/?token=[redacted]"), fixture.viewModel.state.value.backupReportLines)
+        assertFalse(fixture.viewModel.state.value.backupExporting)
+        assertFalse(fixture.viewModel.state.value.backupImporting)
+        assertNull(fixture.viewModel.state.value.backupExportReport)
+        assertFalse(fixture.viewModel.state.value.backupFolderGateVisible)
+    }
+
+    @Test
     fun suggestedBackupNameUsesModeAndFixedClockDate() = runTest(dispatcher) {
         val fixture = Fixture()
         fixture.collectState(backgroundScope)

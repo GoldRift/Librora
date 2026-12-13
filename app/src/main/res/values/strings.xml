@@ -111,6 +111,20 @@
     <string name="settings_licenses_body">AndroidX Core KTX, Compose BOM, Material 3, Compose UI, Lifecycle, Activity Compose, Navigation Compose, DataStore, and Room: Apache License 2.0.\nOkHttp: Apache License 2.0.\nJsoup: MIT License.\nGson: Apache License 2.0.\nCoil: Apache License 2.0.\nHilt and Dagger: Apache License 2.0.</string>
     <string name="settings_close">Close</string>
     <string name="settings_dismiss">Dismiss</string>
+    <string name="settings_backup_section">Backup</string>
+    <string name="settings_backup_mode_metadata_only">Metadata only</string>
+    <string name="settings_backup_mode_files_only">Files only</string>
+    <string name="settings_backup_mode_both">Metadata and files</string>
+    <string name="settings_backup_export">Export backup</string>
+    <string name="settings_backup_exporting">Exporting backup…</string>
+    <string name="settings_backup_import">Import backup</string>
+    <string name="settings_backup_importing">Importing backup…</string>
+    <string name="settings_backup_import_confirm_title">Import backup?</string>
+    <string name="settings_backup_import_confirm_body">Import merges books by book identity and keeps existing books. Books already in your library stay as they are, and missing books are added. Nothing is removed.</string>
+    <string name="settings_backup_import_confirm_action">Import</string>
+    <string name="settings_backup_export_failed">The backup file could not be written.</string>
+    <string name="settings_backup_import_failed">The backup file could not be opened.</string>
+    <string name="settings_backup_folder_gate">This backup includes files, but the download folder above cannot be accessed. Choose the download folder above, then import again.</string>
 
 
     <string name="back">Back</string>

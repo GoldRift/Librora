@@ -53,6 +53,13 @@ class SettingsClearCacheScreenTest : ScreenshotCaptureTestBase() {
                     onClearCompleted = {},
                     onClearSearchCache = { calls++ },
                     onDismissFolderMessage = {},
+                    onBackupModeChange = {},
+                    onExportBackup = {},
+                    onImportBackup = {},
+                    importConfirmVisible = false,
+                    onConfirmImport = {},
+                    onCancelImport = {},
+                    onDismissBackupReport = {},
                     onBack = {},
                 )
             }

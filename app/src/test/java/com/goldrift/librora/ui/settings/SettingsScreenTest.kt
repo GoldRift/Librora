@@ -11,8 +11,10 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.goldrift.librora.core.design.LibroraTheme
+import com.goldrift.librora.data.settings.BackupMode
 import com.goldrift.librora.ui.screenshot.ScreenshotCaptureTestBase
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,6 +29,13 @@ class SettingsScreenTest : ScreenshotCaptureTestBase() {
         onClearCompleted: () -> Unit = {},
         onClearSearchCache: () -> Unit = {},
         onPickFolder: () -> Unit = {},
+        onBackupModeChange: (BackupMode) -> Unit = {},
+        onExportBackup: () -> Unit = {},
+        onImportBackup: () -> Unit = {},
+        importConfirmVisible: Boolean = false,
+        onConfirmImport: () -> Unit = {},
+        onCancelImport: () -> Unit = {},
+        onDismissBackupReport: () -> Unit = {},
     ) {
         composeRule.setContent {
             LibroraTheme(eink = false, darkTheme = false, dynamicColor = false) {
@@ -44,6 +53,13 @@ class SettingsScreenTest : ScreenshotCaptureTestBase() {
                     onClearCompleted = onClearCompleted,
                     onClearSearchCache = onClearSearchCache,
                     onDismissFolderMessage = {},
+                    onBackupModeChange = onBackupModeChange,
+                    onExportBackup = onExportBackup,
+                    onImportBackup = onImportBackup,
+                    importConfirmVisible = importConfirmVisible,
+                    onConfirmImport = onConfirmImport,
+                    onCancelImport = onCancelImport,
+                    onDismissBackupReport = onDismissBackupReport,
                     onBack = {},
                 )
             }
@@ -112,6 +128,13 @@ class SettingsScreenTest : ScreenshotCaptureTestBase() {
                     onClearCompleted = {},
                     onClearSearchCache = {},
                     onDismissFolderMessage = {},
+                    onBackupModeChange = {},
+                    onExportBackup = {},
+                    onImportBackup = {},
+                    importConfirmVisible = false,
+                    onConfirmImport = {},
+                    onCancelImport = {},
+                    onDismissBackupReport = {},
                     onBack = {},
                 )
             }
@@ -143,6 +166,13 @@ class SettingsScreenTest : ScreenshotCaptureTestBase() {
                     onClearCompleted = {},
                     onClearSearchCache = {},
                     onDismissFolderMessage = {},
+                    onBackupModeChange = {},
+                    onExportBackup = {},
+                    onImportBackup = {},
+                    importConfirmVisible = false,
+                    onConfirmImport = {},
+                    onCancelImport = {},
+                    onDismissBackupReport = {},
                     onBack = {},
                 )
             }
@@ -179,5 +209,134 @@ class SettingsScreenTest : ScreenshotCaptureTestBase() {
     fun folderRefusedMessageShown() {
         setSettings(SettingsUiState(downloadFolderUri = "content://tree/x", folderMessage = SettingsFolderMessage.REFUSED))
         composeRule.onNodeWithText("That folder could not be accessed. Choose another folder.").assertExists()
+    }
+
+    @Test
+    fun backupRadioLabelsShownAndModeClickInvokesOnce() {
+        val modes = mutableListOf<BackupMode>()
+        setSettings(SettingsUiState(), onBackupModeChange = { modes += it })
+        composeRule.onNodeWithText("Metadata only").assertExists()
+        composeRule.onNodeWithText("Files only").assertExists()
+        composeRule.onNodeWithText("Metadata and files").assertExists()
+        composeRule.onNodeWithText("Files only").performScrollTo().performClick()
+        assertEquals(listOf(BackupMode.FILES_ONLY), modes)
+    }
+
+    @Test
+    fun exportImportButtonsInvokeAndDisableWhileBusy() {
+        var exportCalls = 0
+        var importCalls = 0
+        var current by mutableStateOf(SettingsUiState())
+        composeRule.setContent {
+            LibroraTheme(eink = false, darkTheme = false, dynamicColor = false) {
+                SettingsScreen(
+                    state = current,
+                    onEinkChange = {},
+                    onEinkGrayscaleCoversChange = {},
+                    onAppearanceModeChange = {},
+                    onDynamicColorChange = {},
+                    onDownloadConcurrencyChange = {},
+                    onDownloadWifiOnlyChange = {},
+                    onPickFolder = {},
+                    onTestAndSaveTorBoxKey = {},
+                    onClearTorBoxKey = {},
+                    onClearCompleted = {},
+                    onClearSearchCache = {},
+                    onDismissFolderMessage = {},
+                    onBackupModeChange = {},
+                    onExportBackup = { exportCalls++ },
+                    onImportBackup = { importCalls++ },
+                    importConfirmVisible = false,
+                    onConfirmImport = {},
+                    onCancelImport = {},
+                    onDismissBackupReport = {},
+                    onBack = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("Export backup").performScrollTo().performClick()
+        assertEquals(1, exportCalls)
+        composeRule.onNodeWithText("Import backup").performScrollTo().performClick()
+        assertEquals(1, importCalls)
+
+        composeRule.runOnUiThread { current = current.copy(backupExporting = true) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Exporting backup\u2026").assertIsNotEnabled()
+        composeRule.onNodeWithText("Import backup").assertIsNotEnabled()
+    }
+
+    @Test
+    fun importConfirmDialogShowsBodyAndConfirmInvokesOnce() {
+        var confirmCalls = 0
+        setSettings(
+            SettingsUiState(),
+            importConfirmVisible = true,
+            onConfirmImport = { confirmCalls++ },
+        )
+        composeRule.onNodeWithText("Import backup?").assertExists()
+        composeRule.onNodeWithText("Import merges books by book identity and keeps existing books. Books already in your library stay as they are, and missing books are added. Nothing is removed.").assertExists()
+        assertEquals(0, confirmCalls)
+        composeRule.onAllNodesWithText("Import").onLast().performClick()
+        assertEquals(1, confirmCalls)
+    }
+
+    @Test
+    fun reportLinesShownInOrderAndDismissInvokes() {
+        var dismissCalls = 0
+        setSettings(
+            SettingsUiState(backupReportLines = listOf("a.epub: Placed", "b.m4b: Already in library")),
+            onDismissBackupReport = { dismissCalls++ },
+        )
+        composeRule.onNodeWithText("a.epub: Placed").assertExists()
+        composeRule.onNodeWithText("b.m4b: Already in library").assertExists()
+        composeRule.onNodeWithText("Dismiss").performScrollTo().performClick()
+        assertEquals(1, dismissCalls)
+    }
+
+    @Test
+    fun folderGateCopyShownWhenGateVisibleAndHiddenOtherwise() {
+        var current by mutableStateOf(
+            SettingsUiState(
+                backupReportLines = listOf("backup: Refused, library folder is inaccessible"),
+                backupFolderGateVisible = true,
+            ),
+        )
+        composeRule.setContent {
+            LibroraTheme(eink = false, darkTheme = false, dynamicColor = false) {
+                SettingsScreen(
+                    state = current,
+                    onEinkChange = {},
+                    onEinkGrayscaleCoversChange = {},
+                    onAppearanceModeChange = {},
+                    onDynamicColorChange = {},
+                    onDownloadConcurrencyChange = {},
+                    onDownloadWifiOnlyChange = {},
+                    onPickFolder = {},
+                    onTestAndSaveTorBoxKey = {},
+                    onClearTorBoxKey = {},
+                    onClearCompleted = {},
+                    onClearSearchCache = {},
+                    onDismissFolderMessage = {},
+                    onBackupModeChange = {},
+                    onExportBackup = {},
+                    onImportBackup = {},
+                    importConfirmVisible = false,
+                    onConfirmImport = {},
+                    onCancelImport = {},
+                    onDismissBackupReport = {},
+                    onBack = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("This backup includes files, but the download folder above cannot be accessed. Choose the download folder above, then import again.").assertExists()
+
+        composeRule.runOnUiThread {
+            current = SettingsUiState(
+                backupReportLines = listOf("metadata.json: Exported"),
+                backupFolderGateVisible = false,
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("This backup includes files, but the download folder above cannot be accessed. Choose the download folder above, then import again.").assertDoesNotExist()
     }
 }

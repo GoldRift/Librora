@@ -224,6 +224,10 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun reportBackupFailure(message: String) {
+        backupState.value = BackupUiState(lines = listOf(Redactor.redactText(message)))
+    }
+
     fun dismissBackupReport() {
         backupState.value = backupState.value.copy(lines = emptyList(), exportReport = null, folderGateVisible = false)
     }

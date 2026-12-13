@@ -13,11 +13,11 @@ class SettingsScreenshotTest : ScreenshotCaptureTestBase() {
 
     @Test
     fun settingsNormal() = captureScreenshot("settings_normal", eink = false, heightDp = 2000) {
-        SettingsScreen(state = SettingsUiState(einkEnabled = false), onEinkChange = {}, onEinkGrayscaleCoversChange = {}, onAppearanceModeChange = {}, onDynamicColorChange = {}, onDownloadConcurrencyChange = {}, onDownloadWifiOnlyChange = {}, onPickFolder = {}, onTestAndSaveTorBoxKey = {}, onClearTorBoxKey = {}, onClearCompleted = {}, onClearSearchCache = {}, onDismissFolderMessage = {}, onBack = {})
+        SettingsScreen(state = SettingsUiState(einkEnabled = false), onEinkChange = {}, onEinkGrayscaleCoversChange = {}, onAppearanceModeChange = {}, onDynamicColorChange = {}, onDownloadConcurrencyChange = {}, onDownloadWifiOnlyChange = {}, onPickFolder = {}, onTestAndSaveTorBoxKey = {}, onClearTorBoxKey = {}, onClearCompleted = {}, onClearSearchCache = {}, onDismissFolderMessage = {}, onBackupModeChange = {}, onExportBackup = {}, onImportBackup = {}, importConfirmVisible = false, onConfirmImport = {}, onCancelImport = {}, onDismissBackupReport = {}, onBack = {})
     }
 
     @Test
     fun settingsEink() = captureScreenshot("settings_eink", eink = true, heightDp = 2000) {
-        SettingsScreen(state = SettingsUiState(einkEnabled = true), onEinkChange = {}, onEinkGrayscaleCoversChange = {}, onAppearanceModeChange = {}, onDynamicColorChange = {}, onDownloadConcurrencyChange = {}, onDownloadWifiOnlyChange = {}, onPickFolder = {}, onTestAndSaveTorBoxKey = {}, onClearTorBoxKey = {}, onClearCompleted = {}, onClearSearchCache = {}, onDismissFolderMessage = {}, onBack = {})
+        SettingsScreen(state = SettingsUiState(einkEnabled = true), onEinkChange = {}, onEinkGrayscaleCoversChange = {}, onAppearanceModeChange = {}, onDynamicColorChange = {}, onDownloadConcurrencyChange = {}, onDownloadWifiOnlyChange = {}, onPickFolder = {}, onTestAndSaveTorBoxKey = {}, onClearTorBoxKey = {}, onClearCompleted = {}, onClearSearchCache = {}, onDismissFolderMessage = {}, onBackupModeChange = {}, onExportBackup = {}, onImportBackup = {}, importConfirmVisible = false, onConfirmImport = {}, onCancelImport = {}, onDismissBackupReport = {}, onBack = {})
     }
 }
