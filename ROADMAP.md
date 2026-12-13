@@ -11,7 +11,7 @@
 - [x] S6 — Unified search: fan-out, merge, provenance, pagination and the Search screen (contracts below)
 - [x] S7 — Build the Downloads screen: progress, controls and resume (contracts below)
 - [x] S8 — Build the library: import, tags, sort/filter, open, export and delete
-- [ ] S9 — Complete the e-ink profile (manual On/Off, no detection) and add screenshot tests
+- [x] S9 — Complete the e-ink profile (manual On/Off, no detection) and add screenshot tests
 - [ ] S10 — Build settings, source health, backup and the in-app APK updater
 - [ ] S11 — Harden security, privacy, legal notices and failure handling
 - [ ] S12 — Test the device matrix, fixtures, TorBox contracts and e-ink screens
@@ -460,7 +460,7 @@ Decisions from planning this phase: there is no device detection and no Auto mod
   - `./gradlew :app:testDebugUnitTest`
   - `./gradlew :app:assembleDebug`
 
-### - [ ] Step S9.3: E-ink audit fixes and the device pass (`step-s9-3-eink-audit`)
+### - [x] Step S9.3: E-ink audit fixes and the device pass (`step-s9-3-eink-audit`)
 
 - **Goal:** The goldens and a manual pass confirm every screen honors §3.10 in e-ink, and any violation found is fixed in this step.
 - **In Scope:**
