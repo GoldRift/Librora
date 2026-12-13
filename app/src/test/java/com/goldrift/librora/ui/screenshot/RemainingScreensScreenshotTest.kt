@@ -7,8 +7,12 @@ import com.goldrift.librora.core.model.HashType
 import com.goldrift.librora.core.model.LocalState
 import com.goldrift.librora.core.model.MediaType
 import com.goldrift.librora.core.model.SourceId
+import com.goldrift.librora.core.network.ChallengeProvider
+import com.goldrift.librora.core.network.ChallengeSignal
 import com.goldrift.librora.data.sources.SourceItem
 import com.goldrift.librora.domain.search.SearchOccurrence
+import com.goldrift.librora.domain.search.SourceFailureReason
+import com.goldrift.librora.domain.search.SourceSearchStatus
 import com.goldrift.librora.domain.search.SearchResult
 import com.goldrift.librora.ui.downloads.DownloadRow
 import com.goldrift.librora.ui.downloads.DownloadsCancelDialog
@@ -27,6 +31,7 @@ import com.goldrift.librora.ui.search.SearchDetailScreen
 import com.goldrift.librora.ui.search.SearchDetailUiState
 import com.goldrift.librora.ui.search.SearchScreen
 import com.goldrift.librora.ui.search.SearchUiState
+import java.time.Duration
 import org.junit.Test
 
 class RemainingScreensScreenshotTest : ScreenshotCaptureTestBase() {
@@ -82,6 +87,141 @@ class RemainingScreensScreenshotTest : ScreenshotCaptureTestBase() {
             onDismissNotice = {},
             onOpenSettings = {},
             onResultClick = {},
+        )
+    }
+
+
+    @Test
+    fun searchSourceFailuresNormal() = captureScreenshot("search_source_failures_normal", eink = false) {
+        SearchScreen(
+            state = searchSourceFailuresState(),
+            onQueryChange = {},
+            onSubmit = {},
+            onRefresh = {},
+            onLoadMore = {},
+            onToggleSource = {},
+            onSetMediaTypes = {},
+            onRetrySource = {},
+            onAddResult = {},
+            onDismissNotice = {},
+            onOpenSettings = {},
+            onResultClick = {},
+        )
+    }
+
+    @Test
+    fun searchSourceFailuresEink() = captureScreenshot("search_source_failures_eink", eink = true) {
+        SearchScreen(
+            state = searchSourceFailuresState(),
+            onQueryChange = {},
+            onSubmit = {},
+            onRefresh = {},
+            onLoadMore = {},
+            onToggleSource = {},
+            onSetMediaTypes = {},
+            onRetrySource = {},
+            onAddResult = {},
+            onDismissNotice = {},
+            onOpenSettings = {},
+            onResultClick = {},
+        )
+    }
+
+    @Test
+    fun downloadsFailedNormal() = captureScreenshot("downloads_failed_normal", eink = false) {
+        DownloadsScreen(
+            state = downloadsFailedState(),
+            onPause = {},
+            onResume = {},
+            onRetry = {},
+            onCancelRequest = {},
+            onClearFinished = {},
+            onChooseFile = {},
+            onPickFolder = {},
+            onDismissFolderMessage = {},
+        )
+    }
+
+    @Test
+    fun downloadsFailedEink() = captureScreenshot("downloads_failed_eink", eink = true) {
+        DownloadsScreen(
+            state = downloadsFailedState(),
+            onPause = {},
+            onResume = {},
+            onRetry = {},
+            onCancelRequest = {},
+            onClearFinished = {},
+            onChooseFile = {},
+            onPickFolder = {},
+            onDismissFolderMessage = {},
+        )
+    }
+
+    @Test
+    fun downloadsEmptyNormal() = captureScreenshot("downloads_empty_normal", eink = false) {
+        DownloadsScreen(
+            state = downloadsEmptyState(),
+            onPause = {},
+            onResume = {},
+            onRetry = {},
+            onCancelRequest = {},
+            onClearFinished = {},
+            onChooseFile = {},
+            onPickFolder = {},
+            onDismissFolderMessage = {},
+        )
+    }
+
+    @Test
+    fun downloadsEmptyEink() = captureScreenshot("downloads_empty_eink", eink = true) {
+        DownloadsScreen(
+            state = downloadsEmptyState(),
+            onPause = {},
+            onResume = {},
+            onRetry = {},
+            onCancelRequest = {},
+            onClearFinished = {},
+            onChooseFile = {},
+            onPickFolder = {},
+            onDismissFolderMessage = {},
+        )
+    }
+
+    @Test
+    fun libraryWorkDetailUnavailableNormal() = captureScreenshot("library_work_detail_unavailable_normal", eink = false) {
+        LibraryWorkDetailScreen(
+            workId = SCREENSHOT_WORK_ID,
+            detailState = LibraryDetailUiState.Unavailable(SCREENSHOT_WORK_ID),
+            message = null,
+            einkGrayscaleCovers = false,
+            onDismissMessage = {},
+            onBack = {},
+            onAddTag = {},
+            onRemoveTag = {},
+            onOpenAsset = {},
+            onShareAsset = {},
+            onViewInDownloads = {},
+            onDeleteAssetRequest = {},
+            onDeleteWorkRequest = {},
+        )
+    }
+
+    @Test
+    fun libraryWorkDetailUnavailableEink() = captureScreenshot("library_work_detail_unavailable_eink", eink = true) {
+        LibraryWorkDetailScreen(
+            workId = SCREENSHOT_WORK_ID,
+            detailState = LibraryDetailUiState.Unavailable(SCREENSHOT_WORK_ID),
+            message = null,
+            einkGrayscaleCovers = true,
+            onDismissMessage = {},
+            onBack = {},
+            onAddTag = {},
+            onRemoveTag = {},
+            onOpenAsset = {},
+            onShareAsset = {},
+            onViewInDownloads = {},
+            onDeleteAssetRequest = {},
+            onDeleteWorkRequest = {},
         )
     }
 
@@ -367,6 +507,67 @@ class RemainingScreensScreenshotTest : ScreenshotCaptureTestBase() {
     fun libraryDeleteWorkDialogEink() = captureScreenshot("library_delete_work_dialog_eink", eink = true) {
         LibraryDeleteWorkDialog(onConfirm = {}, onDismiss = {})
     }
+
+
+    private fun searchSourceFailuresState() = SearchUiState(
+        query = "Screenshot",
+        availableSources = listOf(SourceId.LIBGEN, SourceId.ZLIBRARY, SourceId.ABB),
+        selectedSources = setOf(SourceId.LIBGEN, SourceId.ZLIBRARY, SourceId.ABB),
+        sourceLabels = mapOf(
+            SourceId.LIBGEN to "LibGen Screenshot",
+            SourceId.ZLIBRARY to "Z-Library Screenshot",
+            SourceId.ABB to "AudiobookBay Screenshot",
+        ),
+        statuses = mapOf(
+            SourceId.LIBGEN to SourceSearchStatus.Failed(
+                SourceFailureReason.Blocked(
+                    ChallengeSignal(ChallengeProvider.CLOUDFLARE, "cf-mitigated"),
+                ),
+            ),
+            SourceId.ZLIBRARY to SourceSearchStatus.Failed(
+                SourceFailureReason.RateLimited(Duration.ofMinutes(5)),
+            ),
+            SourceId.ABB to SourceSearchStatus.Failed(SourceFailureReason.Timeout),
+        ),
+        results = emptyList(),
+        page = 1,
+        searching = false,
+    )
+
+    private fun downloadsFailedState() = downloadsState().copy(
+        active = emptyList(),
+        failed = listOf(
+            DownloadRow(
+                jobId = "screenshot-failed-job",
+                assetId = "screenshot-failed-asset",
+                workId = "screenshot-failed-work",
+                title = "The Screenshot Failed Download",
+                kind = DownloadKind.HTTP,
+                state = DownloadState.FAILED,
+                phaseText = "Failed",
+                isSelectionRequired = false,
+                progress = null,
+                bytesDownloaded = null,
+                bytesTotal = null,
+                speedBytesPerSecond = null,
+                errorMessage = "Screenshot download error",
+                torboxActiveDownloads = null,
+                torboxActiveLimit = null,
+                createdAt = 1L,
+                updatedAt = 2L,
+                noFolderSet = false,
+                format = AssetFormat.EPUB,
+                assetSizeBytes = 12_582_912L,
+            ),
+        ),
+    )
+
+    private fun downloadsEmptyState() = DownloadsUiState(
+        active = emptyList(),
+        failed = emptyList(),
+        finished = emptyList(),
+        folderAccessible = true,
+    )
 
     private fun screenshotItem() = SourceItem(
         sourceId = SourceId.LIBGEN,
