@@ -11,6 +11,7 @@ import com.goldrift.librora.core.model.HashType
 import com.goldrift.librora.core.model.LocalState
 import com.goldrift.librora.core.model.MediaType
 import com.goldrift.librora.core.model.SourceId
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -84,6 +85,33 @@ class LibroraDatabaseTest {
     }
 
     @Test
+    fun installedExtensionRoundTripsThroughItsDao() = runBlocking {
+        val first = installedExtension(sourceId = SourceId("ext-one"), name = "One")
+        val second = installedExtension(sourceId = SourceId("ext-two"), name = "Two")
+        val dao = database.installedExtensionDao()
+
+        dao.insert(second)
+        dao.upsert(first)
+        dao.upsert(first.copy(version = "2.0.0", signerFingerprint = "ab:cd"))
+
+        assertEquals(first.copy(version = "2.0.0", signerFingerprint = "ab:cd"), dao.getById(first.sourceId))
+        assertEquals(
+            listOf(first.copy(version = "2.0.0", signerFingerprint = "ab:cd"), second),
+            dao.getAll(),
+        )
+        assertEquals(dao.getAll(), dao.observeAll().first())
+
+        dao.setRemotelyDisabled(first.sourceId, true)
+        assertEquals(true, dao.getById(first.sourceId)?.remotelyDisabled)
+        dao.setRemotelyDisabled(first.sourceId, false)
+        assertEquals(false, dao.getById(first.sourceId)?.remotelyDisabled)
+
+        dao.deleteById(second.sourceId)
+        assertEquals(null, dao.getById(second.sourceId))
+        assertEquals(listOf(first.copy(version = "2.0.0", signerFingerprint = "ab:cd")), dao.getAll())
+    }
+
+    @Test
     fun duplicateContentKeyIsRejected() = runBlocking {
         database.workDao().insert(work())
         database.assetDao().insert(asset())
@@ -117,6 +145,20 @@ class LibroraDatabaseTest {
 
         assertTrue(database.assetSourceDao().getByAssetId(asset.id).isEmpty())
     }
+
+    private fun installedExtension(
+        sourceId: SourceId = SourceId("ext-one"),
+        name: String = "Extension One",
+    ) = InstalledExtension(
+        sourceId = sourceId,
+        name = name,
+        version = "1.0.0",
+        apiVersion = 1,
+        origin = "seed",
+        signerFingerprint = null,
+        manifestJson = """{"id":"ext-one"}""",
+        installedAt = 1_000L,
+    )
 
     private fun work() = Work(
         id = "work-1",

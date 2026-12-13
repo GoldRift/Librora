@@ -18,6 +18,7 @@ import androidx.sqlite.execSQL
         SourceState::class,
         SearchHistory::class,
         TorBoxTorrentCache::class,
+        InstalledExtension::class,
     ],
     version = LibroraDatabase.VERSION,
     exportSchema = true,
@@ -40,8 +41,10 @@ abstract class LibroraDatabase : RoomDatabase() {
 
     abstract fun torBoxTorrentCacheDao(): TorBoxTorrentCacheDao
 
+    abstract fun installedExtensionDao(): InstalledExtensionDao
+
     companion object {
-        const val VERSION = 2
+        const val VERSION = 3
         const val NAME = "librora.db"
 
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
@@ -59,6 +62,19 @@ abstract class LibroraDatabase : RoomDatabase() {
                 )
                 connection.execSQL(
                     "ALTER TABLE `download_job` ADD COLUMN `torboxActiveLimit` INTEGER",
+                )
+            }
+        }
+
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(connection: SQLiteConnection) {
+                connection.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `installed_extension` (`sourceId` TEXT NOT NULL, " +
+                        "`name` TEXT NOT NULL, `version` TEXT NOT NULL, " +
+                        "`apiVersion` INTEGER NOT NULL, `origin` TEXT NOT NULL, " +
+                        "`signerFingerprint` TEXT, `manifestJson` TEXT NOT NULL, " +
+                        "`installedAt` INTEGER NOT NULL, `remotelyDisabled` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`sourceId`))",
                 )
             }
         }

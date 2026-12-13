@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.goldrift.librora.core.model.SourceId
 import com.google.gson.JsonParser
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -28,10 +29,10 @@ class LibroraDatabaseMigrationTest {
 
     @Test
     fun migratingFromOneToTwoKeepsRowsAndAddsTheTorBoxCache() = runBlocking {
-        createVersionOneDatabase()
+        createVersionDatabase(version = 1, schemaFile = SCHEMA_V1_FILE)
 
         val database = Room.databaseBuilder(context, LibroraDatabase::class.java, DATABASE_NAME)
-            .addMigrations(LibroraDatabase.MIGRATION_1_2)
+            .addMigrations(LibroraDatabase.MIGRATION_1_2, LibroraDatabase.MIGRATION_2_3)
             .build()
         try {
             assertEquals("Dune", database.workDao().getById(WORK_ID)?.title)
@@ -54,14 +55,43 @@ class LibroraDatabaseMigrationTest {
         }
     }
 
-    /** Builds the version 1 schema from Room's own exported schema file, then seeds two rows. */
-    private fun createVersionOneDatabase() {
+    @Test
+    fun migratingFromTwoToThreeKeepsRowsAndAddsTheInstalledExtensionTable() = runBlocking {
+        createVersionDatabase(version = 2, schemaFile = SCHEMA_V2_FILE)
+
+        val database = Room.databaseBuilder(context, LibroraDatabase::class.java, DATABASE_NAME)
+            .addMigrations(LibroraDatabase.MIGRATION_1_2, LibroraDatabase.MIGRATION_2_3)
+            .build()
+        try {
+            assertEquals("Dune", database.workDao().getById(WORK_ID)?.title)
+            assertEquals(ASSET_KEY, database.assetDao().getById(ASSET_ID)?.contentKey)
+
+            val extension = InstalledExtension(
+                sourceId = SourceId("ext-one"),
+                name = "Extension One",
+                version = "1.0.0",
+                apiVersion = 1,
+                origin = "seed",
+                signerFingerprint = null,
+                manifestJson = """{"id":"ext-one"}""",
+                installedAt = 3_000L,
+            )
+            database.installedExtensionDao().insert(extension)
+            assertEquals(extension, database.installedExtensionDao().getById(extension.sourceId))
+            assertEquals(listOf(extension), database.installedExtensionDao().getAll())
+        } finally {
+            database.close()
+        }
+    }
+
+    /** Builds a schema from Room's own exported schema file, then seeds rows. */
+    private fun createVersionDatabase(version: Int, schemaFile: File) {
         context.deleteDatabase(DATABASE_NAME)
         val file = context.getDatabasePath(DATABASE_NAME)
         file.parentFile?.mkdirs()
         val sqlite = SQLiteDatabase.openOrCreateDatabase(file, null)
         try {
-            val entities = JsonParser.parseString(SCHEMA_FILE.readText()).asJsonObject
+            val entities = JsonParser.parseString(schemaFile.readText()).asJsonObject
                 .getAsJsonObject("database")
                 .getAsJsonArray("entities")
             for (element in entities) {
@@ -90,7 +120,7 @@ class LibroraDatabaseMigrationTest {
                     "progress, attempts, torboxTorrentId) VALUES " +
                     "('$JOB_ID', '$ASSET_ID', 'TORBOX', 1000, 2000, 'TORBOX_DOWNLOADING', 0.5, 0, 42)",
             )
-            sqlite.version = 1
+            sqlite.version = version
         } finally {
             sqlite.close()
         }
@@ -106,6 +136,7 @@ class LibroraDatabaseMigrationTest {
         const val ASSET_KEY = "AUDIOBOOK:BTIH:$INFO_HASH"
 
         // Unit tests run with the module directory as the working directory.
-        val SCHEMA_FILE = File("schemas/com.goldrift.librora.core.database.LibroraDatabase/1.json")
+        val SCHEMA_V1_FILE = File("schemas/com.goldrift.librora.core.database.LibroraDatabase/1.json")
+        val SCHEMA_V2_FILE = File("schemas/com.goldrift.librora.core.database.LibroraDatabase/2.json")
     }
 }
