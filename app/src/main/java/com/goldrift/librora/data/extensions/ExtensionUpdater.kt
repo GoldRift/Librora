@@ -24,11 +24,27 @@ sealed interface RepoCheckOutcome {
         val disabledIds: List<SourceId>,
     ) : RepoCheckOutcome
 
-    data class NeedsConfirmation(
+    class NeedsConfirmation(
         override val repoUrl: String,
         val keyId: String,
         val fingerprint: String,
-    ) : RepoCheckOutcome
+        val publicKeyDer: ByteArray,
+    ) : RepoCheckOutcome {
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is NeedsConfirmation) return false
+            return repoUrl == other.repoUrl && keyId == other.keyId &&
+                fingerprint == other.fingerprint && publicKeyDer.contentEquals(other.publicKeyDer)
+        }
+
+        override fun hashCode(): Int {
+            var result = repoUrl.hashCode()
+            result = 31 * result + keyId.hashCode()
+            result = 31 * result + fingerprint.hashCode()
+            result = 31 * result + publicKeyDer.contentHashCode()
+            return result
+        }
+    }
 
     data class SkippedThrottled(override val repoUrl: String) : RepoCheckOutcome
 
@@ -108,6 +124,7 @@ class ExtensionUpdater(
                 repoUrl = repoUrl,
                 keyId = verification.keyId,
                 fingerprint = verification.fingerprint,
+                publicKeyDer = verification.publicKeyDer.copyOf(),
             )
             is RepoIndexVerification.Refused -> return RepoCheckOutcome.Failed(
                 repoUrl = repoUrl,

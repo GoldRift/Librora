@@ -139,6 +139,8 @@ class ExtensionUpdaterTest {
         assertEquals(INDEX_URL, needs.repoUrl)
         assertEquals("key-1", needs.keyId)
         assertEquals(fingerprint, needs.fingerprint)
+        assertTrue(keyPair.public.encoded.contentEquals(needs.publicKeyDer))
+        assertEquals(fingerprint, sha256Hex(needs.publicKeyDer))
         assertTrue(store.list().isEmpty())
         assertNull(trustStore.lastCheckAt(INDEX_URL))
 
