@@ -820,12 +820,157 @@ New screens re-record their Roborazzi goldens in the step that changes them (the
   - `./gradlew :app:verifyRoborazziDebug`
   - `./gradlew :app:assembleDebug`
 
-## Phase 8 and later
+## Phase 8 — S12: Hardening, S13: Device matrix and contract tests
 
-Contracts are expanded into the format above just before each phase starts. Until then these are scope outlines. Screenshots exist from S9; S13 adds the dark-theme and missing-state goldens.
+Most of this phase proves what earlier phases built. The manifest already carries `allowBackup="false"` and `usesCleartextTraffic="false"`, `Redactor` is already applied at the known sinks, the FGS quota paths already exist, and 127 test files already cover much of §5. What is missing is end to end proof, the WorkManager reconciler deferred from S7, and the tests and goldens §5 lists that no step has pinned yet.
 
-- [ ] **S12 — Hardening.** Redaction proof across every persisted field (including backup exports under the plain-ZIP decision above), `allowBackup=false` proof, TLS, SSRF (now including extension host declarations), legal notices, failure handling (§3.13), and the periodic WorkManager reconciler deferred from S7 (15-minute minimum, reconcile only, never starts the foreground service).
-- [ ] **S13 — Device matrix and contract tests.** §5 fixtures, engine tests, UI tests and the manual matrix, including extension contract tests against real seed packages after network changes. Dark-theme goldens join the S9 Roborazzi set here, after the S10 appearance wiring.
+Decisions from planning this phase:
+
+- Redaction proof is one sentinel sweep across every persisted surface, with holes fixed at their sink. No defensive redaction layer is added at the Room boundary.
+- The WorkManager worker reconciles downloads only. It never starts the foreground service and never polls TorBox. Extension updates and app update checks stay at process start.
+- Every existing screenshot golden gains a dark twin. Dynamic color captures are skipped: Robolectric has no device palette, so they would pin nothing real. E-ink has no dark variant because e-ink wins inside the theme.
+- The manual device matrix stays as manual taps in step criteria. No separate matrix document and no `androidTest` source set are created in this phase.
+- Legal and failure handling is an audit that fixes what it proves, including syncing the stale encrypted backup wording in §2, §3.11 and §3.13 to the S10 plain ZIP decision.
+
+### - [ ] Step S12.1: Redaction sentinel sweep (`step-s12-1-redaction-sweep`)
+
+- **Goal:** No fixture secret exists in any persisted field, settings value or backup export, proven end to end through the public write paths.
+- **In Scope:**
+  - A sentinel sweep test seeds every free text field through the producers that write it: `Work` fields (title, sortTitle, author, narrator, description, coverUrl, language, publisher, metadataJson, metadataSource) via `AddToLibrary`, `AssetSource` sourceRef/sourceUrl/hashValue via `AddToLibrary` and `AssetMergeRepository`, `DownloadJob` errorCode/errorMessage/etag/lastModified via the download and TorBox error paths, `SourceState` lastError/health/parserVersion via `SourceStateRepository`, `InstalledExtension` name/origin/manifestJson via the extension store, `Tag` name, `SearchHistory` query/filters, the settings snapshot including `pendingUpdateManifestJson`, and backup import rows. Hash fields stay as they are: a content hash or info hash is a public identifier (§3.9), not a secret, so the sweep asserts the sentinels are absent, not that identifiers vanish.
+  - Sentinels, each a literal fixture value: a TorBox API key, a presigned `requestdl` URL with its `token=` parameter, an `Authorization: Bearer` value, a `c_token=/c_time=` cookie pair, and a generic `?token=`/`api_key=` URL.
+  - Surfaces asserted after the writes: every Room table read back through its DAO, the DataStore snapshot, the encrypted secret storage payload, a backup export's `metadata.json` and file entry names in every mode that carries metadata, rows re-imported from that export, and extension `log` output captured at the bridge.
+  - Known audit targets, proved or fixed at the sink in this step: `Work.coverUrl`, `metadataJson` and `description` are written verbatim from `SourceItem` in `AddToLibrary` and only redacted at backup export; `AssetSource.sourceUrl` is written verbatim there but redacted in `AssetMergeRepository`; `BackupImporter` reads `metadataJson` verbatim while the exporter redacts it; `InstalledExtension.origin` and `manifestJson` come from a repo and a manifest. A fix is `Redactor` at that sink, matching the existing pattern, with the literal redacted value pinned in the producer's test file.
+- **Out of Scope:**
+  - A redaction layer at the DAO boundary (decided against above), removing legitimate hash identifiers or page URLs, a log export feature (no log system exists), encrypting the backup (plain ZIP stands, S10).
+- **Acceptance Criteria:**
+  - [ ] The sweep fails if any sentinel appears in any asserted surface, and passes on the final tree. Reverting any one sink fix turns it red again, proved during development for at least the `AddToLibrary` writes.
+  - [ ] Each hole the sweep proves is fixed at its sink with a literal expected value in that producer's existing tests; a target that already redacts gets a pinning assertion instead of a change.
+  - [ ] The backup export assertion covers the TorBox key structurally: the exporter takes no key store, and the sweep proves the fixture key is absent from the ZIP bytes in METADATA_ONLY and BOTH modes.
+  - [ ] Existing `RedactorTest`, `TorBoxApiKeyStoreTest` and backup tests pass unchanged in intent (assertions may grow, none are weakened).
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.core.security.*' --tests 'com.goldrift.librora.domain.library.*' --tests 'com.goldrift.librora.data.extensions.*' --tests 'com.goldrift.librora.data.torbox.*' --tests 'com.goldrift.librora.data.download.*'`
+  - `./gradlew :app:testDebugUnitTest`
+  - `./gradlew :app:assembleDebug`
+
+### - [ ] Step S12.2: Manifest, TLS and SSRF proof (`step-s12-2-manifest-tls-ssrf`)
+
+- **Goal:** The manifest hardening §3.13 requires and the SSRF rules for every network entry point, extension hosts included, are pinned by tests instead of assumed.
+- **In Scope:**
+  - A JVM test parses `app/src/main/AndroidManifest.xml` and pins: `allowBackup="false"` and `usesCleartextTraffic="false"` on `<application>`, `MainActivity` as the only exported component (the launcher), `UpdaterInstallReceiver` and `DownloadService` not exported, and no network security config carrying a cleartext exception. The parser is also tested against mutated manifest strings (backup allowed, cleartext on, a second exported component) so the proof cannot pass on a vacuous parse. No manifest attribute change is expected, and no `networkSecurityConfig` file is added: the cleartext flag is the control.
+  - TLS/SSRF surface enumeration, each pinned with a refusal test where one is missing: the extension `fetch` bridge (manifest host allowlist on the first hop and every redirect hop, `SourceUrlValidator` full validation including the fake-DNS private/loopback/link-local resolution path), `resolveDownload` host revalidation in `ExtensionSourceAdapter`, the manifest host rules in S11.2 (private IP literals and `localhost` refused at install), the signed repo transport and its `RepoUrlPolicy`, the updater transport and its redirect allowlist, the download transport (resolved links are HTTPS before the engine sees them), and cover loading (HTTPS only, S8.3). An `http://` URL is refused at every one of these surfaces.
+  - Every `validateStructure` call site is classified: offline-only uses (backup import restoring an ABB base URL, manifest host checks that never fetch) stay and are named; any call site that gates a network fetch while skipping DNS resolution is upgraded to full `validate` or recorded as a proven hole and fixed here.
+- **Out of Scope:**
+  - Connection level address pinning against DNS rebinding between validation and connect (the pre-flight check is the built design), certificate pinning for scraped sites (§3.13 forbids it), any new transport.
+- **Acceptance Criteria:**
+  - [ ] The manifest test passes on the real file and fails on each mutated string it is fed; a grep of the final manifest shows the two literal attributes and no other exported component.
+  - [ ] Every enumerated surface has a test pinning its refusal of `http://`, a foreign host, and (where DNS applies) a name resolving to a private or loopback address through the fake `DnsResolver`.
+  - [ ] The `validateStructure` classification is recorded in the step's commit evidence: each call site named offline-only or upgraded, with a test for any upgrade.
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.core.network.*' --tests 'com.goldrift.librora.data.extensions.*' --tests 'com.goldrift.librora.core.updater.*' --tests 'com.goldrift.librora.data.download.*'`
+  - `./gradlew :app:testDebugUnitTest`
+  - `./gradlew :app:assembleDebug`
+
+### - [ ] Step S12.3: WorkManager periodic reconciler (`step-s12-3-workmanager-reconciler`)
+
+- **Goal:** A killed app still reconciles download rows and `.part` files within 15 minutes, without ever starting the foreground service.
+- **In Scope:**
+  - WorkManager joins the catalog: a `work` version and `work-runtime-ktx` library in `gradle/libs.versions.toml`, wired into `app/build.gradle.kts`, plus the Hilt worker integration artifact the chosen pattern needs. The version must support compileSdk 37.
+  - `DownloadReconcileWorker` in `data/download` (`@HiltWorker`, `@AssistedInject` with the context and `DownloadReconciler`): `doWork` calls `reconcile()` once and does nothing else. Success is `Result.success()`, a thrown failure is `Result.retry()`. `LibroraApplication` implements the `Configuration.Provider` the Hilt worker factory needs, beside the existing startup launches.
+  - One schedule source of truth: a small constants holder (unique work name, 15 minute interval, `ExistingPeriodicWorkPolicy.KEEP`) used by both the enqueue site and the tests. `LibroraApplication.onCreate` enqueues it as unique periodic work, so repeated launches keep the existing schedule. No constraints: reconciliation is local work and needs no network.
+  - The worker reuses `DownloadReconciler` exactly as startup does (S8.5 form: no document deletion). Interrupted jobs park back to QUEUED with offsets intact only where the `.part` file exists; the worker never starts them.
+- **Out of Scope:**
+  - Starting or resuming downloads (the foreground service on a user action stays the only start path), TorBox polling or cache refresh, extension and app update checks (process start, S10.7/S11.5), expedited work, any interval below the 15 minute floor.
+- **Acceptance Criteria:**
+  - [ ] Worker tests with a fake reconciler: one `doWork` calls `reconcile()` exactly once and returns success; a throwing fake returns retry; nothing in the worker references `DownloadService`, a service starter, or `TorBoxJobManager` (grep proof).
+  - [ ] The schedule test pins the literal unique name, the 15 minute interval and the KEEP policy, and the enqueue site in `LibroraApplication` reads those same constants.
+  - [ ] `assembleDebug` resolves the Hilt worker factory wiring and the merged WorkManager initializer from the library.
+  - [ ] Manual on device: start a download, force-stop the app mid-transfer, and confirm within one 15 minute period (or at next launch, the S4 startup path) that the row parks to QUEUED with its offset, the orphan `.part` state agrees with the row, and no service starts on its own. Repeat with the library folder revoked and confirm assets read MISSING, not FAILED.
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.data.download.*'`
+  - `./gradlew :app:testDebugUnitTest`
+  - `./gradlew :app:assembleDebug`
+
+### - [ ] Step S12.4: Legal notices, failure handling audit and spec sync (`step-s12-4-legal-failure-audit`)
+
+- **Goal:** The legal wording §3.13 requires is what the app shows, no failure path swallows an error or surfaces an unredacted message, and the spec stops describing an encrypted backup the app does not ship.
+- **In Scope:**
+  - Legal audit against §3.13 and §4: the onboarding `legal_notice_body`, the Settings sources and credits dialog, and the open source licenses dialog. Required elements, each pinned by a literal assertion on the string or dialog content: Librora hosts and serves no content, the sources are third party and unaffiliated, and the user is responsible for what they download and for the law where they live. Missing copy is fixed in `res/values/strings.xml`. The acceptance gate is unchanged: only the legal notice blocks entry (S10.3).
+  - Failure audit: every `runCatching` and `catch` in `app/src/main` is enumerated and classified in the step's commit evidence as (a) intentional best effort at startup where rows stay consistent (`LibroraApplication` launches), (b) mapped to a typed or redacted outcome the user sees, or (c) a proven hole (swallowed error, unredacted message reaching Room or UI, infinite retry), fixed here with a failing test first. Already built paths are pinned only where a pin is missing: FGS quota spent and starter refused (S4/S7), storage full before start, SAF revoked mid-download, Room failure after the SAF write.
+  - Spec sync, limited to the backup contradiction: the §2 Backup row, the §3.11 Backup bullet and the §3.13 encrypted backup bullet are rewritten to the S10 decision (plain ZIP container, `formatVersion` 1, TorBox key never exported because the exporter takes no key store, mode and merge rules in S10.4). No other §3.11 staleness is touched here.
+- **Out of Scope:**
+  - Encrypting the backup or adding a passphrase, README or release legal pages (S14), new error UI beyond a proven hole, any change to when onboarding shows.
+- **Acceptance Criteria:**
+  - [ ] Literal assertions pin the four required legal elements in the onboarding copy and the unaffiliated third party wording in the Settings credits dialog; any copy change re-records the affected onboarding or Settings goldens in the same commit, and `verifyRoborazziDebug` is green without recording.
+  - [ ] The catch site enumeration matches a grep of `runCatching`/`catch` in `app/src/main` with zero unclassified sites; each proven hole has a test that fails without its fix and passes with it.
+  - [ ] Grep proof: no `encrypted` backup wording remains in §2, §3.11 or §3.13, and the replacement text names the plain ZIP container and the structural TorBox key exclusion.
+  - [ ] Manual on device: read the onboarding legal section on a fresh install and confirm all four elements; deny notifications, start a download, and confirm controls still work from the Downloads screen (the S7 path this audit re-pins).
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.ui.onboarding.*' --tests 'com.goldrift.librora.ui.settings.*' --tests 'com.goldrift.librora.data.download.*'`
+  - `./gradlew :app:testDebugUnitTest`
+  - `./gradlew :app:verifyRoborazziDebug`
+  - `./gradlew :app:assembleDebug`
+
+### - [ ] Step S13.1: Section 5 contract gap tests (`step-s13-1-contract-gaps`)
+
+- **Goal:** Every §5 contract and engine case gains a test exactly where the existing suite does not already pin it, inventoried instead of duplicated.
+- **In Scope:**
+  - An inventory maps each §5 bullet (fixtures, TorBox contracts, updater and PackageInstaller, ABB and seed extension conformance, SSRF, engine resume/verification/merge cases, backup round trip) to the test class that pins it today. The inventory is recorded in the step's commit evidence. Gaps are filled at the public seam with the red before green rule; covered bullets are left untouched.
+  - Expected gap families to verify during the step, not assumed: TorBox create at the 60 per hour limit (429 and 402 user facing outcomes), the cold BTIH cache `find_by_hash` path, `requestdl` token parameter shape, backup restore of SAF URI semantics, the FGS quota exhausted Resume affordance, and notification denied downloads staying controllable. Seed extension conformance runs against the real packaged seeds through QuickJS (S11.6 harness) and is re-run here, not rewritten.
+  - Fixture provenance: every folder under `app/src/test/resources/fixtures/` carries a `README.md` with origin and trimming notes; a missing one is added from the capture history, without altering fixture bytes.
+- **Out of Scope:**
+  - Duplicating coverage that exists, live network tests, an `androidTest` source set, load or performance benchmarks, PackageInstaller signer enforcement (the system installer is the authority, §3.12; it is exercised only by a signed release in S14).
+- **Acceptance Criteria:**
+  - [ ] The inventory accounts for every §5 bullet as covered (named test class) or gapped (named new test); no bullet is silently skipped.
+  - [ ] Each new test fails before its production change and passes after; no existing assertion is weakened or deleted to make room.
+  - [ ] Fixture folders each carry provenance, and `git status` shows no fixture HTML byte changes.
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.data.torbox.*' --tests 'com.goldrift.librora.data.extensions.*' --tests 'com.goldrift.librora.data.download.*' --tests 'com.goldrift.librora.core.updater.*' --tests 'com.goldrift.librora.domain.library.*'`
+  - `./gradlew :app:testDebugUnitTest`
+  - `./gradlew :app:assembleDebug`
+
+### - [ ] Step S13.2: Dark theme and missing state goldens (`step-s13-2-dark-goldens`)
+
+- **Goal:** Every screen and every distinct UI state the code produces is pixel pinned in light, in dark, and in e-ink where a variant exists.
+- **In Scope:**
+  - `ScreenshotCaptureTestBase` gains a `darkTheme` parameter (default false) passed to `LibroraTheme`; e-ink captures pass false because e-ink resolves to its own scheme regardless of mode (S9.1/S10.1), so there is no e-ink dark twin.
+  - Every existing normal mode golden gains a dark twin with the same fixture and capture size: 10 normal mode captures today, so 10 new dark images; the 13 e-ink captures are unchanged. Fixture states are the S9.2 literals reused, not new ones.
+  - Missing state captures, each a UiState the code already produces, built as literal fixtures in the S9.2 pattern with `coverUrl = null`: Search with blocked, rate limited and failed source rows; Downloads with a FAILED row and the empty state; Library empty, filter matching nothing, and an imported Work row; Work detail unavailable; Settings populated (saved TorBox key state, accessible folder copy, installed sources rows including a remotely disabled one, which today's Settings golden renders from an empty `SourcesUiState`); the update available dialog; onboarding with folder and key already saved. The expressive and e-ink branches of a screen share one composable, so a state captured in normal mode also gets its e-ink twin where the screen has one.
+- **Out of Scope:**
+  - Dynamic color captures (decided above), restyling any screen, device screenshots, goldens for states no UiState produces today.
+- **Acceptance Criteria:**
+  - [ ] A dark twin exists for every normal mode golden and shows its fixture's literal content, not a blank or error frame; verification passes twice in a row without recording.
+  - [ ] Changing one dark fixture literal (for example the Library title) fails verification with a diff image, and reverting it restores green, proved for one named dark capture.
+  - [ ] Existing light and e-ink golden files are byte unchanged: the diff adds the base class parameter, new capture tests and new PNGs only.
+  - [ ] No capture performs a network load: every fixture cover is null.
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.ui.screenshot.*'`
+  - `./gradlew :app:verifyRoborazziDebug`
+  - `./gradlew :app:testDebugUnitTest`
+  - `./gradlew :app:assembleDebug`
+
+### - [ ] Step S13.3: Manual device matrix (`step-s13-3-device-matrix`)
+
+- **Goal:** The §5 manual matrix is run where a device exists and honestly marked not run where one does not, with failures recorded instead of claimed away.
+- **In Scope:**
+  - Devices, each a row of manual taps in this step's criteria: Boox on Android 11, Boox on Android 13 or 16, Meebook, a normal phone, and an API 26 emulator. A row with no available device is marked not run with the reason; no row is marked pass without device evidence.
+  - Scenarios per device as applicable: launch with no Google Play Services, airplane mode search and download failure then retry, slow network partial results arriving before the slowest source, storage full, revoked SAF folder, expired TorBox link re-resolution, invalid TorBox key refused at save, TorBox account at its active limit showing queued counts, AudiobookBay unreachable reporting a typed failure, a browser only Z-Library mirror reporting blocked, the dataSync quota or `onTimeout` path parking progress with Resume offered, notifications denied with Downloads controls working, and the S9.3 e-ink tour (mode switches live, static percent text, grayscale cover, no ripple or animation).
+  - Results are recorded by updating this step's criteria in `ROADMAP.md` on the step branch: each scenario reads pass, fail, or not run, with the device and date. A failure found here stops the step and is recorded; the fix is a follow-up step, not a silent edit inside this one.
+- **Out of Scope:**
+  - Code changes, an `androidTest` harness, claims about devices nobody ran, the signed release updater pass (S14).
+- **Acceptance Criteria:**
+  - [ ] Every device row and scenario carries an explicit pass, fail or not run mark with device and date; zero rows are left blank or claimed on emulator evidence alone where the row names real hardware.
+  - [ ] Each fail names the observed behavior and the follow-up it needs; the step closes with those recorded, not fixed inline.
+  - [ ] The JVM tree stays green: the full unit suite, Roborazzi verification and `assembleDebug` pass with only `ROADMAP.md` evidence changed.
+  - [ ] Manual on device: the taps above are the verification for this step; nothing in it is run by the step itself.
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest`
+  - `./gradlew :app:verifyRoborazziDebug`
+  - `./gradlew :app:assembleDebug`
+
+## Phase 9 and later
+
+Contracts are expanded into the format above just before the phase starts. Until then this is a scope outline.
+
 - [ ] **S14 — Release.** §3.15 workflow, `latest.json`, checksums, GitHub release and Obtainium instructions, including publishing the official extension repo index/packages from `GoldRift/Librora-extensions` CI. This is also where a signed release first makes the S10 updater's install path exercisable end to end.
 
 ## 1. What this app is
