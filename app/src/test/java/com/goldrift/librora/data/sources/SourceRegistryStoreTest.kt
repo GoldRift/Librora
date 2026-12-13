@@ -84,9 +84,8 @@ class SourceRegistryStoreTest {
 
     private fun registry(
         store: FileExtensionStore,
-        legacyAdapters: List<SourceAdapter> = emptyList(),
         sourceStateRepository: SourceStateRepository = SourceStateRepository(database.sourceStateDao()),
-    ): SourceRegistry = SourceRegistry(legacyAdapters, store, sourceStateRepository, runtime, settingsRepository)
+    ): SourceRegistry = SourceRegistry(store, sourceStateRepository, runtime, settingsRepository)
 
     private fun writePackage(id: String, mediaType: String, capabilities: List<String>): File {
         packageCounter++
@@ -126,7 +125,7 @@ class SourceRegistryStoreTest {
 
         // Fresh store + registry over the same directory exercises the cachedList() restart path.
         val fresh = store()
-        val registry = registry(fresh, legacyAdapters = listOf(FakeLegacyAdapter(SourceId.LIBGEN)))
+        val registry = registry(fresh)
 
         assertEquals(
             listOf(SourceId.LIBGEN, SourceId.ZLIBRARY, SourceId.ABB, fixture),

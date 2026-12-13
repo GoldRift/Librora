@@ -6,7 +6,6 @@ import com.goldrift.librora.core.model.SourceId
 import com.goldrift.librora.core.security.Redactor
 import com.goldrift.librora.data.extensions.ExtensionStore
 import javax.inject.Inject
-import javax.inject.Provider
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -18,17 +17,14 @@ class SourceStateRepository(
     private val remotelyDisabledIds: suspend () -> Set<SourceId> = { emptySet() },
     private val installedSourceIds: suspend () -> List<SourceId> = { SourceId.SEED_IDS },
 ) {
-    // Provider breaks the cycle: ZLibrarySourceAdapter eagerly needs this repository,
-    // and the legacy list contains ZLibrary. The list is only read when defaults are asked for.
     @Inject
     constructor(
         sourceStateDao: SourceStateDao,
         store: ExtensionStore,
-        legacyAdapters: Provider<List<@JvmSuppressWildcards SourceAdapter>>,
     ) : this(
         sourceStateDao,
         { store.list().filter { it.entity.remotelyDisabled }.map { it.entity.sourceId }.toSet() },
-        { legacyAdapters.get().map { it.sourceId } + store.list().map { it.entity.sourceId } },
+        { SourceId.SEED_IDS + store.list().map { it.entity.sourceId } },
     )
 
     constructor(

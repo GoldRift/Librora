@@ -100,7 +100,7 @@
     <string name="settings_clear_search_cache_cleared">Search cache cleared.</string>
     <string name="settings_version_label">Version</string>
     <string name="settings_sources_row">Sources and credits</string>
-    <string name="settings_sources_body">LibGen, Z-Library, and AudiobookBay are third-party sources. Librora is not affiliated with them. The source list comes from the catalogue at open-slum.org. That catalogue is also a third party and is not affiliated with Librora. Librora does not host or serve content from any source.</string>
+    <string name="settings_sources_body">LibGen, Z-Library, and AudiobookBay are third-party sources. Librora is not affiliated with them. Librora does not host or serve content from any source.</string>
     <string name="sources_section">Sources</string>
     <string name="sources_repositories">Repositories</string>
     <string name="sources_repository_url_label">Repository URL</string>

@@ -16,19 +16,18 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Merged view of the legacy Kotlin adapters and any installed JS extensions.
+ * Adapter registry backed solely by installed JS extensions.
  *
- * An installed extension supersedes a legacy adapter with the same id (the S11.6/7
- * cutover path); duplicate ids among legacy adapters still fail fast. Remotely
- * disabled extensions are hidden from [all], [find], and [enabled].
+ * Remotely disabled extensions are hidden from [all], [find], and [enabled].
  *
  * The secondary constructor is the no-extensions path for static-adapter tests: it
  * delegates with an empty store and no settings repository, so no extension
- * adapters can exist there and the no-op runtime is never exercised.
+ * adapters can exist there and the no-op runtime is never exercised. Its adapters
+ * form the base snapshot that store packages would supersede.
  */
 @Singleton
 class SourceRegistry private constructor(
-    private val legacyAdapters: List<@JvmSuppressWildcards SourceAdapter>,
+    private val staticAdapters: List<@JvmSuppressWildcards SourceAdapter>,
     private val store: ExtensionStore,
     private val sourceStateRepository: SourceStateRepository,
     private val runtime: JsRuntime?,
@@ -38,12 +37,11 @@ class SourceRegistry private constructor(
 ) {
     @Inject
     constructor(
-        legacyAdapters: List<@JvmSuppressWildcards SourceAdapter>,
         extensionStore: ExtensionStore,
         sourceStateRepository: SourceStateRepository,
         runtime: JsRuntime,
         extensionSettingsRepository: ExtensionSettingsRepository,
-    ) : this(legacyAdapters, extensionStore, sourceStateRepository, runtime, extensionSettingsRepository, Unit)
+    ) : this(emptyList(), extensionStore, sourceStateRepository, runtime, extensionSettingsRepository, Unit)
 
     constructor(
         adapters: Collection<SourceAdapter>,
@@ -63,7 +61,7 @@ class SourceRegistry private constructor(
     private var snapshotPackages: List<InstalledPackage>
 
     init {
-        val duplicates = legacyAdapters.groupBy { it.sourceId }.filterValues { it.size > 1 }.keys
+        val duplicates = staticAdapters.groupBy { it.sourceId }.filterValues { it.size > 1 }.keys
         require(duplicates.isEmpty()) { "Duplicate source adapters: $duplicates" }
         snapshotPackages = store.cachedList()
         snapshot = buildSnapshot(snapshotPackages, emptyMap())
@@ -119,7 +117,7 @@ class SourceRegistry private constructor(
     }
 
     private fun buildSnapshot(packages: List<InstalledPackage>, settingsById: Map<SourceId, Map<String, Any?>>): Snapshot {
-        val merged = legacyAdapters.associateBy { it.sourceId }.toMutableMap()
+        val merged = staticAdapters.associateBy { it.sourceId }.toMutableMap()
         val manifests = LinkedHashMap<SourceId, ExtensionManifest>()
         val disabled = mutableSetOf<SourceId>()
         for (pkg in packages) {
@@ -140,7 +138,6 @@ class SourceRegistry private constructor(
                 runtime = runtime ?: NoOpJsRuntime,
                 settingsValues = settingsValues,
             )
-            // Extension supersedes any legacy adapter with the same id.
             merged[pkg.entity.sourceId] = adapter
         }
         return Snapshot(merged, manifests, disabled)

@@ -37,12 +37,12 @@ class SourceIdHostResolverTest {
     }
 
     @Test
-    fun legacyKotlinAdaptersKeepTheirFamilyBuckets() {
+    fun nonExtensionAdaptersFallBackToTheirSourceIdValue() {
         val resolver = SourceIdHostResolver()
 
-        assertEquals("libgen", resolver.hostOf(FakeSearchAdapter(SourceId.LIBGEN) { SourceResult.Empty }))
-        assertEquals("z-library", resolver.hostOf(FakeSearchAdapter(SourceId.ZLIBRARY) { SourceResult.Empty }))
-        assertEquals("audiobookbay", resolver.hostOf(FakeSearchAdapter(SourceId.ABB) { SourceResult.Empty }))
+        assertEquals("LIBGEN", resolver.hostOf(FakeSearchAdapter(SourceId.LIBGEN) { SourceResult.Empty }))
+        assertEquals("ZLIBRARY", resolver.hostOf(FakeSearchAdapter(SourceId.ZLIBRARY) { SourceResult.Empty }))
+        assertEquals("ABB", resolver.hostOf(FakeSearchAdapter(SourceId.ABB) { SourceResult.Empty }))
     }
 
     @Test

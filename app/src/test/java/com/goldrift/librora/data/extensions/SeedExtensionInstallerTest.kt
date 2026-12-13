@@ -95,7 +95,6 @@ class SeedExtensionInstallerTest {
         SeedExtensionInstaller(store, dataStore, loader, stagingDir)
 
     private fun registry(store: FileExtensionStore): SourceRegistry = SourceRegistry(
-        emptyList(),
         store,
         SourceStateRepository(database.sourceStateDao()),
         stubRuntime,

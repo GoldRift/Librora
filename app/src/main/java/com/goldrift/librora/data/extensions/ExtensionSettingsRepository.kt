@@ -9,10 +9,9 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.goldrift.librora.core.model.SourceId
 import com.goldrift.librora.core.network.SourceUrlValidator
 import com.goldrift.librora.core.network.UrlValidation
-import com.goldrift.librora.data.sources.abb.AbbBaseUrlValidation
-import com.goldrift.librora.data.sources.abb.AbbHostPolicy
 import java.util.Locale
 import kotlinx.coroutines.flow.first
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 sealed interface ExtensionSettingsWriteResult {
     data class Written(val values: Map<String, Any?>) : ExtensionSettingsWriteResult
@@ -88,7 +87,7 @@ class ExtensionSettingsRepository(private val dataStore: DataStore<Preferences>)
         return ExtensionSettingsWriteResult.Written(applied)
     }
 
-    /** Unvalidated stored string; legacy-Kotlin-adapter read path until S11.7. */
+    /** Unvalidated stored string (backup/legacy read path). */
     suspend fun rawValue(sourceId: SourceId, fieldKey: String): String? =
         dataStore.data.first().asMap()[stringKey(sourceId, fieldKey)] as? String
 
@@ -119,25 +118,45 @@ class ExtensionSettingsRepository(private val dataStore: DataStore<Preferences>)
     }
 
     /**
-     * Backup-import path (S11.4 subtask 5): validates with AbbHostPolicy semantics
+     * Backup-import path (S11.4 subtask 5): validates against the legacy ABB host
+     * policy (HTTPS, standard port, no userinfo, allowlisted audiobookbay hosts)
      * and writes the ABB baseUrl extension setting, so a v1 backup restores even
-     * before the ABB extension is installed. Blank is refused (unlike
-     * AbbHostPolicy.validateBaseUrl, which defaults on null/blank).
+     * before the ABB extension is installed. Blank is refused.
      */
     suspend fun setLegacyAbbBaseUrl(value: String): ExtensionSettingsWriteResult {
         if (value.isBlank()) {
             return ExtensionSettingsWriteResult.Refused("baseUrl: must not be blank")
         }
-        when (val validation = AbbHostPolicy.validateBaseUrl(value)) {
-            is AbbBaseUrlValidation.Valid -> {
-                val stored = value.trim()
-                dataStore.edit { it[stringKey(SourceId.ABB, ABB_BASE_URL_FIELD_KEY)] = stored }
-                return ExtensionSettingsWriteResult.Written(mapOf(ABB_BASE_URL_FIELD_KEY to stored))
-            }
-            is AbbBaseUrlValidation.Refused -> return ExtensionSettingsWriteResult.Refused(
-                "baseUrl: invalid ABB base url (${validation.reason})",
-            )
+        val refusal = legacyAbbBaseUrlRefusal(value.trim())
+        if (refusal != null) {
+            return ExtensionSettingsWriteResult.Refused("baseUrl: invalid ABB base url ($refusal)")
         }
+        val stored = value.trim()
+        dataStore.edit { it[stringKey(SourceId.ABB, ABB_BASE_URL_FIELD_KEY)] = stored }
+        return ExtensionSettingsWriteResult.Written(mapOf(ABB_BASE_URL_FIELD_KEY to stored))
+    }
+
+    // Legacy ABB base-URL policy, kept for backup compatibility after the Kotlin
+    // ABB adapter was deleted in the S11.7 cutover. Returns the refusal reason name.
+    private fun legacyAbbBaseUrlRefusal(candidate: String): String? {
+        if (hasUserInfo(candidate)) return "USERINFO_PRESENT"
+        val url = candidate.toHttpUrlOrNull() ?: return "MALFORMED_URL"
+        if (!url.isHttps) return "NOT_HTTPS"
+        if (url.port != HTTPS_PORT) return "NON_STANDARD_PORT"
+        if (url.host.isEmpty()) return "EMPTY_HOST"
+        if (url.host.lowercase(Locale.ROOT) !in LEGACY_ABB_ALLOWED_HOSTS) return "HOST_NOT_ALLOWED"
+        return null
+    }
+
+    private fun hasUserInfo(rawUrl: String): Boolean {
+        val schemeEnd = rawUrl.indexOf("://")
+        if (schemeEnd < 0) return false
+        val authorityStart = schemeEnd + 3
+        var authorityEnd = authorityStart
+        while (authorityEnd < rawUrl.length && rawUrl[authorityEnd] !in AUTHORITY_TERMINATORS) {
+            authorityEnd++
+        }
+        return '@' in rawUrl.substring(authorityStart, authorityEnd)
     }
 
     private fun validUrl(field: ExtensionSettingField.Url, raw: String): Boolean {
@@ -201,6 +220,9 @@ class ExtensionSettingsRepository(private val dataStore: DataStore<Preferences>)
         "extension_settings.${sourceId.value}.$fieldKey"
 
     private companion object {
+        const val HTTPS_PORT = 443
+        const val AUTHORITY_TERMINATORS = "/?#"
+        val LEGACY_ABB_ALLOWED_HOSTS = setOf("audiobookbay.lu", "www.audiobookbay.lu")
         const val ABB_BASE_URL_FIELD_KEY = "baseUrl"
         val LEGACY_ABB_BASE_URL_KEY = stringPreferencesKey("sources.abb_base_url")
         val IPV4_LITERAL = Regex("""\d{1,3}(\.\d{1,3}){3}""")
