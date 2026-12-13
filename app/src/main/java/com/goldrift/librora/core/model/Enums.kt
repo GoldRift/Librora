@@ -79,6 +79,14 @@ value class SourceId(val value: String) {
         val WELIB = SourceId("WELIB")
 
         val SEED_IDS: List<SourceId> = listOf(LIBGEN, ZLIBRARY, ABB)
+
+        /** Registry order: seed ids first in SEED_IDS order, then the rest sorted by value. */
+        fun orderedIds(ids: Collection<SourceId>): List<SourceId> {
+            val distinct = ids.distinct()
+            val seeds = SEED_IDS.filter { it in distinct }
+            val rest = distinct.filter { it !in SEED_IDS }.sortedBy { it.value }
+            return seeds + rest
+        }
     }
 }
 

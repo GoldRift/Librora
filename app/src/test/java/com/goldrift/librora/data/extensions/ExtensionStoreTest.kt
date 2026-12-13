@@ -1,0 +1,256 @@
+package com.goldrift.librora.data.extensions
+
+import android.app.Application
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.goldrift.librora.core.database.Asset
+import com.goldrift.librora.core.database.AssetSource
+import com.goldrift.librora.core.database.LibroraDatabase
+import com.goldrift.librora.core.database.Work
+import com.goldrift.librora.core.model.AssetFormat
+import com.goldrift.librora.core.model.HashType
+import com.goldrift.librora.core.model.LocalState
+import com.goldrift.librora.core.model.MediaType
+import com.goldrift.librora.core.model.SourceId
+import java.io.File
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], application = Application::class)
+class ExtensionStoreTest {
+
+    @get:Rule
+    val temp = TemporaryFolder()
+
+    private lateinit var database: LibroraDatabase
+    private lateinit var rootDir: File
+    private var packageCounter = 0
+
+    private val probe = ExtensionProbe { _, script -> !script.contains("PROBE_FAIL") }
+
+    private val exampleId = SourceId("com.example.books")
+
+    @Before
+    fun setUp() {
+        database = Room.inMemoryDatabaseBuilder(
+            ApplicationProvider.getApplicationContext(),
+            LibroraDatabase::class.java,
+        ).build()
+        rootDir = temp.newFolder("extensions")
+    }
+
+    @After
+    fun tearDown() {
+        database.close()
+    }
+
+    private fun store(): FileExtensionStore =
+        FileExtensionStore(rootDir, database.installedExtensionDao(), probe, clock = { 42L })
+
+    private fun writePackage(
+        version: String = "1.0.0",
+        script: String = "function search() { return []; }",
+        apiVersion: Int = 1,
+        id: String = "com.example.books",
+        manifestJson: String? = null,
+        withScript: Boolean = true,
+    ): File {
+        packageCounter++
+        val dir = File(temp.root, "pkg-$packageCounter").apply { mkdirs() }
+        val json = manifestJson ?: """
+            {
+              "id": "$id",
+              "name": "Example Books",
+              "version": "$version",
+              "apiVersion": $apiVersion,
+              "mediaTypes": ["ebook"],
+              "hosts": ["example.com"],
+              "capabilities": ["search"],
+              "pagination": "page"
+            }
+        """.trimIndent()
+        File(dir, "manifest.json").writeText(json)
+        if (withScript) File(dir, "main.js").writeText(script)
+        return dir
+    }
+
+    private fun sourceDir(id: SourceId = exampleId): File = File(rootDir, id.value)
+
+    @Test
+    fun installThenFreshStoreListsSourceAndCachedListWorksBeforeSuspend() = runBlocking {
+        val store = store()
+        val result = store.install(writePackage(), ExtensionOrigin.Seed)
+        assertTrue(result is ExtensionInstallResult.Installed)
+        val installed = (result as ExtensionInstallResult.Installed).installedPackage
+        assertEquals("1.0.0", installed.entity.version)
+        assertEquals("seed", installed.entity.origin)
+        assertEquals(42L, installed.entity.installedAt)
+        assertEquals(File(sourceDir(), "1.0.0"), installed.directory)
+        assertEquals("1.0.0", File(sourceDir(), "current.txt").readText())
+
+        val fresh = store()
+        val cached = fresh.cachedList()
+        assertEquals(1, cached.size)
+        assertEquals(exampleId, cached[0].entity.sourceId)
+        assertEquals(listOf("example.com"), cached[0].manifest.hosts)
+        assertEquals(setOf(ExtensionCapability.SEARCH), cached[0].manifest.capabilities)
+
+        val listed = fresh.list()
+        assertEquals(1, listed.size)
+        assertEquals(42L, listed[0].entity.installedAt)
+    }
+
+    @Test
+    fun probeFailingV2LeavesV1CurrentAndNoStaging() = runBlocking {
+        val store = store()
+        store.install(writePackage(version = "1.0.0"), ExtensionOrigin.Seed)
+        val result = store.install(
+            writePackage(version = "2.0.0", script = "// PROBE_FAIL\nfunction search() {}"),
+            ExtensionOrigin.Repository("https://example.com/repo"),
+        )
+        assertTrue(result is ExtensionInstallResult.Refused)
+        assertEquals(
+            ExtensionInstallRefusal.ProbeFailed,
+            (result as ExtensionInstallResult.Refused).reason,
+        )
+        assertEquals("1.0.0", File(sourceDir(), "current.txt").readText())
+        assertEquals("1.0.0", store.installed(exampleId)?.entity?.version)
+        assertFalse(File(sourceDir(), "2.0.0").exists())
+        assertTrue(sourceDir().listFiles().orEmpty().none { it.name.startsWith(".staging-") })
+    }
+
+    @Test
+    fun rollbackAfterV1ToV2RestoresLiteralPreviousVersion() = runBlocking {
+        val store = store()
+        store.install(writePackage(version = "1.0.0"), ExtensionOrigin.Seed)
+        store.install(writePackage(version = "2.0.0"), ExtensionOrigin.Seed)
+        assertEquals("2.0.0", store.installed(exampleId)?.entity?.version)
+        assertTrue(File(sourceDir(), "1.0.0").isDirectory)
+
+        val rolled = store.rollback(exampleId)
+        assertTrue(rolled is ExtensionRollbackResult.RolledBack)
+        val pkg = (rolled as ExtensionRollbackResult.RolledBack).installedPackage
+        assertEquals("1.0.0", pkg.entity.version)
+        assertEquals("1.0.0", store.installed(exampleId)?.entity?.version)
+        assertEquals("1.0.0", File(sourceDir(), "current.txt").readText())
+        assertEquals("2.0.0", File(sourceDir(), "previous.txt").readText())
+    }
+
+    @Test
+    fun removeDeletesFilesAndRowButAssetSourceSurvives() = runBlocking {
+        val store = store()
+        store.install(writePackage(), ExtensionOrigin.Seed)
+        database.workDao().insert(
+            Work(id = "work-1", title = "Dune", sortTitle = "dune", createdAt = 1L, updatedAt = 1L),
+        )
+        database.assetDao().insert(
+            Asset(
+                id = "asset-1",
+                workId = "work-1",
+                mediaType = MediaType.EBOOK,
+                format = AssetFormat.EPUB,
+                canonicalHashType = HashType.MD5,
+                canonicalHashValue = "0123456789abcdef0123456789abcdef",
+                contentKey = "EBOOK:MD5:0123456789abcdef0123456789abcdef",
+                createdAt = 1L,
+                updatedAt = 1L,
+                localState = LocalState.REMOTE,
+            ),
+        )
+        val assetSource = AssetSource(
+            id = "as-1",
+            assetId = "asset-1",
+            sourceId = exampleId,
+            sourceRef = "ref-1",
+            hashType = HashType.MD5,
+            hashValue = "0123456789abcdef0123456789abcdef",
+            firstSeenAt = 1L,
+            lastSeenAt = 1L,
+            isPrimary = true,
+        )
+        database.assetSourceDao().insert(assetSource)
+
+        assertTrue(store.remove(exampleId))
+        assertFalse(sourceDir().exists())
+        assertNull(database.installedExtensionDao().getById(exampleId))
+        assertNull(store.installed(exampleId))
+        assertEquals(listOf(assetSource), database.assetSourceDao().getByAssetId("asset-1"))
+        assertFalse(store.remove(exampleId))
+    }
+
+    @Test
+    fun manifestRefusedAndUnsupportedApiLeaveStoreUntouched() = runBlocking {
+        val store = store()
+        val bad = store.install(writePackage(manifestJson = "{ not json"), ExtensionOrigin.Seed)
+        assertTrue(bad is ExtensionInstallResult.Refused)
+        assertTrue((bad as ExtensionInstallResult.Refused).reason is ExtensionInstallRefusal.ManifestRefused)
+        assertNull(database.installedExtensionDao().getById(exampleId))
+        assertFalse(sourceDir().exists())
+
+        store.install(writePackage(version = "1.0.0"), ExtensionOrigin.Seed)
+        val unsupported = store.install(writePackage(version = "2.0.0", apiVersion = 99), ExtensionOrigin.Seed)
+        assertTrue(unsupported is ExtensionInstallResult.Refused)
+        val refused = (unsupported as ExtensionInstallResult.Refused).reason
+        assertTrue(refused is ExtensionInstallRefusal.ManifestRefused)
+        assertTrue(
+            (refused as ExtensionInstallRefusal.ManifestRefused).result is ExtensionManifestResult.UnsupportedApi,
+        )
+        assertEquals("1.0.0", File(sourceDir(), "current.txt").readText())
+        assertFalse(File(sourceDir(), "2.0.0").exists())
+    }
+
+    @Test
+    fun setRemotelyDisabledPersistsAndSurvivesRefreshFromFreshStore() = runBlocking {
+        val store = store()
+        store.setRemotelyDisabled(exampleId, true)
+        assertNull(database.installedExtensionDao().getById(exampleId))
+
+        store.install(writePackage(), ExtensionOrigin.Seed)
+        store.setRemotelyDisabled(exampleId, true)
+        assertEquals(true, database.installedExtensionDao().getById(exampleId)?.remotelyDisabled)
+        assertEquals(true, store.cachedList().single().entity.remotelyDisabled)
+
+        val fresh = store()
+        val refreshed = fresh.refresh()
+        assertEquals(1, refreshed.size)
+        assertEquals(true, refreshed.single().entity.remotelyDisabled)
+        assertEquals(true, fresh.cachedList().single().entity.remotelyDisabled)
+    }
+
+    @Test
+    fun missingMainJsRefusedUntouchedAndNewerVersionKeepsPreviousDir() = runBlocking {
+        val store = store()
+        val missing = store.install(writePackage(withScript = false), ExtensionOrigin.Seed)
+        assertTrue(missing is ExtensionInstallResult.Refused)
+        assertTrue((missing as ExtensionInstallResult.Refused).reason is ExtensionInstallRefusal.PackageDirInvalid)
+        assertFalse(sourceDir().exists())
+
+        store.install(writePackage(version = "1.0.0"), ExtensionOrigin.Seed)
+        store.install(writePackage(version = "1.1.0"), ExtensionOrigin.Seed)
+        assertTrue(File(sourceDir(), "1.0.0").isDirectory)
+        assertEquals("1.1.0", store.installed(exampleId)?.entity?.version)
+        assertNotNull(store.installed(exampleId))
+    }
+
+    @Test
+    fun rollbackWithoutPreviousOrInstallIsTyped() = runBlocking {
+        val store = store()
+        assertEquals(ExtensionRollbackResult.NotInstalled, store.rollback(exampleId))
+        store.install(writePackage(), ExtensionOrigin.Seed)
+        assertEquals(ExtensionRollbackResult.NoPreviousVersion, store.rollback(exampleId))
+        assertEquals("1.0.0", store.installed(exampleId)?.entity?.version)
+    }
+}

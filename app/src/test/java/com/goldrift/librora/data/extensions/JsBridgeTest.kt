@@ -409,6 +409,27 @@ class JsBridgeTest {
         }
     }
 
+    @Test
+    fun probeTrueWhenEveryDeclaredEntryExists() = runBlocking {
+        val transport = FakeTransport { req -> HttpResponse(req.url, 200, emptyMap(), "ok") }
+        val script = "async function search(req) { return []; } async function detail(req) { return {}; }"
+        assertTrue(runtime(transport).probe(context(script)))
+    }
+
+    @Test
+    fun probeFalseWhenScriptThrowsAtLoad() = runBlocking {
+        val transport = FakeTransport { req -> HttpResponse(req.url, 200, emptyMap(), "ok") }
+        val script = "throw new Error('load boom');"
+        assertFalse(runtime(transport).probe(context(script)))
+    }
+
+    @Test
+    fun probeFalseWhenDeclaredEntryMissing() = runBlocking {
+        val transport = FakeTransport { req -> HttpResponse(req.url, 200, emptyMap(), "ok") }
+        val script = "async function search(req) { return []; }"
+        assertFalse(runtime(transport).probe(context(script)))
+    }
+
     private companion object {
         val PUBLIC_ADDRESS: InetAddress = InetAddress.getByName("93.184.216.34")
     }

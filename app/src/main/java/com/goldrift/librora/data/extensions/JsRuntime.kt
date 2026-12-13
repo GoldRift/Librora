@@ -23,6 +23,9 @@ import kotlinx.coroutines.sync.withPermit
 
 interface JsRuntime {
     suspend fun call(context: JsExtensionContext, entry: String, request: Map<String, Any?>): Any?
+
+    /** True iff the script loads and every declared-capability entry exists; never invokes an entry. */
+    suspend fun probe(context: JsExtensionContext): Boolean = false
 }
 
 data class JsExtensionContext(
@@ -77,6 +80,47 @@ class QuickJsRuntime(
                 throw JsCallException(Redactor.redactText(e.message ?: "JS execution failed"))
             }
         }
+
+    override suspend fun probe(context: JsExtensionContext): Boolean = semaphore.withPermit {
+        try {
+            withTimeout(timeoutMs) { probeOnce(context) }
+        } catch (e: TimeoutCancellationException) {
+            false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private suspend fun probeOnce(context: JsExtensionContext): Boolean {
+        val quickJs = QuickJs.create(dispatcher)
+        val handles = ElementRegistry()
+        try {
+            installBridgeFunctions(quickJs, context, httpClientFactory(context.manifest), logger, handles)
+            val settings = context.settingsValues.filterValues { it is String || it is Boolean || it is Number }
+            quickJs.evaluate<Any?>("globalThis.settings = JSON.parse(" + Gson().toJson(Gson().toJson(settings)) + ");")
+            quickJs.evaluate<Any?>("Object.freeze(globalThis.settings);")
+            quickJs.evaluate<Any?>(context.script)
+            val entries = context.manifest.capabilities.mapNotNull { capability ->
+                when (capability) {
+                    ExtensionCapability.SEARCH -> "search"
+                    ExtensionCapability.DETAIL -> "detail"
+                    ExtensionCapability.RESOLVE_DOWNLOAD -> "resolveDownload"
+                    ExtensionCapability.RESOLVE_TORRENT -> "resolveTorrent"
+                    ExtensionCapability.CHALLENGE_POW_SHA1 -> null
+                }
+            }
+            val names = Gson().toJson(entries)
+            val result = quickJs.evaluate<Any?>(
+                "$names.every(function (name) { return typeof globalThis[name] === 'function'; })",
+            )
+            return result == true
+        } finally {
+            handles.clear()
+            quickJs.close()
+        }
+    }
 
     private suspend fun runOnce(context: JsExtensionContext, entry: String, request: Map<String, Any?>): Any? {
         val quickJs = QuickJs.create(dispatcher)
