@@ -852,7 +852,7 @@ Decisions from planning this phase:
   - `./gradlew :app:testDebugUnitTest`
   - `./gradlew :app:assembleDebug`
 
-### - [ ] Step S12.2: Manifest, TLS and SSRF proof (`step-s12-2-manifest-tls-ssrf`)
+### - [x] Step S12.2: Manifest, TLS and SSRF proof (`step-s12-2-manifest-tls-ssrf`)
 
 - **Goal:** The manifest hardening §3.13 requires and the SSRF rules for every network entry point, extension hosts included, are pinned by tests instead of assumed.
 - **In Scope:**
