@@ -13,9 +13,10 @@
 - [x] S8 — Build the library: import, tags, sort/filter, open, export and delete
 - [x] S9 — Complete the e-ink profile (manual On/Off, no detection) and add screenshot tests
 - [x] S10 — Build settings, source health, backup and the in-app APK updater
-- [ ] S11 — Harden security, privacy, legal notices and failure handling
-- [ ] S12 — Test the device matrix, fixtures, TorBox contracts and e-ink screens
-- [ ] S13 — Add the release CI, latest.json and checksums; release on GitHub with Obtainium instructions
+- [ ] S11 — Extension-based sources: QuickJS runtime, signed repos and JS ports of LibGen, Z-Library and AudiobookBay; delete the Kotlin adapters and SLUM
+- [ ] S12 — Harden security, privacy, legal notices and failure handling
+- [ ] S13 — Test the device matrix, fixtures, TorBox contracts and e-ink screens
+- [ ] S14 — Add the release CI, latest.json and checksums; release on GitHub with Obtainium instructions
 
 Anna's Archive and WeLib are deferred. See §12.
 
@@ -203,7 +204,7 @@ LibGen already resolves a download link but nothing carries it to the engine (§
 
 The engine already exists: `DownloadController` (start, pause, cancel, retry, resume, `observeJobs`), the `dataSync` service with `onTimeout`, `TorBoxJobManager.poll`/`selectFile`, and startup reconciliation. What is missing is the screen and the service wiring: nothing in `main` calls `DownloadService.start`, so a queued job never runs until this phase. The Downloads screen is the primary control surface (§3.7); notifications stay secondary and unchanged.
 
-Decisions from planning this phase: a bottom bar with Search, Downloads and Library (Library arrives in S8); the SAF folder picker lands here, not in onboarding (S10); periodic WorkManager reconciliation is deferred to S11 and is out of scope below.
+Decisions from planning this phase: a bottom bar with Search, Downloads and Library (Library arrives in S8); the SAF folder picker lands here, not in onboarding (S10); periodic WorkManager reconciliation is deferred to S12 and is out of scope below.
 
 ### - [x] Step S7.1: Downloads state and service wiring (`step-s7-1-downloads-state-wiring`)
 
@@ -219,7 +220,7 @@ Decisions from planning this phase: a bottom bar with Search, Downloads and Libr
   - Folder gate: every start first checks `StorageFolder` (tree URI present and accessible). Without an accessible folder the starter is not called, the job stays QUEUED or PAUSED, and the row state reports that no folder is set. Search adds queue exactly as today in that case.
   - `POST_NOTIFICATIONS` is requested at the first user-initiated download start (Search add or a Downloads action), never at app launch. The request itself is UI work in S7.2; S7.1 pins the no-start-without-folder and start-on-Queued behavior.
 - **Out of Scope:**
-  - The Downloads screen itself and the bottom bar (S7.2), the TorBox file picker (S7.3), WorkManager (S11), notification redesign, any engine or TorBox pipeline change.
+  - The Downloads screen itself and the bottom bar (S7.2), the TorBox file picker (S7.3), WorkManager (S12), notification redesign, any engine or TorBox pipeline change.
 - **Acceptance Criteria:**
   - [ ] With an accessible folder, a Search add that queues calls the starter exactly once; a Remote (magnet-only) or Refused add never calls it. With no accessible folder, the starter is never called and the job stays queued.
   - [ ] Resume on a PAUSED job and Retry on a FAILED job each update the row and call the starter with that job id; Pause and Cancel never call the starter.
@@ -416,7 +417,7 @@ Decisions from planning this phase: rows are per Work, with one badge per held a
 
 The theme, motion scheme, no-ripple indication, per-screen e-ink branches and static progress already exist (S0, completed by the per-screen steps in S6 to S8), and the audit for this phase found no `animate*`, `AnimatedVisibility`, pull-to-refresh or bottom-sheet use in `ui/`. What is missing is visual regression coverage and confirmation that every screen honors §3.10.
 
-Decisions from planning this phase: there is no device detection and no Auto mode. Manufacturer/model allowlists are fragile (new models silently miss) and carry maintenance cost, so the user chooses e-ink On/Off in onboarding (the existing toggle, default Off) and later in Settings (S10). The unused `EinkMode.AUTO` value is removed in S9.1; a stored legacy `auto` reads as Off. Screenshot coverage lands here via Roborazzi on the JVM (Robolectric): goldens for every existing screen in normal and e-ink. Dark-theme goldens wait for the S10 appearance wiring and join in S12. New screens built in S10 and later carry their own e-ink variant, per the S6 to S8 precedent. The grayscale-covers toggle stays plumbing-only until the S10 Settings screen.
+Decisions from planning this phase: there is no device detection and no Auto mode. Manufacturer/model allowlists are fragile (new models silently miss) and carry maintenance cost, so the user chooses e-ink On/Off in onboarding (the existing toggle, default Off) and later in Settings (S10). The unused `EinkMode.AUTO` value is removed in S9.1; a stored legacy `auto` reads as Off. Screenshot coverage lands here via Roborazzi on the JVM (Robolectric): goldens for every existing screen in normal and e-ink. Dark-theme goldens wait for the S10 appearance wiring and join in S13. New screens built in S10 and later carry their own e-ink variant, per the S6 to S8 precedent. The grayscale-covers toggle stays plumbing-only until the S10 Settings screen.
 
 ### - [x] Step S9.1: Drop Auto mode (`step-s9-1-drop-auto-mode`)
 
@@ -447,7 +448,7 @@ Decisions from planning this phase: there is no device detection and no Auto mod
   - Fixture states are literal UiState and domain constructions in the test, reusing the construction patterns of the existing ViewModel tests: Search in its empty state and with one result, Search detail with one known result, Downloads with one active row, the TorBox picker with two audio candidates, Library with one Work row, Library Work detail with one READY asset, Settings, and Onboarding. Every fixture carries `coverUrl = null`, so covers render as the shape badge and no capture touches the network.
   - Goldens are committed at the location Roborazzi records them, and refreshing them is the `recordRoborazziDebug` task named in Conventions & Verification.
 - **Out of Scope:**
-  - Dark-theme goldens (appearance wiring is S10; they join in S12), device/emulator screenshot tests, goldens for screens that do not exist yet (their own steps, S10 and later), any visual restyling discovered while capturing (S9.3 owns fixes).
+  - Dark-theme goldens (appearance wiring is S10; they join in S13), device/emulator screenshot tests, goldens for screens that do not exist yet (their own steps, S10 and later), any visual restyling discovered while capturing (S9.3 owns fixes).
 - **Acceptance Criteria:**
   - [ ] A golden exists for each of the nine captures (eight screens, Search in two states) in both themes: 18 images, each showing its fixture's literal title or row content rather than a blank or error frame.
   - [ ] Verification is green on a clean tree and stable across two consecutive runs: the targeted screenshot tests, the full unit suite, and the Roborazzi verify task all pass without recording.
@@ -487,13 +488,13 @@ Storage for almost every setting already exists in `LibroraSettings`, `TorBoxApi
 
 Decisions from planning this phase:
 
-- No source UI in S10. The plan is to switch to extension-based sources and remove the current adapter stack, so building a Sources screen, mirror management, an ABB base URL field or onboarding source toggles now would be thrown away. Existing adapters, `SourceState` storage and the mirror catalogue stay untouched and keep working. Extension-based sources become a future phase after S13 (see Phase 7 and later), expanded just-in-time like S11 to S13.
+- No source UI in S10. The plan is to switch to extension-based sources and remove the current adapter stack, so building a Sources screen, mirror management, an ABB base URL field or onboarding source toggles now would be thrown away. Existing adapters, `SourceState` storage and the mirror catalogue stay untouched and keep working. Extension-based sources are expanded in Phase 7 (S11) below; hardening, the device matrix and release (S12 to S14) stay outlines until their phases start.
 - Backup is a plain ZIP container with no encryption and no passphrase. This supersedes the encrypted container in section 2 and section 3.13 for now: nothing exported is secret, because the TorBox API key is never exported, and the container stays readable with any ZIP tool. Export and import offer three radio modes: metadata only (default), files only, or both. Metadata merges by `contentKey` under the rules in S10.4, which resolve the open item in section 10 for this phase.
 - Dead stored settings are deleted, following the S9.1 `EinkMode.AUTO` precedent: `einkAlwaysOn`, `accentColor`, `requestTimeoutSeconds`, `retryCount`, `downloadNotificationsEnabled` and the unused `mirrorOrder` copy in `LibroraSettings` (the live mirror preferences are `MirrorPreferencesRepository` in the same DataStore). Legacy stored values for deleted keys are simply never read. Appearance (light/dark/system) and dynamic color get wired, the grayscale-covers toggle lands (its plumbing is already live), and Advanced keeps only Clear search cache. There is no log-export UI because no log system exists.
 - Onboarding stays one scroll page and gains a library folder section and an optional TorBox key section. Neither blocks Accept: only the legal notice gates entry, exactly as today.
-- The updater follows section 3.12: a daily foreground check, a badge on the Search Settings gear, a Settings dialog, and "updates are not supported" on debug builds. Real signing arrives in S13, so steps here prove everything else against fakes.
+- The updater follows section 3.12: a daily foreground check, a badge on the Search Settings gear, a Settings dialog, and "updates are not supported" on debug builds. Real signing arrives in S14, so steps here prove everything else against fakes.
 
-New screens and changed screens re-record their affected Roborazzi goldens in the step that changes them (the S9.3 precedent). Dark-theme goldens still wait for S12.
+New screens and changed screens re-record their affected Roborazzi goldens in the step that changes them (the S9.3 precedent). Dark-theme goldens still wait for S13.
 
 ### - [x] Step S10.1: Settings plumbing, theme wiring and dead-setting deletions (`step-s10-1-settings-plumbing`)
 
@@ -614,7 +615,7 @@ New screens and changed screens re-record their affected Roborazzi goldens in th
   - `UpdateChecker` (injectable clock, transport, settings): `check(manual)` returns Unsupported without any network call on an unsupported build; an automatic check inside 24 hours of the last attempt returns the persisted pending state without fetching, while a manual check always fetches. A fetched manifest at or below the installed `versionCode` clears any pending update; a newer one persists the pending manifest. Every attempt records the check time, a failed automatic check keeps the previous pending update, and a failed manual check surfaces a redacted failure. Pending manifest JSON, last-check time and the badge-seen `versionCode` persist as new `LibroraSettings` fields (the existing `automaticUpdateCheck` setting gates automatic checks at the call sites in S10.7).
   - A badged-state read for the UI: update available means a pending manifest exists whose `versionCode` differs from the seen one.
 - **Out of Scope:**
-  - Downloading or installing the APK (S10.7), the Settings Updates section, the gear badge, the automatic-check call site, release signing and the real `latest.json` (S13).
+  - Downloading or installing the APK (S10.7), the Settings Updates section, the gear badge, the automatic-check call site, release signing and the real `latest.json` (S14).
 - **Acceptance Criteria:**
   - [ ] Parser tests pin one valid literal manifest field by field and reject each malformation with no partial value: non-https, foreign host, wrong path prefix, zero and negative size, short and non-hex SHA-256, minor or patch at 100, and a `versionCode` that does not equal the formula.
   - [ ] Checker tests with a fake transport and clock: a newer manifest persists pending and badges, an equal or older manifest clears pending, a second automatic check inside 24 hours makes no fetch and the check at exactly 24 hours fetches, a manual check inside the window fetches, an automatic failure keeps the old pending while a manual failure surfaces the literal redacted message, and an unsupported build returns Unsupported with zero fetches.
@@ -635,27 +636,197 @@ New screens and changed screens re-record their affected Roborazzi goldens in th
   - Settings gains the Updates section: automatic-check switch, status line (installed version, or unsupported-build text with no controls on debug builds), Check now (manual, bypasses the interval, failures shown), and an Update available row when pending exists. The update dialog shows version, formatted size and scrollable notes, then Download and install with progress (determinate by whole percent normally; static percent text in e-ink), Cancel abandoning the session, and, when install permission is missing, a primary action opening `ACTION_MANAGE_UNKNOWN_APP_SOURCES` through a route-level launcher seam. Opening the dialog marks the pending version seen, which clears the badge.
   - The Search Settings gear shows a badge while the badge flow is true (a dot in normal mode, a static bordered dot in e-ink, no animation either way), driven by a new `SearchUiState` field the Search ViewModel fills from the checker.
 - **Out of Scope:**
-  - Silent install (the system confirmation is always shown), resuming an interrupted APK download, multiple APKs or ABI splits, Obtainium changes, and the signed release that makes a real install possible (S13).
+  - Silent install (the system confirmation is always shown), resuming an interrupted APK download, multiple APKs or ABI splits, Obtainium changes, and the signed release that makes a real install possible (S14).
 - **Acceptance Criteria:**
   - [ ] Installer tests with a fake session port and fake transport: a size mismatch and a SHA-256 mismatch each abandon and never commit, a matching stream commits exactly once with the expected package name and a mutable fill-in intent on the recorded call, the needs-permission outcome creates no session, and progress callbacks report the literal streamed byte counts.
   - [ ] Receiver mapping tests pin each status (pending user action, success clearing pending and marking seen through the settings fake, failure and unknown statuses surfacing their messages).
   - [ ] ViewModel tests: opening the dialog marks the version seen and clears the badge flow, Check now surfaces a manual failure line, unsupported builds expose no check or install actions, and the install-permission state renders the settings action instead of Download.
   - [ ] Search presentation tests pin the gear badge present and absent from the badge state in both modes, and Settings/Search screenshot goldens are re-recorded for the badge and Updates states with verification green without recording.
-  - [ ] Manual on device (limited until S13 signs a release): the debug build shows "updates are not supported" and makes no network call on Check now; with automatic check on and the network in airplane mode, startup leaves no pending update and no crash; with a pending manifest injected by a test build, the dialog streams progress to the system confirmation and abandoning it leaves the installed version untouched.
+  - [ ] Manual on device (limited until S14 signs a release): the debug build shows "updates are not supported" and makes no network call on Check now; with automatic check on and the network in airplane mode, startup leaves no pending update and no crash; with a pending manifest injected by a test build, the dialog streams progress to the system confirmation and abandoning it leaves the installed version untouched.
 - **Verification:**
   - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.core.updater.*' --tests 'com.goldrift.librora.ui.settings.*' --tests 'com.goldrift.librora.ui.search.*' --tests 'com.goldrift.librora.ui.screenshot.*'`
   - `./gradlew :app:testDebugUnitTest`
   - `./gradlew :app:verifyRoborazziDebug`
   - `./gradlew :app:assembleDebug`
 
-## Phase 7 and later
+## Phase 7 — S11: Extension-based sources
 
-Contracts are expanded into the format above just before each phase starts. Until then these are scope outlines. Screenshots exist from S9; S12 adds the dark-theme and missing-state goldens.
+The Kotlin adapter stack (`LibGenSourceAdapter`, `ZLibrarySourceAdapter`, `AbbSourceAdapter`), the SLUM mirror catalogue and `MirrorPreferencesRepository` are replaced by user-installable source packages. Extensions run as JavaScript in an embedded interpreter behind host-provided bridges, so no extension code runs with the app's privileges and none can reach the TorBox key. HTTP classification, host allowlists and TorBox stay in the app.
 
-- [ ] **Extension-based sources.** Replaces the section 3.3 adapter stack, the SLUM mirror catalogue UI surface and the per-source settings this phase cut. The current LibGen, Z-Library and AudiobookBay adapters keep shipping until this phase lands; its design (extension format, trust and update rules, capability contract) is decided when the phase is expanded, not here.
-- [ ] **S11 — Hardening.** Redaction proof across every persisted field (including backup exports under the plain-ZIP decision above), `allowBackup=false`, TLS, SSRF, legal notices, failure handling (§3.13), and the periodic WorkManager reconciler deferred from S7 (15-minute minimum, reconcile only, never starts the foreground service).
-- [ ] **S12 — Device matrix and contract tests.** §5 fixtures, engine tests, UI tests and the manual matrix. Dark-theme goldens join the S9 Roborazzi set here, after the S10 appearance wiring.
-- [ ] **S13 — Release.** §3.15 workflow, `latest.json`, checksums, GitHub release and Obtainium instructions. This is also where a signed release first makes the S10 updater's install path exercisable end to end.
+Decisions from planning this phase:
+
+- One execution model only: JavaScript in an embedded QuickJS interpreter. A package is a ZIP (`*.librora-source.zip`) holding `manifest.json` and `main.js`. No DEX, no extension APKs, no declarative second authoring model.
+- Bridges are the whole API: `fetch` (host-enforced HTTPS, manifest host allowlist on the first hop and every redirect, shared `ResponseClassifier`, per-host rate limiting), `parseHtml` with CSS query helpers over host-held JSoup handles, `cryptoSha1Hex`, `powSha1Solve(seed, byteIndex, expectedHex, maxTries)`, `applyCookies(host, values)` for the declared PoW capability, a frozen per-source `settings` object, and redacted `log`. There is no bridge to TorBox, files, other sources' settings or Android APIs, so an extension cannot reach the stored API key.
+- DiamWall stays generic: the extension extracts the seed, byte index and compared bytes from the challenge page; the host bridge runs the SHA-1 counter search (the current `DiamWallSolver` algorithm, moved behind the bridge) and the host cookie jar carries `c_token`/`c_time`. No Z-Library-specific code remains in the app.
+- Trust is signed repos only. A repo is a user-added HTTPS index URL serving a signed envelope; the first use of a repo signing key needs fingerprint confirmation, after which the key is pinned. Unsigned packages are refused. Adding a repo consents to silent auto-updates (checked at launch and at most every 6 hours, manual refresh bypasses), applied only for monotonic versions with a supported `apiVersion`, verified signature/size/SHA-256, and a load probe; a failed probe keeps the last-known-good version. A signed index may remotely disable a source until the index re-enables it.
+- `apiVersion` is a supported range, not an exact match: the host ships support for the current and previous bridge versions (today just version 1) and a source outside the range shows a needs-newer-or-older-Librora state instead of loading.
+- The project runs an official repo in a separate `GoldRift/Librora-extensions` repository, published by that repo's CI under a dedicated ECDSA P-256 key whose fingerprint is pinned in the app. The three ported packages also ship embedded in the APK and install on first run, so a fresh install has working sources before any repo is added.
+- Source identity becomes a validated string. The ported sources keep the legacy ids `LIBGEN`, `ZLIBRARY` and `ABB` byte-for-byte, so existing `SourceState`/`AssetSource` rows, provisional contentKeys and backup v1 files stay valid; new extensions use lowercase reverse-DNS ids. Ids may not contain a colon or whitespace (the contentKey separator), and legacy ids are reserved to the official signer.
+- SLUM is deleted. Each extension declares its ordered host list in its manifest and repo updates refresh it. Anna's Archive, WeLib and the WebView challenge path stay deferred (§12); a challenge tier the extension cannot solve still reports `Blocked`.
+- Per-source user settings are declared in the manifest schema (typed fields with defaults) and rendered generically in Settings > Sources. AudiobookBay's base URL becomes its declared `url` setting, still validated host-side against `audiobookbay.lu` and `www.audiobookbay.lu`. `LibroraSettings.abbBaseUrl` is migrated into extension settings and deleted.
+- Extensions return only a direct URL, a magnet/info hash, or typed failures in the existing `SourceResult` taxonomy. The host validates resolved direct URLs against the manifest hosts before the download engine sees them, owns TorBox (key, `createtorrent`, `requestdl`, presigned URLs), and redacts before persistence exactly as today.
+
+New screens re-record their Roborazzi goldens in the step that changes them (the S9.3 precedent).
+
+### - [ ] Step S11.1: Source identity becomes a string (`step-s11-1-source-id-string`)
+
+- **Goal:** Source ids are validated strings instead of the `SourceId` enum, with every stored value unchanged.
+- **In Scope:**
+  - `SourceId` becomes a `@JvmInline value class` wrapping a `String`, with the constants `LIBGEN`, `ZLIBRARY`, `ABB`, `ANNAS` and `WELIB` keeping their exact storage values. `storageValue`/`fromStorageValue` call sites become the wrapped value; no `entries` iteration remains.
+  - Construction validates the id: non-blank, at most 64 characters, no colon or whitespace, matching `^[A-Za-z0-9][A-Za-z0-9._-]*$`. The ported three keep their uppercase legacy ids; new extension ids are validated lowercase reverse-DNS in S11.2, not here. An unknown-but-valid id parses instead of throwing, so `ContentKey.parse` accepts provisional keys for installed extensions.
+  - Room converters pass the string through. Stored values are byte-identical, so if the exported schema JSON is unchanged the database version stays 2 with no migration; if the identity hash changes, bump to version 3 with an identity `Migration` and pin it in `LibroraDatabaseTest`.
+  - `SourceStateRepository.withDefaults` stops iterating the enum: defaults are synthesized only for the known seed ids (`LIBGEN`, `ZLIBRARY`, `ABB`) in that order, which is also the registry order the S6 primary tie-break observes today. `SourceRegistry.all()` keeps that order until S11.4 makes it dynamic.
+  - Backup v1 keeps working: exporter/importer write and read the same literal id strings, and `SourceIdHostResolver` maps the three seed ids to their current host buckets.
+- **Out of Scope:**
+  - Extension registries, stored extensions and manifest validation (S11.2, S11.4), any change to contentKey formats or backup `formatVersion`.
+- **Acceptance Criteria:**
+  - [ ] No `SourceId` enum, `entries` use or `fromStorageValue` remains in `app/src/main`, and the mechanical call-site changes keep the full unit suite green.
+  - [ ] A provisional key built for `ZLIBRARY` still renders the literal `EBOOK:SOURCE:ZLIBRARY:<fixture ref>`, parses back, and a valid unknown id (a fixture extension id) round-trips through `ContentKey.parse`.
+  - [ ] Ids with a colon, whitespace, or over 64 characters are refused at construction; the three legacy constants equal their old storage values.
+  - [ ] A database written with version-2 rows (enabled `LIBGEN` source state, an `AssetSource` with `sourceId = "ZLIBRARY"`) opens after the change and reads the same values; backup round-trip tests pass with literal ids unchanged.
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.core.model.*' --tests 'com.goldrift.librora.core.database.*' --tests 'com.goldrift.librora.data.sources.*' --tests 'com.goldrift.librora.domain.library.*'`
+  - `./gradlew :app:testDebugUnitTest`
+  - `./gradlew :app:assembleDebug`
+
+### - [ ] Step S11.2: Extension package and manifest contract (`step-s11-2-extension-package`)
+
+- **Goal:** The package format is defined and validated as pure JVM code before any JavaScript runs.
+- **In Scope:**
+  - Package `data/extensions`: a ZIP named `*.librora-source.zip` holding `manifest.json` (required, at most 64 KiB) and `main.js` (required, at most 1 MiB); at most 16 entries and 2 MiB total uncompressed. Entry names with `../`, absolute paths, duplicates or backslashes are refused. Unzip goes to a caller-supplied directory behind a stream seam so tests never touch the network or real app files.
+  - Manifest model parsed with the existing Gson dependency: `id`, `name`, `version` (semver `MAJOR.MINOR.PATCH`, compared numerically), `apiVersion` (positive int), `mediaTypes` (non-empty subset of `ebook`/`audiobook`), `hosts` (non-empty ordered hostnames), `capabilities` (subset of `search`, `detail`, `resolveDownload`, `resolveTorrent`, `challenge.powSha1`), `pagination` (`page`/`offset`/`none`), `filters` (typed declarations keyed to the existing `FilterDimension` names) and `settings` (typed fields: `text`, `url`, `select` with options, `bool`, `number`; each with a default and a label).
+  - Validation rules: `id` is a legacy constant or lowercase reverse-DNS (`^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+$`, no colon/whitespace, at most 64 characters); `name` is non-blank and capped; every host is a bare lowercase hostname (no scheme, userinfo, port or path), not an IP literal in a private/loopback/link-local range and not `localhost`; `challenge.powSha1` requires the `search` capability; unknown fields are ignored, unknown enum values refused. Every refusal is a typed value with a literal message, never a partial manifest.
+  - A `url`-typed settings field may declare `allowedHosts`; values are validated host-side (HTTPS, port 443, no userinfo) against that list wherever they are set, in S11.4 and S11.7. The settings schema itself is validated here.
+  - The supported `apiVersion` set lives in one constant (today `{1}`); the validator reports a manifest apiVersion outside it as a distinct `UnsupportedApi` outcome rather than a malformed manifest.
+- **Out of Scope:**
+  - Running `main.js`, bridges and the adapter (S11.3), installing/storing packages (S11.4), repo fetching and signatures (S11.5).
+- **Acceptance Criteria:**
+  - [ ] One literal valid manifest parses field by field, including its filters/settings schema and the declared capabilities.
+  - [ ] Each malformation is refused with no partial value: a colon in the id, an uppercase non-legacy id, an empty host list, a host with a scheme or port, a `192.168.x.x` or `127.0.0.1` host, an unknown capability or media type, a non-semver version, `apiVersion` 0, and a `powSha1` capability without `search`.
+  - [ ] ZIP tests pin the refusals: missing `main.js`, a `../evil.js` entry, a duplicate entry, and an oversize script each leave the target directory untouched.
+  - [ ] A manifest with `apiVersion` 99 yields `UnsupportedApi`, and a supported range containing 1 accepts the literal fixture manifest unchanged.
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.data.extensions.*'`
+  - `./gradlew :app:testDebugUnitTest`
+  - `./gradlew :app:assembleDebug`
+
+### - [ ] Step S11.3: QuickJS runtime, host bridges and the extension adapter (`step-s11-3-quickjs-runtime`)
+
+- **Goal:** A JavaScript source runs behind the existing `SourceAdapter` contract, with every network, parsing and crypto capability mediated by the host.
+- **In Scope:**
+  - Spike gate first: a pinned QuickJS Android artifact is added to `gradle/libs.versions.toml` (minSdk 26, arm64-v8a/arm-v7a/x86_64 coverage, license recorded). If no maintained artifact loads and evaluates under this repo's Robolectric unit tests, the step stops and reports alternatives instead of vendoring an unreviewed binary. No other artifact is substituted silently.
+  - `JsRuntime` seam: one top-level call creates a fresh QuickJS context, installs the bridges for one extension, evaluates `main.js`, invokes the named entry (`search`, `detail`, `resolveDownload`, `resolveTorrent`), and destroys the context. A 30 second per-call timeout and a global concurrency cap apply; a JS exception, timeout or non-object return becomes a redacted `SourceResult.Error` and never reaches other sources.
+  - Bridges, all host-implemented: `fetch(url, {method, headers, body})` and `fetchText` over a `SourceHttpClient` built with `InitialRequestPolicy`/`RedirectPolicy` from the manifest hosts (HTTPS, port 443, no userinfo, every redirect hop revalidated, private/loopback/link-local refused), returning `{status, headers, body}` on success, a typed challenge result carrying the `ChallengeSignal` and body once, and typed rate-limited/refused outcomes mirroring `HttpResult`; `parseHtml(html)` returning an opaque handle plus `queryAll`/`text`/`attr`/`html` over host-held JSoup elements, handles dying with the call; `cryptoSha1Hex(value)`; `powSha1Solve(seed, byteIndex, expectedHex, maxTries)` returning `{counter, seconds}` or null, reusing the current solver algorithm; `applyCookies(host, values)` storing into the host's per-source, per-host in-memory jar, refused unless the manifest declares `challenge.powSha1`; frozen `settings`; redacted `log`.
+  - The JS entry contract: `search(request)` receives `{query, page, filters}` with only the declared filter dimensions present, and returns a plain array of item objects (`sourceRef`, `sourceUrl`, `title`, and the optional metadata/hash fields `SourceItem` carries) or a typed outcome object (`empty`, `blocked`, `rateLimited`, `refused`, `error`). Host code builds real `SourceItem`s, so hash invariants and contentKey derivation stay host-side; whatever JS returns is untrusted input.
+  - `ExtensionSourceAdapter` implements `SourceAdapter` from the manifest: capabilities and `searchFilterDimensions` from the declarations, `detail`/`resolveDownload`/`resolveTorrent` passed the stored item/target fields, and every resolved direct URL revalidated (HTTPS, port 443, no userinfo, host in the manifest list) before it leaves the adapter. Undeclared capabilities refuse without invoking JS.
+- **Out of Scope:**
+  - Persisting installed packages or a dynamic registry (S11.4), repo downloads and signatures (S11.5), the three real sources (S11.6), `SourceSettings` UI (S11.7).
+- **Acceptance Criteria:**
+  - [ ] The spike test loads the real QuickJS runtime in `testDebugUnitTest`, evaluates a trivial script, and calls `powSha1Solve` for the known DiamWall fixture seed returning the literal answer the current solver test pins (expected value is an independent literal, not recomputed).
+  - [ ] A tiny JS fixture source in the test converts fetched fixture HTML into one item with literal title, MD5 hash and the host-derived `EBOOK:MD5:<literal>` contentKey; a mangled return (blank title, MD5 item without a hash, unknown format) and a throwing script each become typed failures, not crashes.
+  - [ ] Bridge tests with a fake transport pin the boundary: a fetch to a host outside the manifest, a redirect to a foreign or private host, and `applyCookies` without the PoW capability are all refused before any call; a challenge response surfaces exactly once with its signal.
+  - [ ] `resolveDownload` returning an `http://` URL, a non-443 port, userinfo, or a host outside the manifest is refused by the adapter; a calling code path that skips the adapter is not introduced.
+  - [ ] An undeclared capability (`detail` on a search-only manifest) refuses without evaluating JS, proved by a counting fake runtime.
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.data.extensions.*' --tests 'com.goldrift.librora.core.network.*'`
+  - `./gradlew :app:testDebugUnitTest`
+  - `./gradlew :app:assembleDebug`
+
+### - [ ] Step S11.4: Extension store, registry and per-source settings (`step-s11-4-extension-store`)
+
+- **Goal:** Installed packages persist across restarts, the registry serves them dynamically, and per-source settings have a validated home.
+- **In Scope:**
+  - `ExtensionStore` seam over app-private files (`filesDir/extensions/<sourceId>/<version>/` holding `manifest.json` + `main.js`, plus a current-version pointer and the previous version kept for rollback): `install(packageDir, origin)`, `installed(sourceId)`, `list()`, `remove(sourceId)`, `rollback(sourceId)`. Staging swaps atomically: a failed install leaves the current version untouched. Removing a source deletes only its package files; `SourceState` and `AssetSource` rows stay.
+  - A new `InstalledExtension` Room entity (sourceId primary key, name, version, apiVersion, origins: repo URL or `seed`, signer fingerprint, manifest JSON, installed-at, remotely-disabled flag) with a migration from the then-current version and exported schema; S11.1's no-bump outcome is revisited here if the schema changes anyway.
+  - `SourceRegistry` is rebuilt over the store: `all()` returns seed-legacy order (`LIBGEN`, `ZLIBRARY`, `ABB`) first, then remaining ids sorted; `enabled()` filters by `SourceState.enabled` with defaults synthesized from the installed list (not the old enum), and remotely-disabled sources are excluded from both. The Hilt `Set<SourceAdapter>` multibinding is replaced by a registry the store feeds, behind the same `all()`/`find()`/`enabled()` API search and downloads already use.
+  - `SourceIdHostResolver` stops mapping the enum: the per-host bucket is the extension's first declared host from its manifest, supplied by the registry (the `SearchHostResolver` interface search already consumes is unchanged).
+  - `ExtensionSettingsRepository` (DataStore, keyed by source id) stores values validated against the manifest schema from S11.2, including `allowedHosts` on `url` fields; unknown keys are dropped on read, invalid writes refuse and write nothing. `LibroraSettings.abbBaseUrl` migrates one-way: on first ABB install a present legacy value is validated and copied, then the snapshot field, flow, setter and key are deleted. Backup import keeps reading a legacy `abbBaseUrl` from v1 containers and routes it to the ABB extension settings; export stops emitting the field and `formatVersion` stays 1.
+- **Out of Scope:**
+  - Repo fetching, signature verification and auto-update (S11.5), the Sources UI (S11.7), deleting the Kotlin adapters (S11.7).
+- **Acceptance Criteria:**
+  - [ ] Install-then-restart (a fresh registry over the same store/tempdir) still lists the source with its manifest capabilities; remove hides it from `all()`/`enabled()` while its `AssetSource` fixture row survives.
+  - [ ] A staged install of a probe-failing package leaves the previous version current; `rollback` restores the literal previous version string.
+  - [ ] Settings tests pin: a valid ABB base URL round-trips under the ABB id only, an `http://` or foreign-host value is refused with nothing written, and the legacy `abbBaseUrl` snapshot value lands in extension settings and clears the old key.
+  - [ ] A backup v1 fixture carrying `abbBaseUrl` imports it into ABB extension settings; a newly exported container contains no `abbBaseUrl` field.
+  - [ ] Registry order test: with LIBGEN, ZLIBRARY, ABB and one reverse-DNS fixture source installed, `all()` is the literal legacy-three-then-fixture order, and the S6 primary-source tie-break observations still pass.
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.data.extensions.*' --tests 'com.goldrift.librora.core.database.*' --tests 'com.goldrift.librora.data.settings.*' --tests 'com.goldrift.librora.domain.library.*' --tests 'com.goldrift.librora.domain.search.*'`
+  - `./gradlew :app:testDebugUnitTest`
+  - `./gradlew :app:assembleDebug`
+
+### - [ ] Step S11.5: Signed repositories and the extension updater (`step-s11-5-signed-repos`)
+
+- **Goal:** Repos are added by URL, their signed index is verified, and packages update silently with probe-and-rollback and a signed kill switch.
+- **In Scope:**
+  - Index format: an HTTPS JSON envelope `{"payload": "<base64>", "keyId": "...", "signature": "<base64 ECDSA-P256-SHA256>"}` where the decoded payload is `{"generatedAt": ..., "sources": [{"id", "version", "file": {"url", "size", "sha256"}}], "disabled": ["<sourceId>", ...]}`. The signature covers the decoded payload bytes exactly. A dedicated transport (the updater-client pattern, not the scraper allowlist) validates the index URL and every redirect: HTTPS, no userinfo, standard port, no private/loopback/link-local hosts, at most 5 hops.
+  - `RepoTrustStore` (DataStore): user repo URLs, per-repo last-check time, and pinned keys (keyId, DER public key, fingerprint = SHA-256 hex of the DER). A check whose keyId is unpinned returns a `NeedsConfirmation(fingerprint, keyId)` outcome and installs nothing; confirming pins it. The official repo fingerprint is a pinned constant in code, filled from the real key in S11.7 (empty until then, meaning the official repo is treated like any other on first use). Legacy/reserved ids (`LIBGEN`, `ZLIBRARY`, `ABB`) are accepted only from a repo whose pinned fingerprint equals the official constant once it is set.
+  - `ExtensionUpdater`: automatic checks run at process start (`LibroraApplication`, the S10.7 pattern) and at most every 6 hours per repo by an injectable clock; manual refresh bypasses the interval. Per source it applies only a strictly newer semver with a supported `apiVersion` and a matching id, streams the package to a temp file counting size and SHA-256 in the same pass, abandons on any mismatch, then probes the staged package (manifest valid, runtime loads, declared entry functions exist for declared capabilities; no network probe) before the store swap. A failed probe keeps the current version and records a redacted health error. Successful installs keep the previous version for `rollback`.
+  - Kill switch: ids in a signed index's `disabled` list get `remotelyDisabled` set, are excluded from the registry, and refuse manual re-enable while still listed; removal from the list re-enables them on the next verified check. User data is untouched.
+- **Out of Scope:**
+  - The Sources UI and fingerprint-confirmation dialog (S11.7), publishing the official repo or generating its key (manual prerequisite in S11.7; S14 owns release publishing), unsigned/file installs (refused by design).
+- **Acceptance Criteria:**
+  - [ ] With a generated test keypair and fake transport: an unpinned key returns `NeedsConfirmation` with the test fingerprint and installs nothing; after pinning, the same index installs the fixture source.
+  - [ ] A tampered payload, a bad signature, a size or SHA-256 mismatch, a downgrade/equal version, and an out-of-range `apiVersion` each leave the installed set byte-identical, with the staged temp file deleted.
+  - [ ] A probe-failing update (script throws at load) keeps the current version and reports the redacted failure; a good update swaps in and `rollback` returns to the literal previous version.
+  - [ ] The kill switch: a signed index listing the fixture id disables it from `enabled()`, manual set-enabled refuses while listed, and a later index without the id re-enables it.
+  - [ ] Clock tests pin the throttle: a second automatic check inside 6 hours makes no fetch, the check at exactly 6 hours fetches, and a manual refresh inside the window fetches. A repo URL redirecting to a private host is refused before any install.
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.data.extensions.*'`
+  - `./gradlew :app:testDebugUnitTest`
+  - `./gradlew :app:assembleDebug`
+
+### - [ ] Step S11.6: Port LibGen, AudiobookBay and Z-Library to JavaScript packages (`step-s11-6-port-sources`)
+
+- **Goal:** The three sources exist as reviewable JS packages with fixture parity against the Kotlin adapters they replace.
+- **In Scope:**
+  - Authoring home: `extensions/<id>/` at the repo root (`manifest.json` + `main.js` per source, the same files later published to `GoldRift/Librora-extensions`). A Gradle task in `:app` packages them deterministically (sorted entries, fixed timestamps) into `assets/seed-extensions/<id>.zip` plus a seed index with SHA-256 per package; `assembleDebug` runs it. No hand-committed ZIPs.
+  - LibGen (`LIBGEN`): manifest hosts are the curated LibGen mirror host list (the static successor to today's SLUM-supplied mirrors, refreshed by repo updates); JS ports the search/detail/`get.php` resolution logic of `LibGenParser`/`LibGenSourceAdapter` onto the DOM bridge, trying hosts in manifest order. Search filter dimensions mirror the current adapter's declared dimensions.
+  - AudiobookBay (`ABB`): hosts `audiobookbay.lu` and `www.audiobookbay.lu`; a `url` settings field `baseUrl` (default `https://audiobookbay.lu`, `allowedHosts` both) replaces `AbbBaseUrlProvider`; JS ports search, the `/abss/<slug>/` and `/audio-books/<slug>/` detail parsing and local magnet/info-hash resolution from `AbbParser`.
+  - Z-Library (`ZLIBRARY`): manifest hosts are the curated mirror list; JS ports the card/book-page parsing and both download-link forms from `ZLibraryParser`, declares `challenge.powSha1`, extracts seed/byte-index/compared-bytes from the 503 page, calls `powSha1Solve`, applies `c_token`/`c_time` via `applyCookies`, and retries the fetch once; the browser-only DiamWall tier and any unsolved challenge return the typed `blocked` outcome. Provisional identity (`HashType.NONE`, `sourceRef` = book id) is unchanged.
+  - Conformance harness: a test installs each packaged seed ZIP into a fake store behind a fake transport that serves the existing committed fixtures by URL path, then runs the S5/S3-era literal expectations through the real QuickJS runtime. The fixture HTML files under `app/src/test/resources/fixtures/` stay; the SLUM fixtures are deleted in S11.7, not here.
+- **Out of Scope:**
+  - Deleting the Kotlin adapters, SLUM code or mirror preferences (S11.7), the Sources UI (S11.7), Anna's Archive/WeLib (§12), any change to TorBox or the download engine.
+- **Acceptance Criteria:**
+  - [ ] LibGen parity: the search fixture yields the same literal items as the current parser tests — title, author, MD5 and the `EBOOK:MD5:<literal>` contentKey — and detail + `resolveDownload` return the fixture's `get.php` link on a manifest host.
+  - [ ] ABB parity: search/detail fixtures (including the `/audio-books/` alias) yield the literal info hash, and `resolveTorrent` returns it so the host builds the same magnet string the Kotlin tests pin.
+  - [ ] Z-Library parity: fixtures yield the literal provisional key `EBOOK:SOURCE:ZLIBRARY:<book id>` and metadata; the 503 fixture solves through `powSha1Solve` with the literal DiamWall answer and replays with `c_token`/`c_time` applied host-side; the browser-only fixture returns `Blocked` with no solve attempt and no cookie set.
+  - [ ] The Gradle packaging task is deterministic: two consecutive `assembleDebug` runs produce byte-identical seed ZIPs, asserted by hashing the asset in a test or task output.
+  - [ ] No Kotlin adapter, parser or MirrorSource code changes in this step; parity is proved against them, not by editing them.
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.data.extensions.*' --tests 'com.goldrift.librora.data.sources.*'`
+  - `./gradlew :app:testDebugUnitTest`
+  - `./gradlew :app:assembleDebug`
+
+### - [ ] Step S11.7: Sources UI, seed install and adapter/SLUM cutover (`step-s11-7-sources-ui-cutover`)
+
+- **Goal:** A user manages repos and sources in Settings, a fresh install seeds the three sources, and the Kotlin adapter stack is gone.
+- **In Scope:**
+  - Seed install at startup (`LibroraApplication`, beside the reconciler launch): when the store has no seed marker, install the embedded zips after SHA-256 verification against the packaged seed index and set the marker (`seedVersion` in DataStore). A source the user later removes is never resurrected, because the marker prevents reseeding. Manual prerequisite before this step closes: the `GoldRift/Librora-extensions` repo exists with the official ECDSA key generated (private key only in that repo's CI secrets, never in this repo), the three S11.6 packages published there, and the official fingerprint constant set from its public key.
+  - `ui/sources` Sources section inside Settings (the `SettingsRoute` pattern): Repositories (add by URL -> fetch -> fingerprint confirmation dialog on `NeedsConfirmation` -> pinned; remove; Refresh now) and Installed sources (manifest name, id, version + apiVersion, origin, `SourceState` health, enable switch refused with its reason while remotely disabled, per-source settings fields rendered from the schema, Remove behind a confirm that deletes only package files, Roll back when a previous version exists). `SourcesViewModel` is created in `LibroraApp` beside the Settings ViewModel and faked in tests. Search source chips and labels come from manifests (the `search_source_*` string resources and enum label mapping are deleted; library provenance for a removed source falls back to its id string). E-ink branch: static rows, 56dp targets, simple dialogs only.
+  - Deletions: `data/sources/libgen`, `data/sources/abb`, `data/sources/zlibrary` (including the Kotlin `DiamWallSolver`, whose algorithm now lives behind the S11.3 bridge with its fixture tests carried over), `data/sources/mirror` (SLUM catalogue, parser, store, selector, preferences), `MirrorPreferencesRepository` and its DataStore keys, `AbbHostPolicy`/`AbbBaseUrlProvider`, the per-source Hilt modules and the `Set<SourceAdapter>` multibindings, `SourceIdHostResolver`'s enum map, and the SLUM fixture set. `LibroraApplication`'s catalogue warm-up launch goes with them.
+  - Spec sync in the same step: §2 (sources/backup rows where they describe adapters), §3.1 package list, §3.3 (replaced by the extension/bridge contract), §3.4 (SLUM deleted; extension hosts replace it), §3.6 (PoW bridge), §4 (Sources screen), §5 (extension contract tests replace per-source parser ownership), §8 DoD source bullets and §12 (three seed extensions; Anna/WeLib still deferred), plus `AGENTS.md` architecture invariants for sources/mirrors. No step, criterion or DoD bullet may keep claiming a Kotlin adapter or SLUM path.
+  - Settings screenshot goldens re-recorded with the Sources section in normal and e-ink, and Search goldens where labels changed.
+- **Out of Scope:**
+  - A store/browse catalogue screen, onboarding source/repo steps, unsigned installs, updating the official repo from this repo's CI (S14), the deferred WebView path (§12).
+- **Acceptance Criteria:**
+  - [ ] ViewModel tests with fakes: adding a repo surfaces the fingerprint confirmation and pins only on confirm; enable/disable writes `SourceState`; an invalid settings-field value (foreign ABB base URL) refuses visibly and persists nothing; remove deletes the package and keeps the fixture `AssetSource` row; remotely-disabled refuses re-enable with the repository reason.
+  - [ ] Grep proof: no `SlumMirror`, `MirrorService`, `LibGenSourceAdapter`, `ZLibrarySourceAdapter`, `AbbSourceAdapter`, `open-slum.org` or `MirrorPreferencesRepository` reference remains in `app/src/main`, and the deleted directories are gone.
+  - [ ] Fresh-store startup installs exactly the three seed sources in legacy order and `SourceRegistry.enabled()` reports `LIBGEN`, `ZLIBRARY`, `ABB`; after removing one and restarting, it does not come back.
+  - [ ] The full unit suite, `verifyRoborazziDebug` and `assembleDebug` pass with the multibindings deleted; search, download-resolution and degraded-source tests run against extension adapters.
+  - [ ] Manual on device: fresh install searches LibGen with no repo added; Settings > Sources shows the three seed sources with versions; add the official repo URL, confirm its fingerprint, Refresh, and see an update apply (or the up-to-date state); disable LibGen and confirm Search no longer queries it; on e-ink, tour the same section statically.
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.ui.sources.*' --tests 'com.goldrift.librora.ui.settings.*' --tests 'com.goldrift.librora.ui.search.*' --tests 'com.goldrift.librora.ui.screenshot.*' --tests 'com.goldrift.librora.data.extensions.*'`
+  - `./gradlew :app:testDebugUnitTest`
+  - `./gradlew :app:verifyRoborazziDebug`
+  - `./gradlew :app:assembleDebug`
+
+## Phase 8 and later
+
+Contracts are expanded into the format above just before each phase starts. Until then these are scope outlines. Screenshots exist from S9; S13 adds the dark-theme and missing-state goldens.
+
+- [ ] **S12 — Hardening.** Redaction proof across every persisted field (including backup exports under the plain-ZIP decision above), `allowBackup=false` proof, TLS, SSRF (now including extension host declarations), legal notices, failure handling (§3.13), and the periodic WorkManager reconciler deferred from S7 (15-minute minimum, reconcile only, never starts the foreground service).
+- [ ] **S13 — Device matrix and contract tests.** §5 fixtures, engine tests, UI tests and the manual matrix, including extension contract tests against real seed packages after network changes. Dark-theme goldens join the S9 Roborazzi set here, after the S10 appearance wiring.
+- [ ] **S14 — Release.** §3.15 workflow, `latest.json`, checksums, GitHub release and Obtainium instructions, including publishing the official extension repo index/packages from `GoldRift/Librora-extensions` CI. This is also where a signed release first makes the S10 updater's install path exercisable end to end.
 
 ## 1. What this app is
 
