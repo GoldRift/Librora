@@ -4,6 +4,7 @@ import android.app.Application
 import com.goldrift.librora.core.updater.UpdateChecker
 import com.goldrift.librora.data.download.DownloadReconciler
 import com.goldrift.librora.data.extensions.ExtensionUpdater
+import com.goldrift.librora.data.extensions.SeedExtensionInstaller
 import com.goldrift.librora.data.settings.LibroraSettings
 import com.goldrift.librora.data.sources.mirror.SlumMirrorCatalogue
 import dagger.hilt.android.HiltAndroidApp
@@ -31,6 +32,9 @@ class LibroraApplication : Application() {
     @Inject
     lateinit var extensionUpdater: ExtensionUpdater
 
+    @Inject
+    lateinit var seedExtensionInstaller: SeedExtensionInstaller
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
@@ -41,7 +45,11 @@ class LibroraApplication : Application() {
         // an unreachable open-slum.org makes every scraped source refuse.
         scope.launch { runCatching { mirrorCatalogue.mirrors() } }
         scope.launch { runCatching { if (settings.automaticUpdateCheck.first()) updateChecker.check(manual = false) } }
+        // Seed before the updater check so auto-update never races the first install.
         // Throttled to 6h inside ExtensionUpdater; a failure here must not cost the launch.
-        scope.launch { runCatching { extensionUpdater.checkAll(manual = false) } }
+        scope.launch {
+            runCatching { seedExtensionInstaller.installIfNeeded() }
+            runCatching { extensionUpdater.checkAll(manual = false) }
+        }
     }
 }
