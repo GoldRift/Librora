@@ -4,13 +4,11 @@ import com.goldrift.librora.core.network.HostRateLimiter
 import com.goldrift.librora.core.network.SourceHttpClient
 import com.goldrift.librora.core.network.SourceUrlValidator
 import com.goldrift.librora.data.settings.LibroraSettings
-import com.goldrift.librora.data.sources.SourceAdapter
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
-import dagger.multibindings.IntoSet
 import javax.inject.Qualifier
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.first
@@ -22,10 +20,6 @@ annotation class AbbClient
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class AbbModule {
-    @Binds
-    @IntoSet
-    abstract fun bindAbbSourceAdapter(adapter: AbbSourceAdapter): SourceAdapter
-
     companion object {
         @Provides
         @Singleton

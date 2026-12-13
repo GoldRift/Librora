@@ -1,15 +1,22 @@
 package com.goldrift.librora.data.sources
 
+import com.goldrift.librora.data.sources.abb.AbbSourceAdapter
+import com.goldrift.librora.data.sources.libgen.LibGenSourceAdapter
+import com.goldrift.librora.data.sources.zlibrary.ZLibrarySourceAdapter
 import dagger.Module
+import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
-import dagger.multibindings.Multibinds
+import javax.inject.Singleton
 
 @Module
 @InstallIn(SingletonComponent::class)
-abstract class SourceModule {
-    // Declares the empty set so SourceRegistry can be injected before any adapter exists.
-    // Each adapter module adds a @Binds @IntoSet binding later.
-    @Multibinds
-    abstract fun sourceAdapters(): Set<@JvmSuppressWildcards SourceAdapter>
+object SourceModule {
+    @Provides
+    @Singleton
+    fun provideLegacySourceAdapters(
+        libgen: LibGenSourceAdapter,
+        zlibrary: ZLibrarySourceAdapter,
+        abb: AbbSourceAdapter,
+    ): List<@JvmSuppressWildcards SourceAdapter> = listOf(libgen, zlibrary, abb)
 }

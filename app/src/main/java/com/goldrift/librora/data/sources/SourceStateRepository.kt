@@ -4,6 +4,7 @@ import com.goldrift.librora.core.database.SourceState
 import com.goldrift.librora.core.database.SourceStateDao
 import com.goldrift.librora.core.model.SourceId
 import com.goldrift.librora.core.security.Redactor
+import com.goldrift.librora.data.extensions.ExtensionStore
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
@@ -11,9 +12,16 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 @Singleton
-class SourceStateRepository @Inject constructor(
+class SourceStateRepository(
     private val sourceStateDao: SourceStateDao,
+    private val installedSourceIds: suspend () -> List<SourceId> = { SourceId.SEED_IDS },
 ) {
+    @Inject
+    constructor(
+        sourceStateDao: SourceStateDao,
+        store: ExtensionStore,
+    ) : this(sourceStateDao, { store.list().map { it.entity.sourceId } })
+
     suspend fun getAll(): List<SourceState> = withDefaults(sourceStateDao.getAll())
 
     fun observeAll(): Flow<List<SourceState>> =
@@ -58,11 +66,15 @@ class SourceStateRepository @Inject constructor(
         sourceStateDao.upsert(current.copy(health = health.storageValue))
     }
 
-    private fun withDefaults(stored: List<SourceState>): List<SourceState> {
+    // Defaults are synthesized for installed ids; stored rows for removed sources persist as extras.
+    private suspend fun withDefaults(stored: List<SourceState>): List<SourceState> {
+        val installed = installedSourceIds()
         val bySource = stored.associateBy { it.sourceId }
-        val seeds = SourceId.SEED_IDS.map { sourceId -> bySource[sourceId] ?: defaultState(sourceId) }
-        val extras = stored.filter { it.sourceId !in SourceId.SEED_IDS }.sortedBy { it.sourceId.value }
-        return seeds + extras
+        val defaults = SourceId.orderedIds(installed).map { sourceId ->
+            bySource[sourceId] ?: defaultState(sourceId)
+        }
+        val extras = stored.filter { it.sourceId !in installed }.sortedBy { it.sourceId.value }
+        return defaults + extras
     }
 
     private fun defaultState(sourceId: SourceId) = SourceState(

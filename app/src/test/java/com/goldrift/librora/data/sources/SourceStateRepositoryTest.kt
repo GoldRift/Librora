@@ -194,6 +194,18 @@ class SourceStateRepositoryTest {
     }
 
     @Test
+    fun installedIdsFromProviderGetSynthesizedDefaults() = runBlocking {
+        val fixture = SourceId("com.example.books")
+        val installedBacked = SourceStateRepository(sourceStateDao) { listOf(fixture, SourceId.LIBGEN) }
+
+        val all = installedBacked.getAll()
+
+        assertEquals(listOf(SourceId.LIBGEN, fixture), all.map { it.sourceId })
+        assertTrue(all.all { it.enabled })
+        assertTrue(all.all { it.health == SourceState.UNKNOWN_HEALTH })
+    }
+
+    @Test
     fun recordErrorWithoutAHealthKeepsTheKnownHealth() = runBlocking {
         sourceStateDao.insert(
             SourceState(
