@@ -11,7 +11,7 @@
 - [x] S6 — Unified search: fan-out, merge, provenance, pagination and the Search screen (contracts below)
 - [x] S7 — Build the Downloads screen: progress, controls and resume (contracts below)
 - [x] S8 — Build the library: import, tags, sort/filter, open, export and delete
-- [ ] S9 — Build the full e-ink profile and device detection
+- [ ] S9 — Complete the e-ink profile (manual On/Off, no detection) and add screenshot tests
 - [ ] S10 — Build settings, source health, backup and the in-app APK updater
 - [ ] S11 — Harden security, privacy, legal notices and failure handling
 - [ ] S12 — Test the device matrix, fixtures, TorBox contracts and e-ink screens
@@ -27,6 +27,7 @@ Anna's Archive and WeLib are deferred. See §12.
 - **Build check** after DI, manifest, resource or dependency changes: `./gradlew :app:assembleDebug`
 - **Red before green:** the failing test lands before the production code, at a public seam.
 - **Fixtures:** committed under `app/src/test/resources/fixtures/<source>/` with provenance in that folder's `README.md`. `.ref/` is git-excluded; only trimmed fixtures are committed from it.
+- **Screenshot goldens:** `./gradlew :app:recordRoborazziDebug` re-records them; `./gradlew :app:verifyRoborazziDebug` verifies (from S9.2).
 - **No live-network tests.** Unit tests never reach a real host.
 - **Device-only checks** are listed as manual taps and are not run by the step.
 - **Commits:** Conventional Commits, one logical change per commit.
@@ -411,14 +412,82 @@ Decisions from planning this phase: rows are per Work, with one badge per held a
   - `./gradlew :app:testDebugUnitTest`
   - `./gradlew :app:assembleDebug`
 
-## Phase 5 and later
+## Phase 5 — S9: E-ink completion (manual mode, screenshot pass)
 
-Contracts are expanded into the format above just before each phase starts. Until then these are scope outlines.
+The theme, motion scheme, no-ripple indication, per-screen e-ink branches and static progress already exist (S0, completed by the per-screen steps in S6 to S8), and the audit for this phase found no `animate*`, `AnimatedVisibility`, pull-to-refresh or bottom-sheet use in `ui/`. What is missing is visual regression coverage and confirmation that every screen honors §3.10.
 
-- [ ] **S9 — E-ink completion.** Device detection and the screenshot pass, closing the gaps the earlier screens leave.
-- [ ] **S10 — Settings, source health, backup and the in-app updater.** §3.11, §3.12 and the encrypted export/import container, plus the onboarding steps beyond legal and e-ink (folder, TorBox key, source toggles).
+Decisions from planning this phase: there is no device detection and no Auto mode. Manufacturer/model allowlists are fragile (new models silently miss) and carry maintenance cost, so the user chooses e-ink On/Off in onboarding (the existing toggle, default Off) and later in Settings (S10). The unused `EinkMode.AUTO` value is removed in S9.1; a stored legacy `auto` reads as Off. Screenshot coverage lands here via Roborazzi on the JVM (Robolectric): goldens for every existing screen in normal and e-ink. Dark-theme goldens wait for the S10 appearance wiring and join in S12. New screens built in S10 and later carry their own e-ink variant, per the S6 to S8 precedent. The grayscale-covers toggle stays plumbing-only until the S10 Settings screen.
+
+### - [ ] Step S9.1: Drop Auto mode (`step-s9-1-drop-auto-mode`)
+
+- **Goal:** E-ink mode is manual On/Off only, with the dead Auto value removed before screenshots pin onboarding and Settings.
+- **In Scope:**
+  - `EinkMode` loses `AUTO`; the storage values `on` and `off` are unchanged. `fromStorageValue` keeps its OFF fallback, so a stored legacy `auto`, an unknown value, or an absent key all read OFF.
+  - The snapshot default stays OFF and the `einkEnabled` getter (`mode == ON`) stays the single resolution `LibroraApp` consumes. No detector is added and nothing reads `Build.MANUFACTURER` or `Build.MODEL` for mode purposes.
+  - `setEinkEnabled(Boolean)` stays the onboarding and Settings write path (ON/OFF). Onboarding keeps its existing On/Off toggle and copy; no structural onboarding change in this step.
+  - `einkAlwaysOn` is not touched here. It stays stored and unread until S10 wires or deletes it (§3.11).
+- **Out of Scope:**
+  - The grayscale-covers toggle and all other Settings UI (S10), appearance/dark/dynamic-color wiring (S10), any theme or component change.
+- **Acceptance Criteria:**
+  - [ ] `LibroraSettingsTest` pins the new reading: stored `auto` reads OFF with `einkEnabled` false, absent reads OFF, and `setEinkEnabled(true/false)` round-trips ON/OFF; the AUTO assertions are removed, not weakened into existence checks.
+  - [ ] No `EinkMode.AUTO` reference remains in `app/src/main` or `app/src/test`, and no manufacturer/model detection code exists anywhere in `app/src/main`.
+  - [ ] `assembleDebug` passes, proving the enum change compiles across the `LibroraApp`, NavHost, Settings and Onboarding call sites.
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.data.settings.*'`
+  - `./gradlew :app:testDebugUnitTest`
+  - `./gradlew :app:assembleDebug`
+
+### - [ ] Step S9.2: Roborazzi screenshot harness and goldens (`step-s9-2-screenshot-harness`)
+
+- **Goal:** Every existing screen has a committed golden in normal and e-ink, verified on the JVM with no device.
+- **In Scope:**
+  - Roborazzi joins the catalog: a `roborazzi` version and library and plugin entries in `gradle/libs.versions.toml`, the plugin applied in `app/build.gradle.kts`, and the test dependency wired. The chosen version must run against the current Robolectric and Compose setup in `:app:testDebugUnitTest` (native graphics mode); no `androidTest` source set is created.
+  - Capture tests live in the `ui/screenshot` test package (`app/src/test/java/com/goldrift/librora/ui/screenshot/`) and render the state-driven screen composables directly: `SearchScreen`, `SearchDetailScreen`, `DownloadsScreen`, `TorBoxFilePicker`, `LibraryScreen`, `LibraryWorkDetailScreen`, `SettingsScreen`, `OnboardingScreen`. Callbacks are no-ops; no ViewModel, Hilt graph or nav host is constructed.
+  - Each capture renders under `LibroraTheme(eink = false, dynamicColor = false)` and `LibroraTheme(eink = true)`, at one fixed capture size held in a named constant in the test, so goldens are comparable across runs and machines. Locale-dependent rendering stays the Robolectric default used by the existing UI tests.
+  - Fixture states are literal UiState and domain constructions in the test, reusing the construction patterns of the existing ViewModel tests: Search in its empty state and with one result, Search detail with one known result, Downloads with one active row, the TorBox picker with two audio candidates, Library with one Work row, Library Work detail with one READY asset, Settings, and Onboarding. Every fixture carries `coverUrl = null`, so covers render as the shape badge and no capture touches the network.
+  - Goldens are committed at the location Roborazzi records them, and refreshing them is the `recordRoborazziDebug` task named in Conventions & Verification.
+- **Out of Scope:**
+  - Dark-theme goldens (appearance wiring is S10; they join in S12), device/emulator screenshot tests, goldens for screens that do not exist yet (their own steps, S10 and later), any visual restyling discovered while capturing (S9.3 owns fixes).
+- **Acceptance Criteria:**
+  - [ ] A golden exists for each of the nine captures (eight screens, Search in two states) in both themes: 18 images, each showing its fixture's literal title or row content rather than a blank or error frame.
+  - [ ] Verification is green on a clean tree and stable across two consecutive runs: the targeted screenshot tests, the full unit suite, and the Roborazzi verify task all pass without recording.
+  - [ ] Changing one fixture literal (for example the Library title) makes verification fail and produce a diff image; reverting the literal restores green. The harness compares pixels, it does not silently re-record under the verify command.
+  - [ ] No capture performs a network load: every fixture cover is null and the screenshot tests construct no HTTP client.
+  - [ ] `assembleDebug` passes with the plugin and dependency applied.
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.ui.screenshot.*'`
+  - `./gradlew :app:verifyRoborazziDebug`
+  - `./gradlew :app:testDebugUnitTest`
+  - `./gradlew :app:assembleDebug`
+
+### - [ ] Step S9.3: E-ink audit fixes and the device pass (`step-s9-3-eink-audit`)
+
+- **Goal:** The goldens and a manual pass confirm every screen honors §3.10 in e-ink, and any violation found is fixed in this step.
+- **In Scope:**
+  - Audit each captured screen's e-ink branch, and the shared components it renders through, against the §3.10 invariants: zero-duration motion with explicit None nav transitions, no ripple, no elevation, shadow, blur or alpha fades, static whole-percent progress (never a spinner or a determinate bar), no pull-to-refresh, no bottom sheet (simple dialogs or full-screen pages only), 56dp targets, high-contrast 1dp borders, larger e-ink body text, and grayscale covers when the stored setting is on (its default; the toggle UI is S10).
+  - The Downloads notification e-ink path is part of the audit: static percent text and no progress bar in e-ink. It was built in S4/S7, so it changes here only if the audit finds a violation.
+  - Fixes are limited to violations of that list on screens that exist today. A shared-component fix lands once in `core/design`, not per screen. A pure-logic fix (for example a percent or presentation mapping) gets a unit test at that seam; a visual-only fix re-records the affected golden in the same commit as the fix.
+  - Toggling e-ink in onboarding already re-renders the whole app through `LibroraApp` state with no restart; the audit confirms this end to end and changes it only if it does not hold.
+- **Out of Scope:**
+  - Device detection or any Auto mode (dropped in S9.1), the grayscale-covers toggle UI and appearance/dark/dynamic-color wiring (S10), the WebView verification screen (§12), e-ink variants for screens that do not exist yet (their own steps, S10 and later), any normal-mode restyling.
+- **Acceptance Criteria:**
+  - [ ] Each violation found is fixed with its evidence in the same commit: a re-recorded golden for a visual fix, or a failing-then-passing unit test for a logic fix. A screen with no violation keeps its S9.2 golden unchanged; there is no drive-by restyling.
+  - [ ] The final tree keeps the grep-proof invariants: no `animate*AsState`, `AnimatedVisibility`, `Crossfade`, pull-to-refresh or bottom-sheet usage appears in `ui/` e-ink branches, and the existing e-ink logic tests (`ui.eink.*`, `core.design` Eink* tests) still pass.
+  - [ ] Screenshot verification is green after any re-recorded goldens, with no other golden changing bytes.
+  - [ ] Manual on device (a Boox device if available, otherwise a phone with e-ink turned on in onboarding): toggle e-ink in onboarding and confirm the app switches variant immediately with no restart; tour Search, Search detail, Downloads, the TorBox picker (full-screen), Library, Work detail, Settings and Onboarding; start a download and confirm static percent text; open a held book's detail and confirm the cover renders grayscale; confirm no ripple, shadow or animation on anything tapped.
+- **Verification:**
+  - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.ui.screenshot.*' --tests 'com.goldrift.librora.ui.eink.*' --tests 'com.goldrift.librora.core.design.*'`
+  - `./gradlew :app:verifyRoborazziDebug`
+  - `./gradlew :app:testDebugUnitTest`
+  - `./gradlew :app:assembleDebug`
+
+## Phase 6 and later
+
+Contracts are expanded into the format above just before each phase starts. Until then these are scope outlines. Screenshots exist from S9; S12 adds the dark-theme and missing-state goldens.
+
+- [ ] **S10 — Settings, source health, backup and the in-app updater.** §3.11, §3.12 and the encrypted export/import container, plus the onboarding steps beyond legal and e-ink (folder, TorBox key, source toggles). The S10 Settings step also lands the grayscale-covers toggle and wires or deletes the stored `einkAlwaysOn` flag.
 - [ ] **S11 — Hardening.** Redaction proof across every persisted field, `allowBackup=false`, TLS, SSRF, legal notices, failure handling (§3.13), and the periodic WorkManager reconciler deferred from S7 (15-minute minimum, reconcile only, never starts the foreground service).
-- [ ] **S12 — Device matrix and contract tests.** §5 fixtures, engine tests, UI tests and the manual matrix.
+- [ ] **S12 — Device matrix and contract tests.** §5 fixtures, engine tests, UI tests and the manual matrix. Dark-theme goldens join the S9 Roborazzi set here, after the S10 appearance wiring.
 - [ ] **S13 — Release.** §3.15 workflow, `latest.json`, checksums, GitHub release and Obtainium instructions.
 
 ## 1. What this app is
@@ -451,7 +520,7 @@ TorBox is the only credentialed service. It is used only to turn an AudiobookBay
 | Data model | Work to Asset to AssetSource; mediaType on Asset |
 | Storage | SAF library folder plus app-private staging |
 | TorBox | Port SignalBooks pipeline semantics |
-| E-ink | Full profile, manual plus automatic detection |
+| E-ink | Full profile, manual On/Off only |
 | Secrets | Keystore-encrypted, redacted, excluded from backups |
 | AudiobookBay | Full search plus detail plus local magnet |
 | Sources | LibGen, Z-Library and AudiobookBay now; Anna's Archive and WeLib deferred (§12) |
@@ -468,7 +537,7 @@ TorBox is the only credentialed service. It is used only to turn an AudiobookBay
 | TorBox multi-file | Show file list, pick one audio file; zip deferred to v2 |
 | Library | Tags plus sort/filter plus imported state |
 | Search cache | 10-minute in-memory only |
-| E-ink detection | Manufacturer/model allowlist plus manual override |
+| E-ink mode choice | Manual On/Off in onboarding and Settings; default Off; no device detection |
 | Localization | English strings externalized, ready for translation later |
 | Import | SAF import on first run and from Settings |
 
@@ -497,7 +566,7 @@ Packages:
 - domain/search — SearchOrchestrator, merge, dedupe, filters
 - domain/library — import, tags, sort, filter, export
 - ui/search, ui/library, ui/downloads, ui/settings, ui/sources, ui/onboarding
-- ui/eink — e-ink detection and components
+- ui/eink — e-ink components (no device detection)
 
 Dependency injection: Hilt. Coroutines and Flow throughout. No LiveData. No GMS.
 
@@ -709,7 +778,7 @@ If a page has no info hash, report a source-specific error; do not invent one. I
 
 ### 3.10 E-ink mode
 
-Modes: Off, On, Auto. Auto uses a manufacturer/model allowlist (Onyx/Boox, Meebook, Hisense, Dasung) plus a manual override and an always-on switch. No refresh-rate probing.
+Modes: Off or On, chosen manually. Onboarding offers the choice on first run (default Off); Settings offers it later (S10). There is no device detection and no Auto mode: manufacturer/model allowlists miss new devices silently and cost upkeep, so detection was dropped. The stored default is Off.
 
 Theme:
 
@@ -744,7 +813,7 @@ Tests: screenshot tests for both themes; a device pass on Boox (Android 11 and 1
 - TorBox API key: masked, test connection, clear; the only secret.
 - Sources: enable/disable, health, last error, mirror list with enable/order/refresh, ABB base URL.
 - Downloads: concurrency 1 to 3, Wi-Fi-only, notifications, storage folder, clear completed.
-- E-ink: auto/on/off, always-on switch, grayscale covers.
+- E-ink: on/off, grayscale covers. No auto-detection. The stored `einkAlwaysOn` flag is wired or deleted here; it must not stay unread.
 - Appearance: light/dark/system, dynamic color (off in e-ink), accent.
 - Updates: check now, automatic daily check, download and install; latest.json is the stable channel.
 - Backup: export encrypted, import, include or exclude files.
