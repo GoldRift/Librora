@@ -495,7 +495,7 @@ Decisions from planning this phase:
 
 New screens and changed screens re-record their affected Roborazzi goldens in the step that changes them (the S9.3 precedent). Dark-theme goldens still wait for S12.
 
-### - [ ] Step S10.1: Settings plumbing, theme wiring and dead-setting deletions (`step-s10-1-settings-plumbing`)
+### - [x] Step S10.1: Settings plumbing, theme wiring and dead-setting deletions (`step-s10-1-settings-plumbing`)
 
 - **Goal:** Every surviving stored setting reaches the app: appearance and dynamic color drive the theme, dead settings are gone, and Settings has a tested ViewModel before its screen is rebuilt.
 - **In Scope:**
