@@ -1,25 +1,67 @@
 package com.goldrift.librora.ui.settings
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.goldrift.librora.BuildConfig
 import com.goldrift.librora.R
 import com.goldrift.librora.core.design.LibroraBadgeShape
+import com.goldrift.librora.core.design.LibroraDialogTextButton
 import com.goldrift.librora.core.design.LibroraDimens
 import com.goldrift.librora.core.design.LibroraIcons
+import com.goldrift.librora.core.design.LibroraOutlinedButton
 import com.goldrift.librora.core.design.LibroraScreen
 import com.goldrift.librora.core.design.LibroraSectionHeader
 import com.goldrift.librora.core.design.LibroraSegmentedGroup
 import com.goldrift.librora.core.design.LibroraSegmentedRow
 import com.goldrift.librora.core.design.LibroraShapeBadge
+import com.goldrift.librora.core.design.LibroraSwitch
 import com.goldrift.librora.core.design.LibroraTheme
+import com.goldrift.librora.core.design.LocalEinkEnabled
+import com.goldrift.librora.data.settings.AppearanceMode
 import com.goldrift.librora.ui.eink.EinkToggle
+import kotlinx.coroutines.delay
 
 @Composable
 fun SettingsRoute(
@@ -28,9 +70,23 @@ fun SettingsRoute(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        uri?.let { viewModel.rememberFolder(it.toString()) }
+    }
     SettingsScreen(
         state = state,
         onEinkChange = viewModel::setEinkEnabled,
+        onEinkGrayscaleCoversChange = viewModel::setEinkGrayscaleCovers,
+        onAppearanceModeChange = viewModel::setAppearanceMode,
+        onDynamicColorChange = viewModel::setDynamicColor,
+        onDownloadConcurrencyChange = viewModel::setDownloadConcurrency,
+        onDownloadWifiOnlyChange = viewModel::setDownloadWifiOnly,
+        onPickFolder = { folderPicker.launch(null) },
+        onTestAndSaveTorBoxKey = viewModel::testAndSaveTorBoxKey,
+        onClearTorBoxKey = viewModel::clearTorBoxKey,
+        onClearCompleted = viewModel::clearCompleted,
+        onClearSearchCache = viewModel::clearSearchCache,
+        onDismissFolderMessage = viewModel::dismissFolderMessage,
         onBack = onBack,
         modifier = modifier,
     )
@@ -40,29 +96,214 @@ fun SettingsRoute(
 fun SettingsScreen(
     state: SettingsUiState,
     onEinkChange: (Boolean) -> Unit,
+    onEinkGrayscaleCoversChange: (Boolean) -> Unit,
+    onAppearanceModeChange: (AppearanceMode) -> Unit,
+    onDynamicColorChange: (Boolean) -> Unit,
+    onDownloadConcurrencyChange: (Int) -> Unit,
+    onDownloadWifiOnlyChange: (Boolean) -> Unit,
+    onPickFolder: () -> Unit,
+    onTestAndSaveTorBoxKey: (String) -> Unit,
+    onClearTorBoxKey: () -> Unit,
+    onClearCompleted: () -> Unit,
+    onClearSearchCache: () -> Unit,
+    onDismissFolderMessage: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var showClearKey by remember { mutableStateOf(false) }
+    var showSources by remember { mutableStateOf(false) }
+    var showLicenses by remember { mutableStateOf(false) }
+    var cacheCleared by remember { mutableStateOf(false) }
+    LaunchedEffect(cacheCleared) {
+        if (cacheCleared) {
+            delay(3_000)
+            cacheCleared = false
+        }
+    }
+
     LibroraScreen(
         title = stringResource(R.string.settings_title),
         modifier = modifier,
         onBack = onBack,
     ) {
-        LibroraSectionHeader(title = stringResource(R.string.settings_display_section))
-        LibroraSegmentedGroup {
-            EinkToggle(
-                enabled = state.einkEnabled,
-                onEnabledChange = onEinkChange,
+        // TorBox
+        LibroraSectionHeader(title = stringResource(R.string.settings_torbox_section))
+        if (state.hasTorBoxKey) {
+            LibroraSegmentedGroup {
+                LibroraSegmentedRow(
+                    index = 0,
+                    count = 1,
+                    headline = stringResource(R.string.settings_torbox_saved),
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            LibroraOutlinedButton(
+                text = stringResource(R.string.settings_torbox_clear),
+                onClick = { showClearKey = true },
+            )
+        } else {
+            TorBoxKeyEntry(
+                torBoxKeyMessage = state.torBoxKeyMessage,
+                testing = state.torBoxKeyTesting,
+                onTestAndSave = onTestAndSaveTorBoxKey,
             )
         }
 
         Spacer(Modifier.height(LibroraDimens.SectionSpacing))
 
-        LibroraSectionHeader(title = stringResource(R.string.settings_about_section))
+        // Downloads
+        LibroraSectionHeader(title = stringResource(R.string.settings_downloads_section))
         LibroraSegmentedGroup {
             LibroraSegmentedRow(
                 index = 0,
                 count = 1,
+                headline = stringResource(R.string.settings_download_concurrency_label),
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(1, 2, 3).forEach { value ->
+                SettingsChoiceChip(
+                    text = value.toString(),
+                    selected = state.downloadConcurrency == value,
+                    enabled = true,
+                    onClick = { onDownloadConcurrencyChange(value) },
+                )
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        LibroraSegmentedGroup {
+            SettingsSwitchRow(
+                index = 0,
+                count = 3,
+                headline = stringResource(R.string.settings_download_wifi_only_label),
+                supporting = stringResource(R.string.settings_download_wifi_only_description),
+                checked = state.downloadWifiOnly,
+                enabled = true,
+                onCheckedChange = onDownloadWifiOnlyChange,
+            )
+            LibroraSegmentedRow(
+                index = 1,
+                count = 3,
+                headline = stringResource(R.string.settings_download_folder_label),
+                supporting = stringResource(
+                    if (state.folderAccessible) R.string.settings_download_folder_accessible
+                    else if (state.downloadFolderUri != null) R.string.settings_download_folder_not_accessible
+                    else R.string.settings_download_folder_not_chosen,
+                ),
+            )
+            LibroraSegmentedRow(
+                index = 2,
+                count = 3,
+                headline = stringResource(R.string.downloads_clear_finished),
+                onClick = onClearCompleted,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        LibroraOutlinedButton(
+            text = stringResource(
+                if (state.downloadFolderUri == null) R.string.settings_download_choose_folder
+                else R.string.settings_download_change_folder,
+            ),
+            onClick = onPickFolder,
+        )
+        if (state.folderMessage == SettingsFolderMessage.REFUSED) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = stringResource(R.string.settings_download_folder_refused),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+
+        Spacer(Modifier.height(LibroraDimens.SectionSpacing))
+
+        // Display
+        LibroraSectionHeader(title = stringResource(R.string.settings_display_section))
+        LibroraSegmentedGroup {
+            EinkToggle(enabled = state.einkEnabled, onEnabledChange = onEinkChange, index = 0, count = 2)
+            SettingsSwitchRow(
+                index = 1,
+                count = 2,
+                headline = stringResource(R.string.settings_eink_grayscale_covers_label),
+                supporting = stringResource(R.string.settings_eink_grayscale_covers_description),
+                checked = state.einkGrayscaleCovers,
+                enabled = true,
+                onCheckedChange = onEinkGrayscaleCoversChange,
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = stringResource(R.string.settings_appearance_label),
+            style = MaterialTheme.typography.labelLarge,
+        )
+        Spacer(Modifier.height(8.dp))
+        val appearanceEnabled = !state.einkEnabled
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SettingsChoiceChip(
+                text = stringResource(R.string.settings_appearance_light),
+                selected = state.appearanceMode == AppearanceMode.LIGHT,
+                enabled = appearanceEnabled,
+                onClick = { onAppearanceModeChange(AppearanceMode.LIGHT) },
+            )
+            SettingsChoiceChip(
+                text = stringResource(R.string.settings_appearance_dark),
+                selected = state.appearanceMode == AppearanceMode.DARK,
+                enabled = appearanceEnabled,
+                onClick = { onAppearanceModeChange(AppearanceMode.DARK) },
+            )
+            SettingsChoiceChip(
+                text = stringResource(R.string.settings_appearance_system),
+                selected = state.appearanceMode == AppearanceMode.SYSTEM,
+                enabled = appearanceEnabled,
+                onClick = { onAppearanceModeChange(AppearanceMode.SYSTEM) },
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+        LibroraSegmentedGroup {
+            SettingsSwitchRow(
+                index = 0,
+                count = 1,
+                headline = stringResource(R.string.settings_dynamic_color_label),
+                supporting = stringResource(R.string.settings_dynamic_color_description),
+                checked = state.dynamicColor,
+                enabled = appearanceEnabled,
+                onCheckedChange = onDynamicColorChange,
+                switchModifier = Modifier.testTag("settings_dynamic_color_switch"),
+            )
+        }
+
+        Spacer(Modifier.height(LibroraDimens.SectionSpacing))
+
+        // Advanced
+        LibroraSectionHeader(title = stringResource(R.string.settings_advanced_section))
+        LibroraSegmentedGroup {
+            LibroraSegmentedRow(
+                index = 0,
+                count = 1,
+                headline = stringResource(R.string.settings_clear_search_cache_label),
+                supporting = if (cacheCleared) stringResource(R.string.settings_clear_search_cache_cleared) else null,
+                onClick = {
+                    onClearSearchCache()
+                    cacheCleared = true
+                },
+            )
+        }
+
+        Spacer(Modifier.height(LibroraDimens.SectionSpacing))
+
+        // About
+        LibroraSectionHeader(title = stringResource(R.string.settings_about_section))
+        LibroraSegmentedGroup {
+            LibroraSegmentedRow(
+                index = 0,
+                count = 4,
+                headline = stringResource(R.string.settings_version_label),
+                supporting = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+            )
+            LibroraSegmentedRow(
+                index = 1,
+                count = 4,
                 headline = stringResource(R.string.legal_notice_title),
                 supporting = stringResource(R.string.legal_notice_body),
                 leadingContent = {
@@ -74,15 +315,236 @@ fun SettingsScreen(
                     )
                 },
             )
+            LibroraSegmentedRow(
+                index = 2,
+                count = 4,
+                headline = stringResource(R.string.settings_sources_row),
+                onClick = { showSources = true },
+            )
+            LibroraSegmentedRow(
+                index = 3,
+                count = 4,
+                headline = stringResource(R.string.settings_licenses_row),
+                onClick = { showLicenses = true },
+            )
         }
     }
+
+    if (showClearKey) {
+        AlertDialog(
+            onDismissRequest = { showClearKey = false },
+            title = { Text(text = stringResource(R.string.settings_torbox_clear_title)) },
+            text = { Text(text = stringResource(R.string.settings_torbox_clear_body)) },
+            confirmButton = {
+                LibroraDialogTextButton(onClick = {
+                    onClearTorBoxKey()
+                    showClearKey = false
+                }) { Text(text = stringResource(R.string.settings_torbox_clear_confirm)) }
+            },
+            dismissButton = {
+                LibroraDialogTextButton(onClick = { showClearKey = false }) {
+                    Text(text = stringResource(R.string.settings_torbox_clear_cancel))
+                }
+            },
+        )
+    }
+
+    if (showSources) {
+        AlertDialog(
+            onDismissRequest = { showSources = false },
+            title = { Text(text = stringResource(R.string.settings_sources_row)) },
+            text = { Text(text = stringResource(R.string.settings_sources_body)) },
+            confirmButton = {
+                LibroraDialogTextButton(onClick = { showSources = false }) {
+                    Text(text = stringResource(R.string.settings_close))
+                }
+            },
+        )
+    }
+
+    if (showLicenses) {
+        AlertDialog(
+            onDismissRequest = { showLicenses = false },
+            title = { Text(text = stringResource(R.string.settings_licenses_title)) },
+            text = {
+                Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
+                    Text(text = stringResource(R.string.settings_licenses_body))
+                }
+            },
+            confirmButton = {
+                LibroraDialogTextButton(onClick = { showLicenses = false }) {
+                    Text(text = stringResource(R.string.settings_close))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun TorBoxKeyEntry(
+    torBoxKeyMessage: String?,
+    testing: Boolean,
+    onTestAndSave: (String) -> Unit,
+) {
+    var candidate by remember { mutableStateOf("") }
+    var shown by remember { mutableStateOf(false) }
+    OutlinedTextField(
+        value = candidate,
+        onValueChange = { candidate = it },
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(text = stringResource(R.string.settings_torbox_api_key_label)) },
+        visualTransformation = if (shown) VisualTransformation.None else PasswordVisualTransformation(),
+        singleLine = true,
+        trailingIcon = {
+            TextButton(onClick = { shown = !shown }) {
+                Text(
+                    text = stringResource(if (shown) R.string.settings_torbox_hide_key else R.string.settings_torbox_show_key),
+                )
+            }
+        },
+    )
+    if (torBoxKeyMessage != null) {
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = torBoxKeyMessage,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+    Spacer(Modifier.height(12.dp))
+    SettingsActionButton(
+        text = stringResource(if (testing) R.string.settings_torbox_testing else R.string.settings_torbox_test_and_save),
+        enabled = candidate.isNotBlank() && !testing,
+        onClick = { onTestAndSave(candidate) },
+    )
+}
+
+@Composable
+private fun SettingsActionButton(text: String, enabled: Boolean, onClick: () -> Unit) {
+    if (LocalEinkEnabled.current) {
+        Surface(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth().heightIn(min = LibroraDimens.MinTapTarget),
+            shape = MaterialTheme.shapes.small,
+            color = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+        ) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), contentAlignment = Alignment.Center) {
+                Text(text = text, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    } else {
+        Button(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth().heightIn(min = LibroraDimens.MinTapTarget),
+        ) { Text(text = text) }
+    }
+}
+
+@Composable
+private fun SettingsSwitchRow(
+    index: Int,
+    count: Int,
+    headline: String,
+    supporting: String?,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    switchModifier: Modifier = Modifier,
+) {
+    LibroraSegmentedRow(
+        index = index,
+        count = count,
+        headline = headline,
+        supporting = supporting,
+        onClick = if (enabled) ({ onCheckedChange(!checked) }) else null,
+        trailingContent = {
+            LibroraSwitch(
+                checked = checked,
+                onCheckedChange = { if (enabled) onCheckedChange(it) },
+                enabled = enabled,
+                modifier = switchModifier,
+            )
+        },
+    )
+}
+
+@Composable
+private fun SettingsChoiceChip(
+    text: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    if (LocalEinkEnabled.current) {
+        Surface(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = Modifier
+                .heightIn(min = LibroraDimens.MinTapTarget)
+                .semantics {
+                    role = Role.RadioButton
+                    this.selected = selected
+                },
+            shape = MaterialTheme.shapes.small,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.background,
+            contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onBackground,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (selected) {
+                    Icon(imageVector = LibroraIcons.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                }
+                Text(text = text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            }
+        }
+    } else {
+        FilterChip(
+            selected = selected,
+            onClick = onClick,
+            enabled = enabled,
+            label = { Text(text = text, maxLines = 1) },
+            leadingIcon = if (selected) {
+                { Icon(imageVector = LibroraIcons.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+            } else null,
+        )
+    }
+}
+
+@Composable
+private fun SettingsPreviewContent(state: SettingsUiState) {
+    SettingsScreen(
+        state = state,
+        onEinkChange = {},
+        onEinkGrayscaleCoversChange = {},
+        onAppearanceModeChange = {},
+        onDynamicColorChange = {},
+        onDownloadConcurrencyChange = {},
+        onDownloadWifiOnlyChange = {},
+        onPickFolder = {},
+        onTestAndSaveTorBoxKey = {},
+        onClearTorBoxKey = {},
+        onClearCompleted = {},
+        onClearSearchCache = {},
+        onDismissFolderMessage = {},
+        onBack = {},
+    )
 }
 
 @Preview(showBackground = true)
 @Composable
 private fun SettingsPreview() {
     LibroraTheme(eink = false, dynamicColor = false) {
-        SettingsScreen(state = SettingsUiState(einkEnabled = false), onEinkChange = {}, onBack = {})
+        SettingsPreviewContent(SettingsUiState(einkEnabled = false))
     }
 }
 
@@ -90,7 +552,7 @@ private fun SettingsPreview() {
 @Composable
 private fun SettingsDarkPreview() {
     LibroraTheme(eink = false, darkTheme = true, dynamicColor = false) {
-        SettingsScreen(state = SettingsUiState(einkEnabled = false), onEinkChange = {}, onBack = {})
+        SettingsPreviewContent(SettingsUiState(einkEnabled = false))
     }
 }
 
@@ -98,6 +560,6 @@ private fun SettingsDarkPreview() {
 @Composable
 private fun SettingsEinkPreview() {
     LibroraTheme(eink = true) {
-        SettingsScreen(state = SettingsUiState(einkEnabled = true), onEinkChange = {}, onBack = {})
+        SettingsPreviewContent(SettingsUiState(einkEnabled = true))
     }
 }

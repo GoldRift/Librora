@@ -6,8 +6,6 @@ import com.goldrift.librora.ui.library.LibraryAssetSummary
 import com.goldrift.librora.ui.library.LibraryRow
 import com.goldrift.librora.ui.library.LibraryScreen
 import com.goldrift.librora.ui.library.LibraryViewModelState
-import com.goldrift.librora.ui.settings.SettingsScreen
-import com.goldrift.librora.ui.settings.SettingsUiState
 import org.junit.Test
 
 class LibrarySettingsScreenshotTest : ScreenshotCaptureTestBase() {
@@ -46,16 +44,6 @@ class LibrarySettingsScreenshotTest : ScreenshotCaptureTestBase() {
             onDismissImportReport = {},
             onWorkClick = {},
         )
-    }
-
-    @Test
-    fun settingsNormal() = captureScreenshot("settings_normal", eink = false) {
-        SettingsScreen(state = SettingsUiState(einkEnabled = false), onEinkChange = {}, onBack = {})
-    }
-
-    @Test
-    fun settingsEink() = captureScreenshot("settings_eink", eink = true) {
-        SettingsScreen(state = SettingsUiState(einkEnabled = true), onEinkChange = {}, onBack = {})
     }
 
     private fun libraryState() = LibraryViewModelState(

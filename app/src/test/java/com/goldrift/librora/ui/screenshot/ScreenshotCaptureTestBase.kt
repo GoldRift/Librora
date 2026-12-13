@@ -28,10 +28,10 @@ abstract class ScreenshotCaptureTestBase {
     @get:Rule
     val composeRule = createComposeRule()
 
-    protected fun captureScreenshot(name: String, eink: Boolean, content: @Composable () -> Unit) {
+    protected fun captureScreenshot(name: String, eink: Boolean, heightDp: Int = CAPTURE_HEIGHT_DP, content: @Composable () -> Unit) {
         composeRule.setContent {
             LibroraTheme(eink = eink, darkTheme = false, dynamicColor = false) {
-                Box(Modifier.requiredSize(CAPTURE_WIDTH_DP.dp, CAPTURE_HEIGHT_DP.dp)) {
+                Box(Modifier.requiredSize(CAPTURE_WIDTH_DP.dp, heightDp.dp)) {
                     content()
                 }
             }

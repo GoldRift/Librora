@@ -50,6 +50,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -697,6 +699,7 @@ fun LibroraSwitch(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     if (LocalEinkEnabled.current) {
         Surface(
@@ -714,7 +717,7 @@ fun LibroraSwitch(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
-            modifier = modifier,
+            modifier = modifier.semantics { if (!enabled) disabled() },
         ) {
             Text(
                 text = stringResource(if (checked) R.string.eink_toggle_on else R.string.eink_toggle_off),
@@ -727,6 +730,7 @@ fun LibroraSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             modifier = modifier,
+            enabled = enabled,
             thumbContent = {
                 Icon(
                     imageVector = if (checked) LibroraIcons.Check else LibroraIcons.Close,
