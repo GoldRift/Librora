@@ -1013,7 +1013,7 @@ The three current sources run as seed JavaScript extensions (§3.3). TorBox is t
 | Stack | Single module, package-by-feature, Hilt, Room, OkHttp, Jsoup, Coil, DataStore, Navigation Compose, Material3 1.5.0 |
 | Metadata | Source metadata plus optional cached OpenLibrary enrichment |
 | ABB host | Declared in the ABB extension manifest; the baseUrl setting validates against allowedHosts |
-| Backup | Local encrypted export and import; legacy v1 abbBaseUrl imports into the ABB extension baseUrl setting |
+| Backup | Local plain ZIP export and import (formatVersion 1; TorBox key never exported because the exporter takes no key store; modes and merge rules in S10.4); legacy v1 abbBaseUrl imports into the ABB extension baseUrl setting |
 | Source health | Manifest capabilities, source health, extension conformance tests |
 | Credentials | None for Anna's Archive or Z-Library; TorBox API key only |
 | TorBox auth | Authorization Bearer for API calls; token query parameter for requestdl; API key stored encrypted |
@@ -1287,7 +1287,7 @@ Tests: screenshot tests for both themes; a device pass on Boox (Android 11 and 1
 - E-ink: on/off, grayscale covers. No auto-detection. The stored `einkAlwaysOn` flag is wired or deleted here; it must not stay unread.
 - Appearance: light/dark/system, dynamic color (off in e-ink), accent.
 - Updates: check now, automatic daily check, download and install; latest.json is the stable channel.
-- Backup: export encrypted, import, include or exclude files.
+- Backup: plain ZIP export and import (formatVersion 1), modes METADATA_ONLY, FILES_ONLY or BOTH (default METADATA_ONLY; merge rules in S10.4).
 - About: version, licenses, source credits, legal notice.
 - Advanced: timeouts, retry counts, redacted logs, clear search cache.
 
@@ -1332,7 +1332,7 @@ Update UI:
 ### 3.13 Security and privacy
 
 - Only the TorBox API key is stored; encrypt it with Tink or Android Keystore AES-GCM.
-- Set android:allowBackup="false" for every API level, not just dataExtractionRules on 31+. The independent in-app encrypted export is the only backup path.
+- Set android:allowBackup="false" for every API level, not just dataExtractionRules on 31+. The independent in-app plain ZIP export is the only backup path.
 - Never log the API key, cookies, Authorization headers, presigned requestdl URLs or any URL containing token or key. Treat a presigned URL as a secret even when the literal word token is absent.
 - Apply the same redaction before persisting: AssetSource.sourceUrl holds only the page URL, DownloadJob.errorMessage is scrubbed, and backup/log export runs the same filter.
 - Clear the WebView cookie jar after a challenge solve; do not rely on the app's cookie store as storage. A test must prove a simulated failure leaves no token or presigned URL in Room or in an export.
@@ -1341,7 +1341,7 @@ Update UI:
 - SSRF guard: allowlist hosts from the extension manifest; refuse redirects to other hosts; never fetch an arbitrary user URL.
 - Sanitize filenames; when v2 adds zip extraction, guard it against zip-slip.
 - WebView only for challenge pages, never for arbitrary browsing.
-- Encrypted backup: AES-GCM with a user passphrase, PBKDF2-HMAC-SHA256 with at least 600,000 iterations, and a container carrying format version, salt, 12-byte IV, AAD and GCM tag. Restore by contentKey with explicit conflict rules; files are excluded by default, and the TorBox API key is never included.
+- Backup container: a plain ZIP container (metadata.json formatVersion 1) readable with any ZIP tool. The TorBox API key is never exported because the exporter takes no key store, so the exclusion is structural. Export modes are METADATA_ONLY (default), FILES_ONLY and BOTH; restore merges by contentKey under the S10.4 rules.
 - Legal notice on first run: no content is hosted, sources are third-party, the user is responsible for what they download and for local law.
 
 ### 3.14 Rate limiting
