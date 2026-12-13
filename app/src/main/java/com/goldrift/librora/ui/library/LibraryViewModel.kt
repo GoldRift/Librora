@@ -22,6 +22,7 @@ import com.goldrift.librora.data.download.DownloadMimeTypes
 import com.goldrift.librora.data.download.LibraryFileActions
 import com.goldrift.librora.data.download.StorageFolder
 import com.goldrift.librora.data.settings.LibroraSettings
+import com.goldrift.librora.data.sources.SourceLabelProvider
 import com.goldrift.librora.domain.library.DeleteFromLibrary
 import com.goldrift.librora.domain.library.FolderClaim
 import com.goldrift.librora.domain.library.LibraryImport
@@ -95,6 +96,7 @@ class LibraryViewModel @Inject constructor(
     private val coverStore: CoverStore,
     private val importer: LibraryImport,
     private val folderClaim: FolderClaim,
+    private val labelProvider: SourceLabelProvider,
     settings: LibroraSettings,
 ) : ViewModel() {
 
@@ -218,7 +220,7 @@ class LibraryViewModel @Inject constructor(
                     localState = asset.localState,
                     statusText = libraryAssetStatusText(asset.localState),
                     sizeBytes = asset.sizeBytes,
-                    sourceLabels = sources.map { it.sourceId.value },
+                    sourceLabels = sources.map { labelProvider.nameFor(it.sourceId) ?: it.sourceId.value },
                     canOpenShare = canOpenShareByAsset[asset.id] == true,
                     magnetUri = if (asset.localState == LocalState.REMOTE && asset.canonicalHashType == HashType.BTIH) {
                         asset.canonicalHashValue?.let { MagnetUri.btih(it, work.title) }

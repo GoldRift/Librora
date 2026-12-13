@@ -20,6 +20,7 @@ data class SearchUiState(
     val query: String = "",
     val availableSources: List<SourceId> = emptyList(),
     val selectedSources: Set<SourceId> = emptySet(),
+    val sourceLabels: Map<SourceId, String> = emptyMap(),
     val mediaTypes: Set<MediaType> = emptySet(),
     val results: List<SearchResult> = emptyList(),
     val statuses: Map<SourceId, SourceSearchStatus> = emptyMap(),
@@ -31,6 +32,9 @@ data class SearchUiState(
     val einkGrayscaleCovers: Boolean = true,
     val updateBadgeVisible: Boolean = false,
 )
+
+/** Manifest name when the view model resolved one, else the literal id (uninstalled/removed source). */
+fun Map<SourceId, String>.labelFor(sourceId: SourceId): String = this[sourceId] ?: sourceId.value
 
 sealed interface SearchDetailUiState {
     data class Loading(val result: SearchResult) : SearchDetailUiState

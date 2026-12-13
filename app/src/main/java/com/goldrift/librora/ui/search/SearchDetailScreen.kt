@@ -19,6 +19,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.goldrift.librora.R
+import com.goldrift.librora.core.model.SourceId
 import com.goldrift.librora.core.design.LocalEinkEnabled
 import com.goldrift.librora.core.design.LibroraButton
 import com.goldrift.librora.core.design.LibroraOutlinedButton
@@ -43,6 +44,7 @@ fun SearchDetailRoute(
 
     SearchDetailScreen(
         detail = state.detail,
+        sourceLabels = state.sourceLabels,
         notice = state.notice,
         einkGrayscaleCovers = state.einkGrayscaleCovers,
         onBack = onBack,
@@ -67,6 +69,7 @@ fun SearchDetailRoute(
 @Composable
 fun SearchDetailScreen(
     detail: SearchDetailUiState?,
+    sourceLabels: Map<SourceId, String> = emptyMap(),
     notice: SearchNotice?,
     einkGrayscaleCovers: Boolean,
     onBack: () -> Unit,
@@ -197,7 +200,7 @@ fun SearchDetailScreen(
                 LibroraSectionHeader(title = stringResource(R.string.search_sources_header))
                 ready.result.occurrences.forEach { occurrence ->
                     val line = sourceItemDetailLine(occurrence.item)
-                    val label = sourceLabel(occurrence.item.sourceId)
+                    val label = sourceLabels.labelFor(occurrence.item.sourceId)
                     Text(
                         text = if (line.isNotEmpty()) "$label · $line" else label,
                         style = MaterialTheme.typography.bodyMedium,

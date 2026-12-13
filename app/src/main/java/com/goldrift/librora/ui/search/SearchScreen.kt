@@ -391,6 +391,7 @@ private fun SearchLazyContent(
                     SourceChips(
                         sources = state.availableSources,
                         selected = state.selectedSources,
+                        sourceLabels = state.sourceLabels,
                         onToggle = onToggleSource,
                         eink = eink,
                     )
@@ -408,6 +409,7 @@ private fun SearchLazyContent(
             item(key = "statuses") {
                 SourceStatusStrip(
                     statuses = state.statuses,
+                    sourceLabels = state.sourceLabels,
                     onRetry = onRetrySource,
                     eink = eink,
                 )
@@ -474,6 +476,7 @@ private fun SearchLazyContent(
         ) { result ->
             ResultEntry(
                 result = result,
+                sourceLabels = state.sourceLabels,
                 eink = eink,
                 onAdd = { onAddResult(result) },
                 onClick = { onResultClick(result.contentKey.value) },
@@ -718,6 +721,7 @@ private fun MediaScopeGroup(
 private fun SourceChips(
     sources: List<SourceId>,
     selected: Set<SourceId>,
+    sourceLabels: Map<SourceId, String>,
     onToggle: (SourceId) -> Unit,
     eink: Boolean,
 ) {
@@ -729,7 +733,7 @@ private fun SourceChips(
     ) {
         sources.forEach { sourceId ->
             SourceChip(
-                sourceId = sourceId,
+                label = sourceLabels.labelFor(sourceId),
                 selected = sourceId in selected,
                 onClick = { onToggle(sourceId) },
                 eink = eink,
@@ -740,7 +744,7 @@ private fun SourceChips(
 
 @Composable
 private fun SourceChip(
-    sourceId: SourceId,
+    label: String,
     selected: Boolean,
     onClick: () -> Unit,
     eink: Boolean,
@@ -781,14 +785,14 @@ private fun SourceChip(
                     )
                     Spacer(Modifier.width(6.dp))
                 }
-                Text(text = sourceLabel(sourceId), style = MaterialTheme.typography.labelLarge)
+                Text(text = label, style = MaterialTheme.typography.labelLarge)
             }
         }
     } else {
         FilterChip(
             selected = selected,
             onClick = onClick,
-            label = { Text(text = sourceLabel(sourceId)) },
+            label = { Text(text = label) },
             leadingIcon = if (selected) {
                 {
                     Icon(
@@ -807,6 +811,7 @@ private fun SourceChip(
 @Composable
 private fun SourceStatusStrip(
     statuses: Map<SourceId, SourceSearchStatus>,
+    sourceLabels: Map<SourceId, String>,
     onRetry: (SourceId) -> Unit,
     eink: Boolean,
 ) {
@@ -819,7 +824,7 @@ private fun SourceStatusStrip(
     ) {
         statuses.forEach { (sourceId, status) ->
             SourceStatusPill(
-                sourceId = sourceId,
+                label = sourceLabels.labelFor(sourceId),
                 status = status,
                 onRetry = { onRetry(sourceId) },
                 eink = eink,
@@ -830,7 +835,7 @@ private fun SourceStatusStrip(
 
 @Composable
 private fun SourceStatusPill(
-    sourceId: SourceId,
+    label: String,
     status: SourceSearchStatus,
     onRetry: () -> Unit,
     eink: Boolean,
@@ -850,11 +855,11 @@ private fun SourceStatusPill(
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     val label = if (failed) {
-        "${sourceLabel(sourceId)} · ${statusLabel(status)} · ${stringResource(R.string.search_retry)}"
+        "$label · ${statusLabel(status)} · ${stringResource(R.string.search_retry)}"
     } else if (status == SourceSearchStatus.Done) {
-        sourceLabel(sourceId)
+        label
     } else {
-        "${sourceLabel(sourceId)} · ${statusLabel(status)}"
+        "$label · ${statusLabel(status)}"
     }
 
     val content: @Composable () -> Unit = {
@@ -962,16 +967,6 @@ private fun mediaTypesOf(index: Int): Set<MediaType> = when (index) {
 }
 
 @Composable
-internal fun sourceLabel(sourceId: SourceId): String = when (sourceId) {
-    SourceId.ANNAS -> stringResource(R.string.search_source_annas)
-    SourceId.LIBGEN -> stringResource(R.string.search_source_libgen)
-    SourceId.ZLIBRARY -> stringResource(R.string.search_source_zlibrary)
-    SourceId.WELIB -> stringResource(R.string.search_source_welib)
-    SourceId.ABB -> stringResource(R.string.search_source_abb)
-    else -> sourceId.value
-}
-
-@Composable
 private fun statusLabel(status: SourceSearchStatus): String = when (status) {
     SourceSearchStatus.Searching -> stringResource(R.string.search_status_searching)
     SourceSearchStatus.Degraded -> stringResource(R.string.search_status_degraded)
@@ -992,6 +987,7 @@ private fun failureLabel(reason: SourceFailureReason): String = when (reason) {
 @Composable
 private fun ResultEntry(
     result: SearchResult,
+    sourceLabels: Map<SourceId, String>,
     eink: Boolean,
     onAdd: () -> Unit,
     onClick: () -> Unit,
@@ -999,7 +995,7 @@ private fun ResultEntry(
     val primary = result.primary.item
     val alsoOn = result.occurrences
         .filterNot { it.isPrimary }
-        .map { sourceLabel(it.item.sourceId) }
+        .map { sourceLabels.labelFor(it.item.sourceId) }
     val isAudiobook = primary.mediaType == MediaType.AUDIOBOOK
     val details = sourceItemDetailLine(primary)
 
@@ -1087,7 +1083,7 @@ private fun ResultEntry(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ProvenanceBadge(text = sourceLabel(primary.sourceId), eink = eink)
+                    ProvenanceBadge(text = sourceLabels.labelFor(primary.sourceId), eink = eink)
                     if (alsoOn.isNotEmpty()) {
                         Text(
                             text = stringResource(R.string.search_also_on),

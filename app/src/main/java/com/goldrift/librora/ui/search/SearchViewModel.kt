@@ -12,6 +12,7 @@ import com.goldrift.librora.data.download.DownloadServiceStarter
 import com.goldrift.librora.data.download.StorageFolder
 import com.goldrift.librora.data.settings.LibroraSettings
 import com.goldrift.librora.data.sources.SearchFilters
+import com.goldrift.librora.data.sources.SourceLabelProvider
 import com.goldrift.librora.data.sources.SourceRegistry
 import com.goldrift.librora.data.sources.SourceResult
 import com.goldrift.librora.domain.library.AddOutcome
@@ -47,6 +48,7 @@ class SearchViewModel @Inject constructor(
     private val starter: DownloadServiceStarter,
     private val folder: StorageFolder,
     private val coverStore: CoverStore,
+    private val labelProvider: SourceLabelProvider,
     settings: LibroraSettings,
     updateChecker: UpdateChecker,
 ) : ViewModel() {
@@ -55,7 +57,11 @@ class SearchViewModel @Inject constructor(
 
     private val _state = MutableStateFlow(
         // A full chip row means "all sources", so the selection starts full and a tap removes one.
-        SearchUiState(availableSources = availableSources, selectedSources = availableSources.toSet()),
+        SearchUiState(
+            availableSources = availableSources,
+            selectedSources = availableSources.toSet(),
+            sourceLabels = labelsFor(availableSources),
+        ),
     )
     val state: StateFlow<SearchUiState> = _state.asStateFlow()
 
@@ -169,6 +175,8 @@ class SearchViewModel @Inject constructor(
                         storedCoverUri = storedCoverUri,
                         magnetUri = magnetUri,
                     ),
+                ).withLabels(
+                    result.occurrences.map { it.item.sourceId } + displayedItem.sourceId,
                 )
             }
         }
@@ -207,6 +215,12 @@ class SearchViewModel @Inject constructor(
      * update over a newer one. [completedPage] is the page the search owns the pagination cursor for;
      * a retry passes null because rerunning one source must not move that cursor.
      */
+    private fun labelsFor(ids: Collection<SourceId>): Map<SourceId, String> =
+        ids.associateWith { labelProvider.nameFor(it) ?: it.value }
+
+    private fun SearchUiState.withLabels(ids: Collection<SourceId>): SearchUiState =
+        copy(sourceLabels = sourceLabels + labelsFor(ids))
+
     private fun launchSearch(
         request: SearchRequest,
         page: Int,
@@ -231,7 +245,10 @@ class SearchViewModel @Inject constructor(
         searchJob = viewModelScope.launch {
             pipeline.search(request, page = page, only = only, seed = seed).collect { update ->
                 when (update) {
-                    is SearchUpdate.Results -> _state.update { it.copy(results = update.results) }
+                    is SearchUpdate.Results -> _state.update {
+                        it.copy(results = update.results)
+                            .withLabels(update.results.flatMap { r -> r.occurrences.map { o -> o.item.sourceId } })
+                    }
                     is SearchUpdate.SourceStatus -> _state.update { current ->
                         // A degraded source also reports Done, so its status sticks.
                         val staysDegraded = update.status == SourceSearchStatus.Done &&
@@ -240,6 +257,7 @@ class SearchViewModel @Inject constructor(
                             current
                         } else {
                             current.copy(statuses = current.statuses + (update.sourceId to update.status))
+                                .withLabels(listOf(update.sourceId))
                         }
                     }
 

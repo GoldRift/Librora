@@ -36,6 +36,7 @@ import com.goldrift.librora.data.download.CoverStore
 import com.goldrift.librora.data.download.LibraryFileActions
 import com.goldrift.librora.data.download.NetworkPolicy
 import com.goldrift.librora.data.settings.LibroraSettings
+import com.goldrift.librora.data.sources.SourceLabelProvider
 import com.goldrift.librora.domain.library.DeleteFromLibrary
 import com.goldrift.librora.domain.library.FolderClaim
 import com.goldrift.librora.domain.library.ImportOutcome
@@ -325,6 +326,36 @@ class LibraryViewModelTest {
         val ready = detail.assets.single { it.assetId == "a-ready" }
         assertNull(ready.magnetUri)
         assertFalse(ready.showInDownloads)
+    }
+
+    @Test
+    fun detailSourceLabelsUseManifestNameAndFallBackToIdValue() = runBlocking {
+        seedWork("w-labels", "Dune", createdAt = 100L)
+        seedAsset(
+            "a-labels", "w-labels", MediaType.EBOOK,
+            hashType = HashType.MD5, hashValue = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            localState = LocalState.REMOTE,
+        )
+        database.assetSourceDao().insert(
+            AssetSource(
+                id = "src-abb", assetId = "a-labels", sourceId = SourceId.ABB,
+                sourceRef = "abb-ref", hashType = HashType.MD5, hashValue = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                firstSeenAt = VM_NOW, lastSeenAt = VM_NOW, isPrimary = true,
+            ),
+        )
+        database.assetSourceDao().insert(
+            AssetSource(
+                id = "src-libgen", assetId = "a-labels", sourceId = SourceId.LIBGEN,
+                sourceRef = "libgen-ref", hashType = HashType.MD5, hashValue = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                firstSeenAt = VM_NOW + 1, lastSeenAt = VM_NOW + 1, isPrimary = false,
+            ),
+        )
+
+        val vm = viewModel(labelProvider = SourceLabelProvider { id -> if (id == SourceId.ABB) "AudiobookBay" else null })
+        vm.setWork("w-labels")
+        val detail = withTimeout(5_000) { vm.detail.first { it.readyDetail()?.workId == "w-labels" } }.readyDetail()!!
+
+        assertEquals(listOf("AudiobookBay", "LIBGEN"), detail.assets.single().sourceLabels)
     }
 
     @Test
@@ -711,6 +742,7 @@ class LibraryViewModelTest {
     private fun viewModel(
         fakeImport: LibraryImport = FakeLibraryImport(emptyMap()),
         fakeFolderClaim: FolderClaim = FakeFolderClaim(emptyList(), emptyMap()),
+        labelProvider: SourceLabelProvider = SourceLabelProvider { null },
     ): LibraryViewModel {
         val writer = FakeDocumentWriter()
         return LibraryViewModel(
@@ -724,6 +756,7 @@ class LibraryViewModelTest {
             coverStore = coverStore,
             importer = fakeImport,
             folderClaim = fakeFolderClaim,
+            labelProvider = labelProvider,
             settings = settings,
         )
     }

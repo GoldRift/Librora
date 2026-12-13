@@ -19,4 +19,9 @@ object SourceModule {
         zlibrary: ZLibrarySourceAdapter,
         abb: AbbSourceAdapter,
     ): List<@JvmSuppressWildcards SourceAdapter> = listOf(libgen, zlibrary, abb)
+
+    @Provides
+    @Singleton
+    fun provideSourceLabelProvider(registry: SourceRegistry): SourceLabelProvider =
+        RegistrySourceLabelProvider(registry)
 }

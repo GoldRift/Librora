@@ -22,6 +22,7 @@ import com.goldrift.librora.data.settings.LibroraSettings
 import com.goldrift.librora.data.sources.SearchFilters
 import com.goldrift.librora.data.sources.SourceAdapter
 import com.goldrift.librora.data.sources.SourceResult
+import com.goldrift.librora.data.sources.SourceLabelProvider
 import com.goldrift.librora.data.sources.SourceSearchRequest
 import com.goldrift.librora.data.download.DownloadServiceStarter
 import com.goldrift.librora.data.download.FakeStorageFolder
@@ -696,6 +697,27 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun sourceLabelsUseManifestNameAndFallBackToIdValue() = runTest(dispatcher) {
+        val fixtureId = SourceId("com.example.books")
+        val manifestNames = mapOf(fixtureId to "Fixture Books")
+        val fixture = Fixture(
+            FakeSearchAdapter(SourceId.LIBGEN) { SourceResult.Success(listOf(md5Item(SourceId.LIBGEN, DUNE_MD5)), 1) },
+            FakeSearchAdapter(fixtureId) { SourceResult.Success(listOf(md5Item(fixtureId, MESSIAH_MD5, sourceRef = "book-101", title = "Dune Messiah")), 1) },
+            labelProvider = SourceLabelProvider { manifestNames[it] },
+        )
+
+        assertEquals("Fixture Books", fixture.state().sourceLabels[fixtureId])
+        assertEquals("LIBGEN", fixture.state().sourceLabels[SourceId.LIBGEN])
+
+        fixture.viewModel.onQueryChange("dune")
+        fixture.viewModel.submit()
+        advanceUntilIdle()
+
+        assertEquals("Fixture Books", fixture.state().sourceLabels[fixtureId])
+        assertEquals("LIBGEN", fixture.state().sourceLabels[SourceId.LIBGEN])
+    }
+
+    @Test
     fun updateBadgeHiddenWithoutPendingManifest() = runTest(dispatcher) {
         val fixture = Fixture(FakeSearchAdapter(SourceId.LIBGEN) { SourceResult.Empty })
         advanceUntilIdle()
@@ -732,6 +754,7 @@ class SearchViewModelTest {
         vararg adapters: SourceAdapter,
         val library: FakeLibraryAdd = FakeLibraryAdd(),
         folderAccessible: Boolean = false,
+        val labelProvider: SourceLabelProvider = SourceLabelProvider { null },
         val coverStore: FakeCoverStore = FakeCoverStore(),
         val settings: LibroraSettings = LibroraSettings(FakePreferencesDataStore()),
     ) {
@@ -756,6 +779,7 @@ class SearchViewModelTest {
             starter = starter,
             folder = folder,
             coverStore = coverStore,
+            labelProvider = labelProvider,
             settings = settings,
             updateChecker = UpdateChecker(
                 settings,

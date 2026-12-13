@@ -34,11 +34,6 @@
     <string name="search_no_results">No results</string>
     <string name="search_no_results_hint">Try a different title, author, or source filter.</string>
     <string name="search_sources_header">Sources</string>
-    <string name="search_source_libgen">LibGen</string>
-    <string name="search_source_zlibrary">Z-Library</string>
-    <string name="search_source_abb">AudiobookBay</string>
-    <string name="search_source_annas">Anna\'s Archive</string>
-    <string name="search_source_welib">WeLib</string>
     <string name="search_status_header">Source status</string>
     <string name="search_status_searching">Searching</string>
     <string name="search_status_done">Done</string>
