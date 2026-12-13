@@ -21,6 +21,7 @@ class OkHttpUpdaterTransport(
 
     override suspend fun fetch(url: String): UpdaterFetch = withContext(Dispatchers.IO) {
         var current = url.toHttpUrlOrNull() ?: throw IOException("Invalid updater URL")
+        if (!current.isHttps) throw IOException("Invalid updater URL")
         val visited = mutableSetOf<String>()
         var redirects = 0
         var fetched: UpdaterFetch? = null
