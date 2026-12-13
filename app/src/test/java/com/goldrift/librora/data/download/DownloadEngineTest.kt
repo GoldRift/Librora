@@ -385,6 +385,7 @@ class DownloadEngineTest {
         val outcome = engine(transport, writer).download(downloadRequest(expectedSize = 35L))
 
         assertEquals("DOWNLOAD_COMMIT_FAILED", (outcome as DownloadOutcome.Failed).job.errorCode)
+        assertEquals("The download could not be saved to the library.", job(JOB_ID).errorMessage)
         assertEquals(listOf(DOC_URI), writer.deleted)
         assertTrue(partFile().exists())
         val asset = database.assetDao().getById(ASSET_ID)!!
