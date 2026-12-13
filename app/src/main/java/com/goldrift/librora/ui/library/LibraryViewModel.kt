@@ -218,7 +218,7 @@ class LibraryViewModel @Inject constructor(
                     localState = asset.localState,
                     statusText = libraryAssetStatusText(asset.localState),
                     sizeBytes = asset.sizeBytes,
-                    sourceLabels = sources.map { it.sourceId.storageValue },
+                    sourceLabels = sources.map { it.sourceId.value },
                     canOpenShare = canOpenShareByAsset[asset.id] == true,
                     magnetUri = if (asset.localState == LocalState.REMOTE && asset.canonicalHashType == HashType.BTIH) {
                         asset.canonicalHashValue?.let { MagnetUri.btih(it, work.title) }

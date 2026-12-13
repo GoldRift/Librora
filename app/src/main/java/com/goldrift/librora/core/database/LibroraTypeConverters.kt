@@ -35,10 +35,10 @@ class LibroraTypeConverters {
     fun stringToLocalState(value: String): LocalState = LocalState.fromStorageValue(value)
 
     @TypeConverter
-    fun sourceIdToString(value: SourceId): String = value.storageValue
+    fun sourceIdToString(value: SourceId): String = value.value
 
     @TypeConverter
-    fun stringToSourceId(value: String): SourceId = SourceId.fromStorageValue(value)
+    fun stringToSourceId(value: String): SourceId = SourceId(value)
 
     @TypeConverter
     fun downloadKindToString(value: DownloadKind): String = value.storageValue

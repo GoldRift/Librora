@@ -46,7 +46,7 @@ class SourceStateRepositoryTest {
         val all = repository.getAll()
         val observed = repository.observeAll().first()
 
-        val expectedSources = SourceId.entries.toList()
+        val expectedSources = listOf(SourceId.LIBGEN, SourceId.ZLIBRARY, SourceId.ABB)
         assertEquals(expectedSources, all.map { it.sourceId })
         assertEquals(expectedSources, observed.map { it.sourceId })
         assertTrue(all.all { it.enabled })

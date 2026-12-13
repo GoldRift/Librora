@@ -60,7 +60,9 @@ class SourceStateRepository @Inject constructor(
 
     private fun withDefaults(stored: List<SourceState>): List<SourceState> {
         val bySource = stored.associateBy { it.sourceId }
-        return SourceId.entries.map { sourceId -> bySource[sourceId] ?: defaultState(sourceId) }
+        val seeds = SourceId.SEED_IDS.map { sourceId -> bySource[sourceId] ?: defaultState(sourceId) }
+        val extras = stored.filter { it.sourceId !in SourceId.SEED_IDS }.sortedBy { it.sourceId.value }
+        return seeds + extras
     }
 
     private fun defaultState(sourceId: SourceId) = SourceState(

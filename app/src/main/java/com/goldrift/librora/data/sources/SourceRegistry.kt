@@ -17,16 +17,14 @@ class SourceRegistry @Inject constructor(
         bySourceId = adapters.associateBy { it.sourceId }
     }
 
-    fun all(): List<SourceAdapter> = SourceId.entries.mapNotNull(bySourceId::get)
+    fun all(): List<SourceAdapter> =
+        SourceId.SEED_IDS.mapNotNull(bySourceId::get) +
+            bySourceId.values.filter { it.sourceId !in SourceId.SEED_IDS }.sortedBy { it.sourceId.value }
 
     fun find(sourceId: SourceId): SourceAdapter? = bySourceId[sourceId]
 
     suspend fun enabled(): List<SourceAdapter> {
-        val enabledIds = sourceStateRepository.getAll()
-            .asSequence()
-            .filter { it.enabled }
-            .map { it.sourceId }
-            .toSet()
-        return all().filter { it.sourceId in enabledIds }
+        val states = sourceStateRepository.getAll().associateBy { it.sourceId }
+        return all().filter { states[it.sourceId]?.enabled ?: true }
     }
 }

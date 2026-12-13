@@ -48,12 +48,12 @@ interface SourceAdapter {
      * adapters that do not support this refuse.
      */
     suspend fun resolveDownload(target: SourceResolutionTarget): SourceResult =
-        SourceResult.Refused("${sourceId.name} does not resolve downloads")
+        SourceResult.Refused("${sourceId.value} does not resolve downloads")
 
     /**
      * Resolves [target] to an info hash and a magnet URI. The caller builds the torrent with TorBox.
      * Failures use the [SourceResult] taxonomy and adapters that do not support this refuse.
      */
     suspend fun resolveTorrent(target: SourceResolutionTarget): SourceResult =
-        SourceResult.Refused("${sourceId.name} does not resolve torrents")
+        SourceResult.Refused("${sourceId.value} does not resolve torrents")
 }

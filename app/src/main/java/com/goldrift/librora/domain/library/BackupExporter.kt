@@ -225,7 +225,7 @@ class BackupExporter(
             val obj = JsonObject()
             obj.addProperty("id", source.id)
             obj.addProperty("assetId", source.assetId)
-            obj.addProperty("sourceId", source.sourceId.storageValue)
+            obj.addProperty("sourceId", source.sourceId.value)
             obj.redacted("sourceRef", source.sourceRef)
             obj.addProperty("hashType", source.hashType.storageValue)
             obj.addProperty("firstSeenAt", source.firstSeenAt)
@@ -258,7 +258,7 @@ class BackupExporter(
         val statesArray = JsonArray()
         for (state in sourceStates) {
             val obj = JsonObject()
-            obj.addProperty("sourceId", state.sourceId.storageValue)
+            obj.addProperty("sourceId", state.sourceId.value)
             obj.addProperty("enabled", state.enabled)
             obj.redacted("health", state.health)
             obj.redacted("lastError", state.lastError)

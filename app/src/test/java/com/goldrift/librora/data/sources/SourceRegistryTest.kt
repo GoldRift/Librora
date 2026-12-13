@@ -32,7 +32,7 @@ class SourceRegistryTest {
         assertSame(libgen, registry.find(SourceId.LIBGEN))
         assertSame(annas, registry.find(SourceId.ANNAS))
         assertNull(registry.find(SourceId.WELIB))
-        assertEquals(listOf(annas, libgen), registry.all())
+        assertEquals(listOf(libgen, annas), registry.all())
     }
 
     @Test
@@ -71,7 +71,7 @@ class SourceRegistryTest {
         val libgen = FakeAdapter(SourceId.LIBGEN)
         val registry = SourceRegistry(setOf(annas, libgen), repository())
 
-        assertEquals(listOf(annas, libgen), registry.enabled())
+        assertEquals(listOf(libgen, annas), registry.enabled())
     }
 
     @Test
@@ -122,8 +122,8 @@ class SourceRegistryTest {
 
         override suspend fun getById(sourceId: SourceId): SourceState? = rows[sourceId]
 
-        override suspend fun getAll(): List<SourceState> = rows.values.sortedBy { it.sourceId }
+        override suspend fun getAll(): List<SourceState> = rows.values.sortedBy { it.sourceId.value }
 
-        override fun observeAll(): Flow<List<SourceState>> = flowOf(rows.values.sortedBy { it.sourceId })
+        override fun observeAll(): Flow<List<SourceState>> = flowOf(rows.values.sortedBy { it.sourceId.value })
     }
 }

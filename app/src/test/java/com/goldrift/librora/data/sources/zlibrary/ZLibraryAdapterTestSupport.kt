@@ -112,9 +112,9 @@ internal class InMemorySourceStateDao(initial: List<SourceState> = emptyList()) 
 
     override suspend fun getById(sourceId: SourceId): SourceState? = rows[sourceId]
 
-    override suspend fun getAll(): List<SourceState> = rows.values.sortedBy { it.sourceId }
+    override suspend fun getAll(): List<SourceState> = rows.values.sortedBy { it.sourceId.value }
 
-    override fun observeAll(): Flow<List<SourceState>> = flowOf(rows.values.sortedBy { it.sourceId })
+    override fun observeAll(): Flow<List<SourceState>> = flowOf(rows.values.sortedBy { it.sourceId.value })
 }
 
 private val PUBLIC_ADDRESS: InetAddress = InetAddress.getByName("93.184.216.34")

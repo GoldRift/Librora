@@ -52,6 +52,17 @@ class ContentKeyTest {
     }
 
     @Test
+    fun provisionalKeyWithUnknownValidSourceRoundTrips() {
+        val id = SourceId("com.example.fixture")
+        val key = ContentKey.provisional(MediaType.EBOOK, id, "ref-1")
+
+        assertEquals("EBOOK:SOURCE:com.example.fixture:ref-1", key.value)
+        val parsed = ContentKey.parse("EBOOK:SOURCE:com.example.fixture:ref-1") as ContentKey.Provisional
+        assertEquals(key, parsed)
+        assertEquals(id, parsed.source)
+    }
+
+    @Test
     fun ebookAndAudiobookNeverShareAKeyForTheSameHash() {
         val md5 = "d41d8cd98f00b204e9800998ecf8427e"
 
@@ -77,7 +88,6 @@ class ContentKeyTest {
             "EBOOK:BTIH:0123456789abcdef0123456789abcdef01234567:789:extra",
             "EBOOK:SOURCE:ZLIBRARY",
             "EBOOK:SOURCE:ZLIBRARY:",
-            "EBOOK:SOURCE:BOGUS:12345",
             "BOOK:MD5:d41d8cd98f00b204e9800998ecf8427e",
             "EBOOK:SHA1:d41d8cd98f00b204e9800998ecf8427e",
             "ebook:MD5:d41d8cd98f00b204e9800998ecf8427e",

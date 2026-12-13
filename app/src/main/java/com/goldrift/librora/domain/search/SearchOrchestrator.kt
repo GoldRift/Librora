@@ -112,7 +112,7 @@ class SearchOrchestrator(
                 SearchEvent.SourceFailed(
                     sourceId,
                     SourceFailureReason.Error(
-                        IllegalStateException("${sourceId.name} resolved a download during a search"),
+                        IllegalStateException("${sourceId.value} resolved a download during a search"),
                     ),
                 ),
             )

@@ -123,9 +123,9 @@ internal class FakeSourceStateDao(initial: List<SourceState>) : SourceStateDao {
 
     override suspend fun getById(sourceId: SourceId): SourceState? = rows[sourceId]
 
-    override suspend fun getAll(): List<SourceState> = rows.values.sortedBy { it.sourceId }
+    override suspend fun getAll(): List<SourceState> = rows.values.sortedBy { it.sourceId.value }
 
-    override fun observeAll(): Flow<List<SourceState>> = flowOf(rows.values.sortedBy { it.sourceId })
+    override fun observeAll(): Flow<List<SourceState>> = flowOf(rows.values.sortedBy { it.sourceId.value })
 }
 
 /** Drives time by hand so expiry is proven from the injected clock instead of a real wait. */

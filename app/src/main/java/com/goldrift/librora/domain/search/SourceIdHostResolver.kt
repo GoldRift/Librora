@@ -21,5 +21,6 @@ class SourceIdHostResolver @Inject constructor() : SearchHostResolver {
         SourceId.ZLIBRARY -> "z-library"
         SourceId.WELIB -> "welib"
         SourceId.ABB -> "audiobookbay"
+        else -> adapter.sourceId.value
     }
 }

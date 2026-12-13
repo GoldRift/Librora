@@ -968,6 +968,7 @@ internal fun sourceLabel(sourceId: SourceId): String = when (sourceId) {
     SourceId.ZLIBRARY -> stringResource(R.string.search_source_zlibrary)
     SourceId.WELIB -> stringResource(R.string.search_source_welib)
     SourceId.ABB -> stringResource(R.string.search_source_abb)
+    else -> sourceId.value
 }
 
 @Composable
@@ -1310,7 +1311,7 @@ private fun refusalText(reason: DownloadRefusal): String = when (reason) {
 
 private fun previewItem(sourceId: SourceId): SourceItem = SourceItem(
     sourceId = sourceId,
-    sourceRef = "preview-${sourceId.name}",
+    sourceRef = "preview-${sourceId.value}",
     sourceUrl = "https://example.invalid/dune",
     title = "Dune",
     author = "Frank Herbert",

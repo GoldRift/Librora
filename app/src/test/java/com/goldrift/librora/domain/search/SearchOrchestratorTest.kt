@@ -31,7 +31,7 @@ import org.junit.Test
 class SearchOrchestratorTest {
     @Test
     fun fastSourceItemsReachTheCollectorWhileASlowSourceRuns() = runTest {
-        // ANNAS comes first in SourceId.entries, which is the order the fan-out starts sources in,
+        // ANNAS is registered before LIBGEN, which is the order the fan-out starts sources in,
         // so a serialised fan-out would run the slow source to completion before the fast one.
         val slowItems = listOf(searchItem(SourceId.ANNAS, "Dune Messiah"))
         val slow = FakeSearchAdapter(SourceId.ANNAS) {
@@ -112,7 +112,7 @@ class SearchOrchestratorTest {
         val release = CompletableDeferred<Unit>()
         val inFlight = AtomicInteger()
         val peak = AtomicInteger()
-        val adapters = SourceId.entries.map { sourceId ->
+        val adapters = listOf(SourceId.ANNAS, SourceId.LIBGEN, SourceId.ZLIBRARY, SourceId.WELIB, SourceId.ABB).map { sourceId ->
             FakeSearchAdapter(sourceId) {
                 peak.updateAndGet { maxOf(it, inFlight.incrementAndGet()) }
                 release.await()

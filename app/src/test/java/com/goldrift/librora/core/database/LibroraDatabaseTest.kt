@@ -48,7 +48,7 @@ class LibroraDatabaseTest {
         val job = downloadJob()
         val tag = Tag(id = "tag-1", name = "Favorites")
         val sourceState = SourceState(
-            sourceId = SourceId.ANNAS,
+            sourceId = SourceId.LIBGEN,
             enabled = true,
             health = "HEALTHY",
             lastError = null,
@@ -79,7 +79,7 @@ class LibroraDatabaseTest {
         assertEquals(listOf(job), database.downloadJobDao().getByAssetId(asset.id))
         assertEquals(listOf(job), database.downloadJobDao().getByState(DownloadState.QUEUED))
         assertEquals(listOf(tag), database.tagDao().getTagsForWork(work.id))
-        assertEquals(sourceState, database.sourceStateDao().getById(SourceId.ANNAS))
+        assertEquals(sourceState, database.sourceStateDao().getById(SourceId.LIBGEN))
         assertEquals(listOf(history.copy(id = historyId)), database.searchHistoryDao().getRecent(10))
     }
 
@@ -161,7 +161,7 @@ class LibroraDatabaseTest {
     private fun assetSource(id: String = "source-1") = AssetSource(
         id = id,
         assetId = "asset-1",
-        sourceId = SourceId.ANNAS,
+        sourceId = SourceId.ZLIBRARY,
         sourceRef = MD5,
         hashType = HashType.MD5,
         firstSeenAt = 1_000L,

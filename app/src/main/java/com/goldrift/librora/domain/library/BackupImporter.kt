@@ -409,7 +409,7 @@ class BackupImporter(
             AssetSource(
                 id = obj.reqString("id"),
                 assetId = obj.reqString("assetId"),
-                sourceId = SourceId.fromStorageValue(obj.reqString("sourceId")),
+                sourceId = SourceId(obj.reqString("sourceId")),
                 sourceRef = obj.reqString("sourceRef"),
                 hashType = HashType.fromStorageValue(obj.reqString("hashType")),
                 firstSeenAt = obj.reqLong("firstSeenAt"),
@@ -427,7 +427,7 @@ class BackupImporter(
         }
         val sourceStates = root.reqArray("sourceStates").map { obj ->
             SourceState(
-                sourceId = SourceId.fromStorageValue(obj.reqString("sourceId")),
+                sourceId = SourceId(obj.reqString("sourceId")),
                 enabled = obj.reqBoolean("enabled"),
                 health = obj.optString("health") ?: SourceState.UNKNOWN_HEALTH,
                 lastError = obj.optString("lastError"),

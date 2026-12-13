@@ -57,7 +57,7 @@ internal suspend fun seedSourceJob(
 ): SeededSourceJob {
     val mediaType = MediaType.EBOOK
     val contentKey = if (hashValue == null) {
-        "${mediaType.storageValue}:SOURCE:${sourceId.storageValue}:$sourceRef"
+        "${mediaType.storageValue}:SOURCE:${sourceId.value}:$sourceRef"
     } else {
         "${mediaType.storageValue}:${hashType.storageValue}:$hashValue"
     }

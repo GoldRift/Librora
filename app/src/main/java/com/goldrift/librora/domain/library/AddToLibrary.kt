@@ -87,7 +87,7 @@ class AddToLibrary @Inject constructor(
                     language = item.language,
                     year = item.year,
                     publisher = item.publisher,
-                    metadataSource = item.sourceId.storageValue,
+                    metadataSource = item.sourceId.value,
                     createdAt = now(),
                     updatedAt = now(),
                 ),

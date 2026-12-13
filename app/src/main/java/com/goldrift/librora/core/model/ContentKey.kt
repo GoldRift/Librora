@@ -67,7 +67,7 @@ sealed interface ContentKey {
         }
 
         override val value: String
-            get() = "${mediaType.storageValue}:SOURCE:${source.storageValue}:$sourceRef"
+            get() = "${mediaType.storageValue}:SOURCE:${source.value}:$sourceRef"
     }
 
     companion object {
@@ -104,7 +104,7 @@ sealed interface ContentKey {
 
                 "SOURCE" -> {
                     require(parts.size == 4) { "Malformed provisional content key: $value" }
-                    provisional(mediaType, SourceId.fromStorageValue(parts[2]), parts[3])
+                    provisional(mediaType, SourceId(parts[2]), parts[3])
                 }
 
                 else -> throw IllegalArgumentException("Unknown content key hash type: ${parts[1]}")

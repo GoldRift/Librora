@@ -61,18 +61,24 @@ enum class LocalState(val storageValue: String) {
     }
 }
 
-enum class SourceId(val storageValue: String) {
-    ANNAS("ANNAS"),
-    LIBGEN("LIBGEN"),
-    ZLIBRARY("ZLIBRARY"),
-    WELIB("WELIB"),
-    ABB("ABB"),
-    ;
+@JvmInline
+value class SourceId(val value: String) {
+    init {
+        require(value.isNotBlank()) { "A source id must not be blank" }
+        require(value.length <= 64) { "A source id must be at most 64 characters" }
+        require(PATTERN.matches(value)) { "Invalid source id: $value" }
+    }
 
     companion object {
-        fun fromStorageValue(value: String): SourceId =
-            entries.firstOrNull { it.storageValue == value }
-                ?: throw IllegalArgumentException("Unknown source id: $value")
+        private val PATTERN = Regex("^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+        val LIBGEN = SourceId("LIBGEN")
+        val ZLIBRARY = SourceId("ZLIBRARY")
+        val ABB = SourceId("ABB")
+        val ANNAS = SourceId("ANNAS")
+        val WELIB = SourceId("WELIB")
+
+        val SEED_IDS: List<SourceId> = listOf(LIBGEN, ZLIBRARY, ABB)
     }
 }
 
