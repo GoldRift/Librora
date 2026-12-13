@@ -81,6 +81,14 @@ class ChallengeDetectorTest {
     }
 
     @Test
+    fun liveDiamWallPageIsASolvableChallenge() {
+        val signal = detector.detect(status = 503, headers = emptyMap(), body = diamWallFixture("diamwall_live_503.html"))
+
+        assertEquals(ChallengeProvider.DIAMWALL, signal?.provider)
+        assertEquals(true, signal?.solvable)
+    }
+
+    @Test
     fun proofOfWorkSignatureOutranksTheGenericDiamWallMarkers() {
         val signal = detector.detect(
             status = 503,

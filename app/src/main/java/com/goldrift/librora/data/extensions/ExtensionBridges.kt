@@ -10,7 +10,6 @@ import com.goldrift.librora.core.network.HttpResult
 import com.goldrift.librora.core.network.SourceHttpClient
 import com.goldrift.librora.core.network.UrlRefusalReason
 import com.goldrift.librora.core.security.Redactor
-import com.goldrift.librora.data.sources.zlibrary.DiamWallSolver
 import java.security.MessageDigest
 import java.util.Locale
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -96,7 +95,7 @@ internal fun installBridgeFunctions(
         if (seed == null || index == null || expectedHex == null || maxTries == null || maxTries < 0) {
             null
         } else {
-            DiamWallSolver().solvePow(seed, index, expectedHex, maxTries)?.let { answer ->
+            DiamWallPowSolver().solvePow(seed, index, expectedHex, maxTries)?.let { answer ->
                 toJsValue(mapOf<String, Any?>("counter" to answer.answer, "seconds" to answer.elapsedSeconds))
             }
         }
