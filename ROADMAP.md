@@ -418,7 +418,7 @@ The theme, motion scheme, no-ripple indication, per-screen e-ink branches and st
 
 Decisions from planning this phase: there is no device detection and no Auto mode. Manufacturer/model allowlists are fragile (new models silently miss) and carry maintenance cost, so the user chooses e-ink On/Off in onboarding (the existing toggle, default Off) and later in Settings (S10). The unused `EinkMode.AUTO` value is removed in S9.1; a stored legacy `auto` reads as Off. Screenshot coverage lands here via Roborazzi on the JVM (Robolectric): goldens for every existing screen in normal and e-ink. Dark-theme goldens wait for the S10 appearance wiring and join in S12. New screens built in S10 and later carry their own e-ink variant, per the S6 to S8 precedent. The grayscale-covers toggle stays plumbing-only until the S10 Settings screen.
 
-### - [ ] Step S9.1: Drop Auto mode (`step-s9-1-drop-auto-mode`)
+### - [x] Step S9.1: Drop Auto mode (`step-s9-1-drop-auto-mode`)
 
 - **Goal:** E-ink mode is manual On/Off only, with the dead Auto value removed before screenshots pin onboarding and Settings.
 - **In Scope:**
