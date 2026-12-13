@@ -870,7 +870,7 @@ Decisions from planning this phase:
   - `./gradlew :app:testDebugUnitTest`
   - `./gradlew :app:assembleDebug`
 
-### - [ ] Step S12.3: WorkManager periodic reconciler (`step-s12-3-workmanager-reconciler`)
+### - [x] Step S12.3: WorkManager periodic reconciler (`step-s12-3-workmanager-reconciler`)
 
 - **Goal:** A killed app still reconciles download rows and `.part` files within 15 minutes, without ever starting the foreground service.
 - **In Scope:**
