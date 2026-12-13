@@ -14,7 +14,7 @@
 - [x] S9 — Complete the e-ink profile (manual On/Off, no detection) and add screenshot tests
 - [x] S10 — Build settings, source health, backup and the in-app APK updater
 - [x] S11 — Extension-based sources: QuickJS runtime, signed repos and JS ports of LibGen, Z-Library and AudiobookBay; delete the Kotlin adapters and SLUM
-- [ ] S12 — Harden security, privacy, legal notices and failure handling
+- [x] S12 — Harden security, privacy, legal notices and failure handling
 - [ ] S13 — Test the device matrix, fixtures, TorBox contracts and e-ink screens
 - [ ] S14 — Add the release CI, latest.json and checksums; release on GitHub with Obtainium instructions
 
@@ -890,7 +890,7 @@ Decisions from planning this phase:
   - `./gradlew :app:testDebugUnitTest`
   - `./gradlew :app:assembleDebug`
 
-### - [ ] Step S12.4: Legal notices, failure handling audit and spec sync (`step-s12-4-legal-failure-audit`)
+### - [x] Step S12.4: Legal notices, failure handling audit and spec sync (`step-s12-4-legal-failure-audit`)
 
 - **Goal:** The legal wording §3.13 requires is what the app shows, no failure path swallows an error or surfaces an unredacted message, and the spec stops describing an encrypted backup the app does not ship.
 - **In Scope:**
