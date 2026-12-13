@@ -16,6 +16,14 @@ import com.goldrift.librora.domain.library.BackupExport
 import com.goldrift.librora.domain.library.BackupExportException
 import com.goldrift.librora.domain.library.BackupExportReport
 import com.goldrift.librora.domain.library.BackupImport
+import com.goldrift.librora.core.updater.ApkInstaller
+import com.goldrift.librora.core.updater.InstallOutcome
+import com.goldrift.librora.core.updater.InstallPermissionProvider
+import com.goldrift.librora.core.updater.InstalledVersionProvider
+import com.goldrift.librora.core.updater.UpdateCheckResult
+import com.goldrift.librora.core.updater.UpdateChecker
+import com.goldrift.librora.core.updater.UpdateManifest
+import com.goldrift.librora.core.updater.UpdateManifestParser
 import com.goldrift.librora.domain.search.ClearSearchCache
 import java.io.InputStream
 import java.io.OutputStream
@@ -30,6 +38,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 enum class SettingsFolderMessage { REFUSED }
@@ -53,6 +62,25 @@ data class SettingsUiState(
     val backupReportLines: List<String> = emptyList(),
     val backupExportReport: BackupExportReport? = null,
     val backupFolderGateVisible: Boolean = false,
+    val automaticUpdateCheck: Boolean = true,
+    val updateSupported: Boolean = true,
+    val installedVersionName: String = "",
+    val pendingUpdate: UpdateManifest? = null,
+    val updateChecking: Boolean = false,
+    val updateMessage: String? = null,
+    val updateDialogVisible: Boolean = false,
+    val updateDownloading: Boolean = false,
+    val updateProgressBytes: Long = 0,
+    val updatePermissionMissing: Boolean = false,
+)
+
+private data class UpdateUiState(
+    val checking: Boolean = false,
+    val message: String? = null,
+    val dialogVisible: Boolean = false,
+    val downloading: Boolean = false,
+    val progressBytes: Long = 0,
+    val permissionMissing: Boolean = false,
 )
 
 private data class BackupUiState(
@@ -74,6 +102,10 @@ class SettingsViewModel @Inject constructor(
     private val backupExport: BackupExport,
     private val backupImport: BackupImport,
     private val now: () -> Long,
+    private val updateChecker: UpdateChecker,
+    private val apkInstaller: ApkInstaller,
+    private val installedVersionProvider: InstalledVersionProvider,
+    private val installPermissionProvider: InstallPermissionProvider,
 ) : ViewModel() {
 
     private val revision = MutableStateFlow(0)
@@ -81,6 +113,8 @@ class SettingsViewModel @Inject constructor(
     private val torBoxKeyMessageState = MutableStateFlow<String?>(null)
     private val torBoxKeyTestingState = MutableStateFlow(false)
     private val backupState = MutableStateFlow(BackupUiState())
+    private val updateState = MutableStateFlow(UpdateUiState())
+    private var installJob: Job? = null
 
     val state: StateFlow<SettingsUiState> = combine(
         settings.snapshot,
@@ -89,7 +123,8 @@ class SettingsViewModel @Inject constructor(
             Triple(folderMessage, keyMessage, testing)
         },
         backupState,
-    ) { snapshot, hasKey, (folderMessage, keyMessage, testing), backup ->
+        updateState,
+    ) { snapshot, hasKey, (folderMessage, keyMessage, testing), backup, update ->
         SettingsUiState(
             einkEnabled = snapshot.einkEnabled,
             einkGrayscaleCovers = snapshot.einkGrayscaleCovers,
@@ -109,6 +144,17 @@ class SettingsViewModel @Inject constructor(
             backupReportLines = backup.lines,
             backupExportReport = backup.exportReport,
             backupFolderGateVisible = backup.folderGateVisible,
+            automaticUpdateCheck = snapshot.automaticUpdateCheck,
+            updateSupported = installedVersionProvider.get().canSelfUpdate,
+            installedVersionName = installedVersionProvider.get().versionName,
+            pendingUpdate = snapshot.pendingUpdateManifestJson?.let { UpdateManifestParser.parse(it) }
+                ?.takeIf { it.versionCode > installedVersionProvider.get().versionCode },
+            updateChecking = update.checking,
+            updateMessage = update.message,
+            updateDialogVisible = update.dialogVisible,
+            updateDownloading = update.downloading,
+            updateProgressBytes = update.progressBytes,
+            updatePermissionMissing = update.permissionMissing,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
 
@@ -232,6 +278,68 @@ class SettingsViewModel @Inject constructor(
         backupState.value = backupState.value.copy(lines = emptyList(), exportReport = null, folderGateVisible = false)
     }
 
+    fun setAutomaticUpdateCheck(value: Boolean) {
+        viewModelScope.launch { settings.setAutomaticUpdateCheck(value) }
+    }
+
+    fun checkForUpdate() {
+        if (!installedVersionProvider.get().canSelfUpdate) return
+        viewModelScope.launch {
+            updateState.value = updateState.value.copy(checking = true, message = null)
+            try {
+                when (val result = updateChecker.check(manual = true)) {
+                    is UpdateCheckResult.Failed -> updateState.value = updateState.value.copy(message = result.message)
+                    else -> updateState.value = updateState.value.copy(message = null)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } finally {
+                updateState.value = updateState.value.copy(checking = false)
+            }
+        }
+    }
+
+    fun openUpdateDialog() {
+        val pending = state.value.pendingUpdate ?: return
+        updateState.value = updateState.value.copy(
+            dialogVisible = true,
+            permissionMissing = !installPermissionProvider.canRequestPackageInstalls(),
+        )
+        viewModelScope.launch { settings.setUpdateSeenVersionCode(pending.versionCode) }
+    }
+
+    fun closeUpdateDialog() {
+        if (updateState.value.downloading) installJob?.cancel()
+        updateState.value = updateState.value.copy(dialogVisible = false, downloading = false, progressBytes = 0)
+    }
+
+    fun startUpdateDownload() {
+        val pending = state.value.pendingUpdate ?: return
+        if (updateState.value.permissionMissing) return
+        if (installJob?.isActive == true) return
+        installJob = viewModelScope.launch {
+            updateState.value = updateState.value.copy(downloading = true, progressBytes = 0, message = null)
+            try {
+                when (val outcome = apkInstaller.install(pending) { bytes, _ ->
+                    updateState.value = updateState.value.copy(progressBytes = bytes)
+                }) {
+                    InstallOutcome.Committed -> updateState.value =
+                        updateState.value.copy(downloading = false, dialogVisible = false)
+                    InstallOutcome.NeedsPermission -> updateState.value =
+                        updateState.value.copy(permissionMissing = true, downloading = false)
+                    is InstallOutcome.Failed -> updateState.value =
+                        updateState.value.copy(message = outcome.message, downloading = false)
+                }
+            } catch (e: CancellationException) {
+                updateState.value = updateState.value.copy(downloading = false, progressBytes = 0)
+                throw e
+            }
+        }
+    }
+
+    fun cancelUpdateDownload() {
+        installJob?.cancel()
+    }
     fun suggestedBackupName(): String {
         val date = Instant.ofEpochMilli(now()).atZone(ZoneOffset.UTC).toLocalDate()
         return "librora-backup-${state.value.backupMode.storageValue}-$date.zip"

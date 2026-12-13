@@ -1,6 +1,8 @@
 package com.goldrift.librora.ui.settings
 
+import android.content.Intent
 import android.net.Uri
+import android.provider.Settings as AndroidSettings
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -24,6 +26,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -67,6 +70,7 @@ import com.goldrift.librora.core.design.LocalEinkEnabled
 import com.goldrift.librora.data.settings.AppearanceMode
 import com.goldrift.librora.data.settings.BackupMode
 import com.goldrift.librora.ui.eink.EinkToggle
+import java.util.Locale
 import kotlinx.coroutines.delay
 
 @Composable
@@ -91,6 +95,7 @@ fun SettingsRoute(
         }
     }
     var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
+    val installSettingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         pendingImportUri = uri
     }
@@ -126,6 +131,17 @@ fun SettingsRoute(
         },
         onCancelImport = { pendingImportUri = null },
         onDismissBackupReport = viewModel::dismissBackupReport,
+        onAutomaticUpdateCheckChange = viewModel::setAutomaticUpdateCheck,
+        onCheckForUpdate = viewModel::checkForUpdate,
+        onOpenUpdateDialog = viewModel::openUpdateDialog,
+        onCloseUpdateDialog = viewModel::closeUpdateDialog,
+        onDownloadUpdate = viewModel::startUpdateDownload,
+        onCancelUpdateDownload = viewModel::cancelUpdateDownload,
+        onOpenInstallPermissionSettings = {
+            installSettingsLauncher.launch(
+                Intent(AndroidSettings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + context.packageName)),
+            )
+        },
         onBack = onBack,
         modifier = modifier,
     )
@@ -154,6 +170,13 @@ fun SettingsScreen(
     onConfirmImport: () -> Unit,
     onCancelImport: () -> Unit,
     onDismissBackupReport: () -> Unit,
+    onAutomaticUpdateCheckChange: (Boolean) -> Unit,
+    onCheckForUpdate: () -> Unit,
+    onOpenUpdateDialog: () -> Unit,
+    onCloseUpdateDialog: () -> Unit,
+    onDownloadUpdate: () -> Unit,
+    onCancelUpdateDownload: () -> Unit,
+    onOpenInstallPermissionSettings: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -312,6 +335,60 @@ fun SettingsScreen(
             )
         }
 
+        Spacer(Modifier.height(LibroraDimens.SectionSpacing))
+
+        // Updates
+        LibroraSectionHeader(title = stringResource(R.string.settings_updates_section))
+        if (!state.updateSupported) {
+            LibroraSegmentedGroup {
+                LibroraSegmentedRow(
+                    index = 0,
+                    count = 1,
+                    headline = stringResource(R.string.settings_updates_not_supported),
+                )
+            }
+        } else {
+            val pending = state.pendingUpdate
+            LibroraSegmentedGroup {
+                SettingsSwitchRow(
+                    index = 0,
+                    count = if (pending != null) 3 else 2,
+                    headline = stringResource(R.string.settings_updates_automatic_label),
+                    supporting = stringResource(R.string.settings_updates_automatic_description),
+                    checked = state.automaticUpdateCheck,
+                    enabled = true,
+                    onCheckedChange = onAutomaticUpdateCheckChange,
+                )
+                LibroraSegmentedRow(
+                    index = 1,
+                    count = if (pending != null) 3 else 2,
+                    headline = stringResource(R.string.settings_updates_installed_version, state.installedVersionName),
+                )
+                if (pending != null) {
+                    LibroraSegmentedRow(
+                        index = 2,
+                        count = 3,
+                        headline = stringResource(R.string.settings_updates_available),
+                        supporting = stringResource(R.string.settings_updates_available_version, pending.version),
+                        onClick = onOpenUpdateDialog,
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            SettingsActionButton(
+                text = stringResource(if (state.updateChecking) R.string.settings_updates_checking else R.string.settings_updates_check_now),
+                enabled = !state.updateChecking && !state.updateDownloading,
+                onClick = onCheckForUpdate,
+            )
+            if (state.updateMessage != null) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = state.updateMessage,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
         Spacer(Modifier.height(LibroraDimens.SectionSpacing))
 
         // Display
@@ -492,7 +569,93 @@ fun SettingsScreen(
             },
         )
     }
+    SettingsUpdateDialog(
+        state = state,
+        onCloseUpdateDialog = onCloseUpdateDialog,
+        onDownloadUpdate = onDownloadUpdate,
+        onCancelUpdateDownload = onCancelUpdateDownload,
+        onOpenInstallPermissionSettings = onOpenInstallPermissionSettings,
+    )
 }
+
+@Composable
+private fun SettingsUpdateDialog(
+    state: SettingsUiState,
+    onCloseUpdateDialog: () -> Unit,
+    onDownloadUpdate: () -> Unit,
+    onCancelUpdateDownload: () -> Unit,
+    onOpenInstallPermissionSettings: () -> Unit,
+) {
+    val pending = state.pendingUpdate
+    if (!state.updateDialogVisible || pending == null) return
+    val percent = if (pending.apkSize > 0) {
+        (state.updateProgressBytes * 100 / pending.apkSize).toInt().coerceIn(0, 100)
+    } else {
+        0
+    }
+    AlertDialog(
+        onDismissRequest = onCloseUpdateDialog,
+        title = { Text(text = stringResource(R.string.settings_updates_dialog_title, pending.version)) },
+        text = {
+            Column(
+                Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(text = stringResource(R.string.settings_updates_dialog_title, pending.version))
+                Text(text = stringResource(R.string.settings_updates_dialog_size, formatUpdateSize(pending.apkSize)))
+                if (pending.notes.isNotBlank()) {
+                    Text(text = pending.notes)
+                }
+                if (state.updatePermissionMissing) {
+                    Text(text = stringResource(R.string.settings_updates_permission_body))
+                }
+                if (state.updateDownloading) {
+                    if (LocalEinkEnabled.current) {
+                        Text(text = stringResource(R.string.progress_percent, percent))
+                    } else {
+                        LinearProgressIndicator(
+                            progress = { percent / 100f },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(text = stringResource(R.string.progress_percent, percent))
+                    }
+                }
+                if (state.updateMessage != null) {
+                    Text(
+                        text = state.updateMessage,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            if (state.updatePermissionMissing) {
+                LibroraDialogTextButton(onClick = onOpenInstallPermissionSettings) {
+                    Text(text = stringResource(R.string.settings_updates_open_install_settings))
+                }
+            } else {
+                TextButton(onClick = onDownloadUpdate, enabled = !state.updateDownloading) {
+                    Text(text = stringResource(R.string.settings_updates_download_install))
+                }
+            }
+        },
+        dismissButton = {
+            LibroraDialogTextButton(
+                onClick = if (state.updateDownloading) onCancelUpdateDownload else onCloseUpdateDialog,
+            ) {
+                Text(text = stringResource(R.string.settings_torbox_clear_cancel))
+            }
+        },
+    )
+}
+
+internal fun formatUpdateSize(bytes: Long): String =
+    if (bytes >= 1024L * 1024L) {
+        String.format(Locale.US, "%.1f MB", bytes / 1024.0 / 1024.0)
+    } else {
+        String.format(Locale.US, "%d KB", bytes / 1024L)
+    }
 
 @Composable
 private fun SettingsBackupReportBlock(
@@ -696,6 +859,13 @@ private fun SettingsPreviewContent(state: SettingsUiState) {
         onConfirmImport = {},
         onCancelImport = {},
         onDismissBackupReport = {},
+        onAutomaticUpdateCheckChange = {},
+        onCheckForUpdate = {},
+        onOpenUpdateDialog = {},
+        onCloseUpdateDialog = {},
+        onDownloadUpdate = {},
+        onCancelUpdateDownload = {},
+        onOpenInstallPermissionSettings = {},
         onBack = {},
     )
 }

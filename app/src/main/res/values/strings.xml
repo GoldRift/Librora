@@ -125,6 +125,20 @@
     <string name="settings_backup_export_failed">The backup file could not be written.</string>
     <string name="settings_backup_import_failed">The backup file could not be opened.</string>
     <string name="settings_backup_folder_gate">This backup includes files, but the download folder above cannot be accessed. Choose the download folder above, then import again.</string>
+    <string name="settings_updates_section">Updates</string>
+    <string name="settings_updates_automatic_label">Check for updates automatically</string>
+    <string name="settings_updates_automatic_description">Check once a day for a new version.</string>
+    <string name="settings_updates_installed_version">Installed version %1$s</string>
+    <string name="settings_updates_check_now">Check now</string>
+    <string name="settings_updates_checking">Checking…</string>
+    <string name="settings_updates_not_supported">Updates are not supported on this device.</string>
+    <string name="settings_updates_available">Update available</string>
+    <string name="settings_updates_available_version">Version %1$s is available</string>
+    <string name="settings_updates_dialog_title">Version %1$s available</string>
+    <string name="settings_updates_dialog_size">Size %1$s</string>
+    <string name="settings_updates_permission_body">Allow Librora to install apps to install this update.</string>
+    <string name="settings_updates_download_install">Download and install</string>
+    <string name="settings_updates_open_install_settings">Open install settings</string>
 
 
     <string name="back">Back</string>

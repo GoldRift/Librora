@@ -23,6 +23,22 @@ import java.io.OutputStream
 import com.goldrift.librora.data.torbox.TorBoxKeyTestResult
 import com.goldrift.librora.data.torbox.TorBoxKeyTester
 import com.goldrift.librora.domain.search.ClearSearchCache
+import com.goldrift.librora.core.updater.ApkInstaller
+import com.goldrift.librora.core.updater.InstallPermissionProvider
+import com.goldrift.librora.core.updater.InstalledVersion
+import com.goldrift.librora.core.updater.InstalledVersionProvider
+import com.goldrift.librora.core.updater.PackageInstallSessionPort
+import com.goldrift.librora.core.updater.UpdateChecker
+import com.goldrift.librora.core.updater.UpdateManifest
+import com.goldrift.librora.core.updater.UpdateManifestParser
+import com.goldrift.librora.core.updater.UpdaterFetch
+import com.goldrift.librora.core.updater.UpdaterTransport
+import java.io.IOException
+import java.security.MessageDigest
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -386,6 +402,105 @@ class SettingsViewModelTest {
         assertEquals("librora-backup-both-2025-01-01.zip", fixture.viewModel.suggestedBackupName())
     }
 
+
+    @Test
+    fun openingDialogMarksSeenAndClearsBadge() = runTest(dispatcher) {
+        val fixture = Fixture()
+        fixture.collectState(backgroundScope)
+        fixture.seedPending()
+        advanceUntilIdle()
+        assertEquals(10204, fixture.viewModel.state.value.pendingUpdate?.versionCode)
+        assertTrue(fixture.checker.updateAvailable.first())
+        fixture.viewModel.openUpdateDialog()
+        advanceUntilIdle()
+        assertEquals(10204, fixture.settings.updateSeenVersionCode.first())
+        assertFalse(fixture.checker.updateAvailable.first())
+        assertTrue(fixture.viewModel.state.value.updateDialogVisible)
+    }
+
+    @Test
+    fun manualCheckFailureSurfacesRedactedMessage() = runTest(dispatcher) {
+        val fixture = Fixture()
+        fixture.collectState(backgroundScope)
+        fixture.transport.failure = IOException("boom https://x/?token=SECRET")
+        fixture.viewModel.checkForUpdate()
+        advanceUntilIdle()
+        assertEquals("boom https://x/?token=[redacted]", fixture.viewModel.state.value.updateMessage)
+        assertFalse(fixture.viewModel.state.value.updateChecking)
+    }
+
+    @Test
+    fun unsupportedSkipsNetworkAndShowsUnsupported() = runTest(dispatcher) {
+        val fixture = Fixture(installed = InstalledVersion("1.2.3", 10203, false))
+        fixture.collectState(backgroundScope)
+        advanceUntilIdle()
+        assertFalse(fixture.viewModel.state.value.updateSupported)
+        fixture.viewModel.checkForUpdate()
+        advanceUntilIdle()
+        assertEquals(0, fixture.transport.fetchCount)
+        assertNull(fixture.viewModel.state.value.pendingUpdate)
+    }
+
+    @Test
+    fun permissionMissingBlocksDownloadAndCreatesNoSession() = runTest(dispatcher) {
+        val fixture = Fixture(canInstall = false)
+        fixture.collectState(backgroundScope)
+        fixture.seedPending()
+        advanceUntilIdle()
+        fixture.viewModel.openUpdateDialog()
+        advanceUntilIdle()
+        assertTrue(fixture.viewModel.state.value.updatePermissionMissing)
+        fixture.viewModel.startUpdateDownload()
+        advanceUntilIdle()
+        assertEquals(0, fixture.port.createCount)
+        assertFalse(fixture.viewModel.state.value.updateDownloading)
+    }
+
+    @Test
+    fun downloadSuccessCommitsOnceAndClosesDialog() = runTest(dispatcher) {
+        val fixture = Fixture()
+        fixture.collectState(backgroundScope)
+        fixture.seedPending()
+        advanceUntilIdle()
+        fixture.viewModel.openUpdateDialog()
+        advanceUntilIdle()
+        fixture.viewModel.startUpdateDownload()
+        advanceUntilIdle()
+        assertEquals(1, fixture.port.createCount)
+        assertEquals(1, fixture.port.commitCount)
+        assertFalse(fixture.viewModel.state.value.updateDownloading)
+        assertFalse(fixture.viewModel.state.value.updateDialogVisible)
+    }
+
+    @Test
+    fun cancelDuringFetchStopsWithoutCommitAndKeepsPending() = runTest(dispatcher) {
+        val fixture = Fixture()
+        fixture.collectState(backgroundScope)
+        fixture.seedPending()
+        advanceUntilIdle()
+        fixture.viewModel.openUpdateDialog()
+        advanceUntilIdle()
+        fixture.transport.gate = CompletableDeferred<Unit>()
+        fixture.viewModel.startUpdateDownload()
+        runCurrent()
+        assertTrue(fixture.viewModel.state.value.updateDownloading)
+        fixture.viewModel.cancelUpdateDownload()
+        advanceUntilIdle()
+        assertFalse(fixture.viewModel.state.value.updateDownloading)
+        assertEquals(0, fixture.port.commitCount)
+        assertEquals(10204, fixture.viewModel.state.value.pendingUpdate?.versionCode)
+    }
+
+    @Test
+    fun formatUpdateSizeLiterals() {
+        assertEquals("0 KB", formatUpdateSize(0L))
+        assertEquals("0 KB", formatUpdateSize(1023L))
+        assertEquals("1 KB", formatUpdateSize(1024L))
+        assertEquals("512 KB", formatUpdateSize(524288L))
+        assertEquals("1.0 MB", formatUpdateSize(1048576L))
+        assertEquals("11.8 MB", formatUpdateSize(12345678L))
+    }
+
     private class FakeBackupExport : BackupExport {
         var result: BackupExportReport = BackupExportReport(
             mode = BackupMode.METADATA_ONLY, works = 0, assets = 0, assetSources = 0, tags = 0,
@@ -446,10 +561,57 @@ class SettingsViewModelTest {
         }
     }
 
+    private class FakeInstalled(var installed: InstalledVersion) : InstalledVersionProvider {
+        override fun get(): InstalledVersion = installed
+    }
+
+    private class FakePermission(var canInstall: Boolean) : InstallPermissionProvider {
+        override fun canRequestPackageInstalls(): Boolean = canInstall
+    }
+
+    private class FakeTransport : UpdaterTransport {
+        var fetchCount = 0
+        var failure: IOException? = null
+        var gate: CompletableDeferred<Unit>? = null
+        var apkBytes: ByteArray = ByteArray(0)
+        override suspend fun fetch(url: String): UpdaterFetch {
+            fetchCount++
+            gate?.await()
+            failure?.let { throw it }
+            return if (url.contains("latest.json")) {
+                val json = "{\"version\":\"1.2.3\",\"versionCode\":10203,\"notes\":\"Bug fixes\",\"apk\":{\"url\":\"https://github.com/GoldRift/Librora/releases/download/v1.2.3/librora.apk\",\"size\":12345678,\"sha256\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}}"
+                val b = json.toByteArray(Charsets.UTF_8)
+                UpdaterFetch(b, b.size.toLong())
+            } else {
+                UpdaterFetch(apkBytes, apkBytes.size.toLong())
+            }
+        }
+    }
+
+    private class FakePort : PackageInstallSessionPort {
+        var createCount = 0
+        var commitCount = 0
+        var abandonCount = 0
+        val written = ByteArrayOutputStream()
+        override fun createSession(packageName: String, sizeBytes: Long): Int { createCount++; return 7 }
+        override fun openWrite(sessionId: Int): OutputStream = written
+        override fun fsync(stream: OutputStream) = Unit
+        override fun commit(sessionId: Int, mutable: Boolean) { commitCount++ }
+        override fun abandon(sessionId: Int) { abandonCount++ }
+    }
+
+    private class FakeClock : Clock() {
+        override fun getZone(): ZoneId = ZoneOffset.UTC
+        override fun withZone(zone: ZoneId): Clock = this
+        override fun instant(): Instant = Instant.ofEpochMilli(1760000000000L)
+    }
+
     private class Fixture(
         testerResult: TorBoxKeyTestResult = TorBoxKeyTestResult.Ok,
         folder: FakeStorageFolder = FakeStorageFolder(),
         testerGate: CompletableDeferred<Unit>? = null,
+        installed: InstalledVersion = InstalledVersion("1.2.3", 10203, true),
+        canInstall: Boolean = true,
     ) {
         val settings = LibroraSettings(FakePreferencesDataStore())
         val keyStore = TorBoxApiKeyStore(IdentityCipher, FakeStorage())
@@ -457,6 +619,13 @@ class SettingsViewModelTest {
         val folder: FakeStorageFolder = folder
         var clearCompletedCalls = 0
         var clearCacheCalls = 0
+        val apkBytes: ByteArray = ByteArray(20000) { (it % 251).toByte() }
+        val transport = FakeTransport().apply { apkBytes = this@Fixture.apkBytes }
+        val port = FakePort()
+        val installedProvider = FakeInstalled(installed)
+        val permissionProvider = FakePermission(canInstall)
+        val checker = UpdateChecker(settings, transport, installedProvider, FakeClock())
+        val installer = ApkInstaller(transport, port, permissionProvider, true)
 
         val backupExport = FakeBackupExport()
         val backupImport = FakeBackupImport()
@@ -471,7 +640,21 @@ class SettingsViewModelTest {
             backupExport = backupExport,
             backupImport = backupImport,
             now = { 1735689600000L },
+            updateChecker = checker,
+            apkInstaller = installer,
+            installedVersionProvider = installedProvider,
+            installPermissionProvider = permissionProvider,
         )
+
+        suspend fun seedPending() {
+            val sha = MessageDigest.getInstance("SHA-256").digest(apkBytes).joinToString("") { "%02x".format(it) }
+            val manifest = UpdateManifest(
+                version = "1.2.4", versionCode = 10204, notes = "Bug fixes",
+                apkUrl = "https://github.com/GoldRift/Librora/releases/download/v1.2.4/librora.apk",
+                apkSize = apkBytes.size.toLong(), apkSha256 = sha,
+            )
+            settings.setPendingUpdateManifestJson(UpdateManifestParser.toJson(manifest))
+        }
 
         fun collectState(scope: kotlinx.coroutines.CoroutineScope) {
             scope.launch { viewModel.state.collect { } }

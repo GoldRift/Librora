@@ -3,6 +3,7 @@ package com.goldrift.librora.ui.settings
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.goldrift.librora.core.design.LibroraTheme
+import com.goldrift.librora.core.updater.UpdateManifest
 import com.goldrift.librora.data.settings.BackupMode
 import com.goldrift.librora.ui.screenshot.ScreenshotCaptureTestBase
 import org.junit.Assert.assertEquals
@@ -36,6 +38,13 @@ class SettingsScreenTest : ScreenshotCaptureTestBase() {
         onConfirmImport: () -> Unit = {},
         onCancelImport: () -> Unit = {},
         onDismissBackupReport: () -> Unit = {},
+        onAutomaticUpdateCheckChange: (Boolean) -> Unit = {},
+        onCheckForUpdate: () -> Unit = {},
+        onOpenUpdateDialog: () -> Unit = {},
+        onCloseUpdateDialog: () -> Unit = {},
+        onDownloadUpdate: () -> Unit = {},
+        onCancelUpdateDownload: () -> Unit = {},
+        onOpenInstallPermissionSettings: () -> Unit = {},
     ) {
         composeRule.setContent {
             LibroraTheme(eink = false, darkTheme = false, dynamicColor = false) {
@@ -60,6 +69,13 @@ class SettingsScreenTest : ScreenshotCaptureTestBase() {
                     onConfirmImport = onConfirmImport,
                     onCancelImport = onCancelImport,
                     onDismissBackupReport = onDismissBackupReport,
+                    onAutomaticUpdateCheckChange = onAutomaticUpdateCheckChange,
+                    onCheckForUpdate = onCheckForUpdate,
+                    onOpenUpdateDialog = onOpenUpdateDialog,
+                    onCloseUpdateDialog = onCloseUpdateDialog,
+                    onDownloadUpdate = onDownloadUpdate,
+                    onCancelUpdateDownload = onCancelUpdateDownload,
+                    onOpenInstallPermissionSettings = onOpenInstallPermissionSettings,
                     onBack = {},
                 )
             }
@@ -135,6 +151,13 @@ class SettingsScreenTest : ScreenshotCaptureTestBase() {
                     onConfirmImport = {},
                     onCancelImport = {},
                     onDismissBackupReport = {},
+                    onAutomaticUpdateCheckChange = {},
+                    onCheckForUpdate = {},
+                    onOpenUpdateDialog = {},
+                    onCloseUpdateDialog = {},
+                    onDownloadUpdate = {},
+                    onCancelUpdateDownload = {},
+                    onOpenInstallPermissionSettings = {},
                     onBack = {},
                 )
             }
@@ -173,6 +196,13 @@ class SettingsScreenTest : ScreenshotCaptureTestBase() {
                     onConfirmImport = {},
                     onCancelImport = {},
                     onDismissBackupReport = {},
+                    onAutomaticUpdateCheckChange = {},
+                    onCheckForUpdate = {},
+                    onOpenUpdateDialog = {},
+                    onCloseUpdateDialog = {},
+                    onDownloadUpdate = {},
+                    onCancelUpdateDownload = {},
+                    onOpenInstallPermissionSettings = {},
                     onBack = {},
                 )
             }
@@ -250,6 +280,13 @@ class SettingsScreenTest : ScreenshotCaptureTestBase() {
                     onConfirmImport = {},
                     onCancelImport = {},
                     onDismissBackupReport = {},
+                    onAutomaticUpdateCheckChange = {},
+                    onCheckForUpdate = {},
+                    onOpenUpdateDialog = {},
+                    onCloseUpdateDialog = {},
+                    onDownloadUpdate = {},
+                    onCancelUpdateDownload = {},
+                    onOpenInstallPermissionSettings = {},
                     onBack = {},
                 )
             }
@@ -324,6 +361,13 @@ class SettingsScreenTest : ScreenshotCaptureTestBase() {
                     onConfirmImport = {},
                     onCancelImport = {},
                     onDismissBackupReport = {},
+                    onAutomaticUpdateCheckChange = {},
+                    onCheckForUpdate = {},
+                    onOpenUpdateDialog = {},
+                    onCloseUpdateDialog = {},
+                    onDownloadUpdate = {},
+                    onCancelUpdateDownload = {},
+                    onOpenInstallPermissionSettings = {},
                     onBack = {},
                 )
             }
@@ -339,4 +383,62 @@ class SettingsScreenTest : ScreenshotCaptureTestBase() {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("This backup includes files, but the download folder above cannot be accessed. Choose the download folder above, then import again.").assertDoesNotExist()
     }
-}
+    private fun pendingManifest() = UpdateManifest(
+        version = "1.2.4", versionCode = 10204, notes = "Bug fixes and improvements",
+        apkUrl = "https://github.com/GoldRift/Librora/releases/download/v1.2.4/librora.apk",
+        apkSize = 12345678L,
+        apkSha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    )
+
+    @Test
+    fun unsupportedShowsNotSupportedAndNoCheckNow() {
+        setSettings(SettingsUiState(updateSupported = false, installedVersionName = "1.2.3"))
+        composeRule.onNodeWithText("Updates are not supported on this device.").assertExists()
+        composeRule.onAllNodesWithText("Check now").assertCountEquals(0)
+    }
+
+    @Test
+    fun pendingRowClickInvokesOpenDialogOnce() {
+        var calls = 0
+        setSettings(
+            SettingsUiState(installedVersionName = "1.2.3", pendingUpdate = pendingManifest()),
+            onOpenUpdateDialog = { calls++ },
+        )
+        composeRule.onNodeWithText("Update available").performScrollTo().performClick()
+        assertEquals(1, calls)
+    }
+
+    @Test
+    fun permissionMissingDialogShowsOpenSettingsNotDownload() {
+        var calls = 0
+        setSettings(
+            SettingsUiState(
+                installedVersionName = "1.2.3",
+                pendingUpdate = pendingManifest(),
+                updateDialogVisible = true,
+                updatePermissionMissing = true,
+            ),
+            onOpenInstallPermissionSettings = { calls++ },
+        )
+        composeRule.onNodeWithText("Open install settings").assertExists()
+        composeRule.onAllNodesWithText("Download and install").assertCountEquals(0)
+        composeRule.onNodeWithText("Open install settings").performClick()
+        assertEquals(1, calls)
+    }
+
+    @Test
+    fun dialogDownloadInvokesAndShowsNotes() {
+        var calls = 0
+        setSettings(
+            SettingsUiState(
+                installedVersionName = "1.2.3",
+                pendingUpdate = pendingManifest(),
+                updateDialogVisible = true,
+            ),
+            onDownloadUpdate = { calls++ },
+        )
+        composeRule.onNodeWithText("Bug fixes and improvements").assertExists()
+        composeRule.onNodeWithText("Download and install").assertExists()
+        composeRule.onNodeWithText("Download and install").performClick()
+        assertEquals(1, calls)
+    }}

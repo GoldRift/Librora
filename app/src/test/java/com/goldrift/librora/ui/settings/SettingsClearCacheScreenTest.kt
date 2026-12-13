@@ -60,6 +60,13 @@ class SettingsClearCacheScreenTest : ScreenshotCaptureTestBase() {
                     onConfirmImport = {},
                     onCancelImport = {},
                     onDismissBackupReport = {},
+                    onAutomaticUpdateCheckChange = {},
+                    onCheckForUpdate = {},
+                    onOpenUpdateDialog = {},
+                    onCloseUpdateDialog = {},
+                    onDownloadUpdate = {},
+                    onCancelUpdateDownload = {},
+                    onOpenInstallPermissionSettings = {},
                     onBack = {},
                 )
             }
