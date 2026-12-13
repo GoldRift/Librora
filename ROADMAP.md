@@ -689,7 +689,7 @@ New screens re-record their Roborazzi goldens in the step that changes them (the
   - `./gradlew :app:testDebugUnitTest`
   - `./gradlew :app:assembleDebug`
 
-### - [ ] Step S11.2: Extension package and manifest contract (`step-s11-2-extension-package`)
+### - [x] Step S11.2: Extension package and manifest contract (`step-s11-2-extension-package`)
 
 - **Goal:** The package format is defined and validated as pure JVM code before any JavaScript runs.
 - **In Scope:**
