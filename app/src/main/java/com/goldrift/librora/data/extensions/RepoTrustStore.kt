@@ -150,9 +150,9 @@ class RepoTrustStore(
         stringPreferencesKey("repo.pinned_key." + sha256Hex(keyId.toByteArray(Charsets.UTF_8)))
 
     companion object {
-        // Filled from the real official repo key in S11.7. Empty until then, meaning the
-        // official repo is treated like any other repo on first use (NeedsConfirmation).
-        const val OFFICIAL_REPO_FINGERPRINT: String = ""
+        // Pinned in S11.7 to the official extensions repo key (keyId "official-1").
+        // First use still returns NeedsConfirmation; the user confirms, then confirmKey pins it.
+        const val OFFICIAL_REPO_FINGERPRINT: String = "3d8f6f3e7dd8022f8957c596921b1d2ba6501dfeccea27d3274f71ce8804e7e6"
 
         private val REPOS_KEY = stringPreferencesKey("repo.repos")
 
