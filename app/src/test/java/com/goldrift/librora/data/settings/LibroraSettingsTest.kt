@@ -87,10 +87,6 @@ class LibroraSettingsTest {
     @Test
     fun einkSettingsRoundTrip() = runTest {
         withSettings { settings, _ ->
-            settings.setEinkMode(EinkMode.AUTO)
-            assertEquals(EinkMode.AUTO, settings.einkMode.first())
-            assertFalse(settings.einkEnabled.first())
-
             settings.setEinkMode(EinkMode.ON)
             assertEquals(EinkMode.ON, settings.einkMode.first())
             assertTrue(settings.einkEnabled.first())
@@ -122,7 +118,7 @@ class LibroraSettingsTest {
             assertFalse(settings.einkEnabled.first())
 
             dataStore.edit { it[EINK_MODE_KEY] = "auto" }
-            assertEquals(EinkMode.AUTO, settings.einkMode.first())
+            assertEquals(EinkMode.OFF, settings.einkMode.first())
             assertFalse(settings.einkEnabled.first())
 
             dataStore.edit { it[EINK_MODE_KEY] = "sepia" }

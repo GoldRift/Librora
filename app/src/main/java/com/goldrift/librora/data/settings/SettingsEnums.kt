@@ -1,7 +1,6 @@
 package com.goldrift.librora.data.settings
 
 enum class EinkMode(val storageValue: String) {
-    AUTO("auto"),
     ON("on"),
     OFF("off"),
     ;
