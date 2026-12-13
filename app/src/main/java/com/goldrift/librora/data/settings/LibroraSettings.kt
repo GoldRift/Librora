@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -24,6 +25,9 @@ class LibroraSettings(private val dataStore: DataStore<Preferences>) {
     val dynamicColor: Flow<Boolean> = snapshot.map { it.dynamicColor }
 
     val automaticUpdateCheck: Flow<Boolean> = snapshot.map { it.automaticUpdateCheck }
+    val pendingUpdateManifestJson: Flow<String?> = snapshot.map { it.pendingUpdateManifestJson }
+    val lastUpdateCheckAtMillis: Flow<Long?> = snapshot.map { it.lastUpdateCheckAtMillis }
+    val updateSeenVersionCode: Flow<Int?> = snapshot.map { it.updateSeenVersionCode }
 
     val abbBaseUrl: Flow<String?> = snapshot.map { it.abbBaseUrl }
 
@@ -79,6 +83,37 @@ class LibroraSettings(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[AUTOMATIC_UPDATE_CHECK_KEY] = value }
     }
 
+    suspend fun setPendingUpdateManifestJson(value: String?) {
+        dataStore.edit { preferences ->
+            val normalized = value?.takeIf { it.isNotBlank() }
+            if (normalized == null) {
+                preferences.remove(PENDING_UPDATE_MANIFEST_JSON_KEY)
+            } else {
+                preferences[PENDING_UPDATE_MANIFEST_JSON_KEY] = normalized
+            }
+        }
+    }
+
+    suspend fun setLastUpdateCheckAtMillis(value: Long?) {
+        dataStore.edit { preferences ->
+            if (value == null) {
+                preferences.remove(LAST_UPDATE_CHECK_AT_MILLIS_KEY)
+            } else {
+                preferences[LAST_UPDATE_CHECK_AT_MILLIS_KEY] = value
+            }
+        }
+    }
+
+    suspend fun setUpdateSeenVersionCode(value: Int?) {
+        dataStore.edit { preferences ->
+            if (value == null) {
+                preferences.remove(UPDATE_SEEN_VERSION_CODE_KEY)
+            } else {
+                preferences[UPDATE_SEEN_VERSION_CODE_KEY] = value
+            }
+        }
+    }
+
     suspend fun setAbbBaseUrl(value: String?) {
         dataStore.edit { preferences ->
             val normalized = value?.takeIf { it.isNotBlank() }
@@ -114,6 +149,9 @@ private fun Preferences.toSnapshot(): LibroraSettingsSnapshot {
         appearanceMode = AppearanceMode.fromStorageValue(stringOrNull(APPEARANCE_MODE_KEY)),
         dynamicColor = booleanOr(DYNAMIC_COLOR_KEY, true),
         automaticUpdateCheck = booleanOr(AUTOMATIC_UPDATE_CHECK_KEY, true),
+        pendingUpdateManifestJson = stringOrNull(PENDING_UPDATE_MANIFEST_JSON_KEY),
+        lastUpdateCheckAtMillis = longOrNull(LAST_UPDATE_CHECK_AT_MILLIS_KEY),
+        updateSeenVersionCode = intOrNull(UPDATE_SEEN_VERSION_CODE_KEY),
         abbBaseUrl = stringOrNull(ABB_BASE_URL_KEY),
         backupMode = BackupMode.fromStorageValue(stringOrNull(BACKUP_MODE_KEY)),
         legalNoticeAccepted = booleanOr(LEGAL_NOTICE_ACCEPTED_KEY, false),
@@ -125,6 +163,12 @@ private fun Preferences.booleanOr(key: Preferences.Key<Boolean>, default: Boolea
 
 private fun Preferences.intOr(key: Preferences.Key<Int>, default: Int): Int =
     asMap()[key] as? Int ?: default
+
+private fun Preferences.longOrNull(key: Preferences.Key<Long>): Long? =
+    asMap()[key] as? Long
+
+private fun Preferences.intOrNull(key: Preferences.Key<Int>): Int? =
+    asMap()[key] as? Int
 
 private fun Preferences.stringOrNull(key: Preferences.Key<String>): String? =
     (asMap()[key] as? String)?.takeIf { it.isNotBlank() }
@@ -140,6 +184,9 @@ private val APPEARANCE_MODE_KEY = stringPreferencesKey("appearance.mode")
 private val DYNAMIC_COLOR_KEY = booleanPreferencesKey("appearance.dynamic_color")
 
 private val AUTOMATIC_UPDATE_CHECK_KEY = booleanPreferencesKey("updates.automatic_daily_check")
+private val PENDING_UPDATE_MANIFEST_JSON_KEY = stringPreferencesKey("updates.pending_manifest_json")
+private val LAST_UPDATE_CHECK_AT_MILLIS_KEY = longPreferencesKey("updates.last_check_at_millis")
+private val UPDATE_SEEN_VERSION_CODE_KEY = intPreferencesKey("updates.seen_version_code")
 
 private val ABB_BASE_URL_KEY = stringPreferencesKey("sources.abb_base_url")
 

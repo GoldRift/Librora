@@ -144,6 +144,40 @@ class LibroraSettingsTest {
     }
 
     @Test
+    fun pendingUpdateSettingsRoundTrip() = runTest {
+        withSettings { settings, _ ->
+            assertNull(settings.pendingUpdateManifestJson.first())
+            assertNull(settings.lastUpdateCheckAtMillis.first())
+            assertNull(settings.updateSeenVersionCode.first())
+            assertNull(settings.snapshot.first().pendingUpdateManifestJson)
+            assertNull(settings.snapshot.first().lastUpdateCheckAtMillis)
+            assertNull(settings.snapshot.first().updateSeenVersionCode)
+
+            settings.setPendingUpdateManifestJson("{\"versionCode\":10203}")
+            settings.setLastUpdateCheckAtMillis(1760000000000L)
+            settings.setUpdateSeenVersionCode(10203)
+
+            assertEquals("{\"versionCode\":10203}", settings.pendingUpdateManifestJson.first())
+            assertEquals(1760000000000L, settings.lastUpdateCheckAtMillis.first())
+            assertEquals(10203, settings.updateSeenVersionCode.first())
+            assertEquals("{\"versionCode\":10203}", settings.snapshot.first().pendingUpdateManifestJson)
+            assertEquals(1760000000000L, settings.snapshot.first().lastUpdateCheckAtMillis)
+            assertEquals(10203, settings.snapshot.first().updateSeenVersionCode)
+
+            settings.setPendingUpdateManifestJson(null)
+            settings.setLastUpdateCheckAtMillis(null)
+            settings.setUpdateSeenVersionCode(null)
+
+            assertNull(settings.pendingUpdateManifestJson.first())
+            assertNull(settings.lastUpdateCheckAtMillis.first())
+            assertNull(settings.updateSeenVersionCode.first())
+            assertNull(settings.snapshot.first().pendingUpdateManifestJson)
+            assertNull(settings.snapshot.first().lastUpdateCheckAtMillis)
+            assertNull(settings.snapshot.first().updateSeenVersionCode)
+        }
+    }
+
+    @Test
     fun backupModeSettingsRoundTrip() = runTest {
         withSettings { settings, _ ->
             for (mode in BackupMode.entries) {
