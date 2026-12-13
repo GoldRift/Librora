@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.goldrift.librora.R
+import com.goldrift.librora.core.design.LibroraDialogTextButton
 import com.goldrift.librora.core.design.LibroraDimens
 import com.goldrift.librora.core.design.LibroraOutlinedButton
 import com.goldrift.librora.core.design.LibroraSectionHeader
@@ -109,27 +110,38 @@ fun DownloadsRoute(
     }
 
     pendingCancel?.let { row ->
-        AlertDialog(
-            onDismissRequest = { pendingCancel = null },
-            title = { Text(text = DOWNLOADS_CANCEL_TITLE) },
-            text = { Text(text = downloadsCancelBody(row.title)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.cancel(row.jobId)
-                        pendingCancel = null
-                    },
-                ) {
-                    Text(text = stringResource(R.string.downloads_cancel_confirm))
-                }
+        DownloadsCancelDialog(
+            row = row,
+            onConfirm = {
+                viewModel.cancel(row.jobId)
+                pendingCancel = null
             },
-            dismissButton = {
-                TextButton(onClick = { pendingCancel = null }) {
-                    Text(text = stringResource(R.string.downloads_keep_download))
-                }
-            },
+            onDismiss = { pendingCancel = null },
         )
     }
+}
+
+@Composable
+internal fun DownloadsCancelDialog(
+    row: DownloadRow,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = DOWNLOADS_CANCEL_TITLE) },
+        text = { Text(text = downloadsCancelBody(row.title)) },
+        confirmButton = {
+            LibroraDialogTextButton(onClick = onConfirm) {
+                Text(text = stringResource(R.string.downloads_cancel_confirm))
+            }
+        },
+        dismissButton = {
+            LibroraDialogTextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.downloads_keep_download))
+            }
+        },
+    )
 }
 
 @Composable

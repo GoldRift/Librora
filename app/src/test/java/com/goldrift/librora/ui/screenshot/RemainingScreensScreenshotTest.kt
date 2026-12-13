@@ -11,6 +11,7 @@ import com.goldrift.librora.data.sources.SourceItem
 import com.goldrift.librora.domain.search.SearchOccurrence
 import com.goldrift.librora.domain.search.SearchResult
 import com.goldrift.librora.ui.downloads.DownloadRow
+import com.goldrift.librora.ui.downloads.DownloadsCancelDialog
 import com.goldrift.librora.ui.downloads.DownloadsScreen
 import com.goldrift.librora.ui.downloads.DownloadsUiState
 import com.goldrift.librora.ui.downloads.TorBoxFilePicker
@@ -18,6 +19,8 @@ import com.goldrift.librora.ui.downloads.TorBoxPickerCandidateUi
 import com.goldrift.librora.ui.downloads.TorBoxPickerUiState
 import com.goldrift.librora.ui.library.LibraryAssetDetail
 import com.goldrift.librora.ui.library.LibraryDetailUiState
+import com.goldrift.librora.ui.library.LibraryDeleteAssetDialog
+import com.goldrift.librora.ui.library.LibraryDeleteWorkDialog
 import com.goldrift.librora.ui.library.LibraryWorkDetail
 import com.goldrift.librora.ui.library.LibraryWorkDetailScreen
 import com.goldrift.librora.ui.onboarding.OnboardingScreen
@@ -203,6 +206,25 @@ class RemainingScreensScreenshotTest : ScreenshotCaptureTestBase() {
             onDeleteAssetRequest = {},
             onDeleteWorkRequest = {},
         )
+    }
+
+    @Test
+    fun downloadsCancelDialogEink() = captureScreenshot("downloads_cancel_dialog_eink", eink = true) {
+        DownloadsCancelDialog(
+            row = downloadsState().active.single(),
+            onConfirm = {},
+            onDismiss = {},
+        )
+    }
+
+    @Test
+    fun libraryDeleteAssetDialogEink() = captureScreenshot("library_delete_asset_dialog_eink", eink = true) {
+        LibraryDeleteAssetDialog(onConfirm = {}, onDismiss = {})
+    }
+
+    @Test
+    fun libraryDeleteWorkDialogEink() = captureScreenshot("library_delete_work_dialog_eink", eink = true) {
+        LibraryDeleteWorkDialog(onConfirm = {}, onDismiss = {})
     }
 
     @Test

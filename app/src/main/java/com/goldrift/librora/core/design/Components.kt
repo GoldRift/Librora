@@ -41,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -651,6 +652,20 @@ fun LibroraOutlinedButton(
             Text(text = text, style = MaterialTheme.typography.labelLargeEmphasized)
         }
     }
+}
+
+@Composable
+fun LibroraDialogTextButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val dialogModifier = if (LocalEinkEnabled.current) {
+        modifier.heightIn(min = LibroraDimens.MinTapTarget)
+    } else {
+        modifier
+    }
+    TextButton(onClick = onClick, modifier = dialogModifier, content = content)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

@@ -19,7 +19,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,6 +35,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.goldrift.librora.R
 import com.goldrift.librora.core.database.Tag
 import com.goldrift.librora.core.design.LibroraButton
+import com.goldrift.librora.core.design.LibroraDialogTextButton
 import com.goldrift.librora.core.design.LibroraDimens
 import com.goldrift.librora.core.design.LibroraIcons
 import com.goldrift.librora.core.design.LibroraOutlinedButton
@@ -80,50 +80,68 @@ fun LibraryWorkRoute(
     )
 
     pendingDeleteAsset?.let { asset ->
-        AlertDialog(
-            onDismissRequest = { pendingDeleteAsset = null },
-            title = { Text(text = stringResource(R.string.library_delete_asset_title)) },
-            text = { Text(text = stringResource(R.string.library_delete_asset_body)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.deleteAsset(asset.assetId)
-                        pendingDeleteAsset = null
-                    },
-                ) {
-                    Text(text = stringResource(R.string.library_action_delete))
-                }
+        LibraryDeleteAssetDialog(
+            onConfirm = {
+                viewModel.deleteAsset(asset.assetId)
+                pendingDeleteAsset = null
             },
-            dismissButton = {
-                TextButton(onClick = { pendingDeleteAsset = null }) {
-                    Text(text = stringResource(R.string.downloads_cancel))
-                }
-            },
+            onDismiss = { pendingDeleteAsset = null },
         )
     }
 
     if (pendingDeleteWork) {
-        AlertDialog(
-            onDismissRequest = { pendingDeleteWork = false },
-            title = { Text(text = stringResource(R.string.library_delete_book_title)) },
-            text = { Text(text = stringResource(R.string.library_delete_book_body)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.deleteWork(workId)
-                        pendingDeleteWork = false
-                    },
-                ) {
-                    Text(text = stringResource(R.string.library_action_delete))
-                }
+        LibraryDeleteWorkDialog(
+            onConfirm = {
+                viewModel.deleteWork(workId)
+                pendingDeleteWork = false
             },
-            dismissButton = {
-                TextButton(onClick = { pendingDeleteWork = false }) {
-                    Text(text = stringResource(R.string.downloads_cancel))
-                }
-            },
+            onDismiss = { pendingDeleteWork = false },
         )
     }
+}
+
+@Composable
+internal fun LibraryDeleteAssetDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.library_delete_asset_title)) },
+        text = { Text(text = stringResource(R.string.library_delete_asset_body)) },
+        confirmButton = {
+            LibroraDialogTextButton(onClick = onConfirm) {
+                Text(text = stringResource(R.string.library_action_delete))
+            }
+        },
+        dismissButton = {
+            LibroraDialogTextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.downloads_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+internal fun LibraryDeleteWorkDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.library_delete_book_title)) },
+        text = { Text(text = stringResource(R.string.library_delete_book_body)) },
+        confirmButton = {
+            LibroraDialogTextButton(onClick = onConfirm) {
+                Text(text = stringResource(R.string.library_action_delete))
+            }
+        },
+        dismissButton = {
+            LibroraDialogTextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.downloads_cancel))
+            }
+        },
+    )
 }
 
 @Composable
