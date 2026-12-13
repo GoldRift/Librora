@@ -1,11 +1,14 @@
 package com.goldrift.librora.domain.library
 
 import android.content.Context
+import android.net.Uri
 import com.goldrift.librora.core.database.LibroraDatabase
 import com.goldrift.librora.data.download.DocumentProbe
 import com.goldrift.librora.data.download.DownloadController
 import com.goldrift.librora.data.download.PickedDocuments
 import com.goldrift.librora.data.download.SafeDocumentWriter
+import com.goldrift.librora.data.download.StorageFolder
+import com.goldrift.librora.data.settings.LibroraSettings
 import com.goldrift.librora.data.sources.SourceRegistry
 import com.goldrift.librora.data.torbox.TorBoxJobManager
 import dagger.Binds
@@ -28,6 +31,9 @@ abstract class LibraryModule {
 
     @Binds
     abstract fun bindFolderClaim(importer: LibraryImporter): FolderClaim
+
+    @Binds
+    abstract fun bindBackupFileImporter(importer: LibraryImporter): BackupFileImporter
 
     companion object {
         // AddToLibrary carries a clock default that Dagger cannot supply, so the module builds it
@@ -66,6 +72,34 @@ abstract class LibraryModule {
                 writer = writer,
                 probe = probe,
                 tempFile = { File.createTempFile("import-", ".part", importDir) },
+            )
+        }
+
+        // BackupExporter takes a lambda, so the module builds it the same way as above.
+        @Provides
+        @Singleton
+        fun provideBackupExport(database: LibroraDatabase, documents: PickedDocuments): BackupExport =
+            BackupExporter(database = database, openDocument = { uri -> documents.open(Uri.parse(uri)) })
+
+        // BackupImporter carries a temp-file factory Dagger cannot supply, so build it manually.
+        @Provides
+        @Singleton
+        fun provideBackupImport(
+            @ApplicationContext context: Context,
+            database: LibroraDatabase,
+            writer: SafeDocumentWriter,
+            folder: StorageFolder,
+            settings: LibroraSettings,
+            filesImporter: BackupFileImporter,
+        ): BackupImport {
+            val importDir = File(context.filesDir, "imports").apply { mkdirs() }
+            return BackupImporter(
+                database = database,
+                writer = writer,
+                folder = folder,
+                settings = settings,
+                tempFile = { File.createTempFile("backup-", ".zip", importDir) },
+                filesImporter = filesImporter,
             )
         }
     }

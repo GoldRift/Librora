@@ -9,7 +9,17 @@ import com.goldrift.librora.core.security.TorBoxApiKeyStore
 import com.goldrift.librora.data.download.ClearCompletedDownloads
 import com.goldrift.librora.data.download.FakeStorageFolder
 import com.goldrift.librora.data.settings.AppearanceMode
+import com.goldrift.librora.data.settings.BackupMode
 import com.goldrift.librora.data.settings.LibroraSettings
+import com.goldrift.librora.data.settings.LibroraSettingsSnapshot
+import com.goldrift.librora.domain.library.BackupExport
+import com.goldrift.librora.domain.library.BackupExportException
+import com.goldrift.librora.domain.library.BackupExportReport
+import com.goldrift.librora.domain.library.BackupImport
+import com.goldrift.librora.domain.library.BackupImportReport
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.OutputStream
 import com.goldrift.librora.data.torbox.TorBoxKeyTestResult
 import com.goldrift.librora.data.torbox.TorBoxKeyTester
 import com.goldrift.librora.domain.search.ClearSearchCache
@@ -234,6 +244,158 @@ class SettingsViewModelTest {
         assertNull(fixture.viewModel.state.value.folderMessage)
     }
 
+    @Test
+    fun backupModeSelectionPersistsAndExportReceivesIt() = runTest(dispatcher) {
+        val fixture = Fixture()
+        fixture.collectState(backgroundScope)
+        fixture.viewModel.setDownloadConcurrency(3)
+        advanceUntilIdle()
+
+        fixture.viewModel.setBackupMode(BackupMode.BOTH)
+        advanceUntilIdle()
+        assertEquals(BackupMode.BOTH, fixture.settings.snapshot.first().backupMode)
+        assertEquals(BackupMode.BOTH, fixture.viewModel.state.value.backupMode)
+
+        fixture.viewModel.exportBackup(ByteArrayOutputStream())
+        advanceUntilIdle()
+        assertEquals(BackupMode.BOTH, fixture.backupExport.receivedMode)
+        assertEquals(BackupMode.BOTH, fixture.backupExport.receivedSettings?.backupMode)
+        assertEquals(3, fixture.backupExport.receivedSettings?.downloadConcurrency)
+    }
+
+    @Test
+    fun successfulExportWritesBytesAndReportsCounts() = runTest(dispatcher) {
+        val fixture = Fixture()
+        fixture.backupExport.result = BackupExportReport(
+            mode = BackupMode.BOTH, works = 2, assets = 4, assetSources = 5, tags = 6,
+            workTags = 7, sourceStates = 8, filesWritten = 3,
+            skippedFileNames = emptyList(), lines = listOf("metadata.json: Exported"),
+        )
+        fixture.collectState(backgroundScope)
+        val output = ByteArrayOutputStream()
+
+        fixture.viewModel.exportBackup(output)
+        advanceUntilIdle()
+
+        assertEquals("zip-bytes", output.toString(Charsets.UTF_8))
+        assertEquals(2, fixture.viewModel.state.value.backupExportReport?.works)
+        assertEquals(3, fixture.viewModel.state.value.backupExportReport?.filesWritten)
+        assertEquals(listOf("metadata.json: Exported"), fixture.viewModel.state.value.backupReportLines)
+        assertFalse(fixture.viewModel.state.value.backupExporting)
+    }
+
+    @Test
+    fun exportFailureSurfacesRedactedMessage() = runTest(dispatcher) {
+        val fixture = Fixture()
+        fixture.backupExport.failure = BackupExportException("failed https://x.test/?token=secret123")
+        fixture.collectState(backgroundScope)
+
+        fixture.viewModel.exportBackup(ByteArrayOutputStream())
+        advanceUntilIdle()
+
+        val lines = fixture.viewModel.state.value.backupReportLines
+        assertFalse(lines.any { it.contains("secret123") })
+        assertTrue(lines.joinToString("\n").contains("[redacted]"))
+        assertNull(fixture.viewModel.state.value.backupExportReport)
+        assertFalse(fixture.viewModel.state.value.backupExporting)
+    }
+
+    @Test
+    fun importSurfacesReportLinesInOrderAndDismissClears() = runTest(dispatcher) {
+        val fixture = Fixture()
+        fixture.backupImport.result = BackupImportReport(listOf("a.epub: Placed", "b.m4b: Already in library"))
+        fixture.collectState(backgroundScope)
+
+        fixture.viewModel.importBackup(ByteArrayInputStream("zip-input".toByteArray(Charsets.UTF_8)))
+        advanceUntilIdle()
+
+        assertEquals("zip-input", fixture.backupImport.receivedText)
+        assertEquals(listOf("a.epub: Placed", "b.m4b: Already in library"), fixture.viewModel.state.value.backupReportLines)
+        assertFalse(fixture.viewModel.state.value.backupImporting)
+
+        fixture.viewModel.dismissBackupReport()
+        advanceUntilIdle()
+        assertEquals(emptyList<String>(), fixture.viewModel.state.value.backupReportLines)
+        assertNull(fixture.viewModel.state.value.backupExportReport)
+        assertFalse(fixture.viewModel.state.value.backupFolderGateVisible)
+    }
+
+    @Test
+    fun refusedImportLeavesRefusalLineAndSettingsUnchanged() = runTest(dispatcher) {
+        val fixture = Fixture()
+        fixture.backupImport.result = BackupImportReport(listOf("backup: Refused, not a ZIP archive"), refused = true)
+        fixture.collectState(backgroundScope)
+        advanceUntilIdle()
+        val before = fixture.settings.snapshot.first()
+
+        fixture.viewModel.importBackup(ByteArrayInputStream("nope".toByteArray(Charsets.UTF_8)))
+        advanceUntilIdle()
+
+        assertEquals(listOf("backup: Refused, not a ZIP archive"), fixture.viewModel.state.value.backupReportLines)
+        assertFalse(fixture.viewModel.state.value.backupFolderGateVisible)
+        assertEquals(before, fixture.settings.snapshot.first())
+        assertEquals(before.backupMode, fixture.viewModel.state.value.backupMode)
+    }
+
+    @Test
+    fun folderGateVisibleOnlyForInaccessibleFolderRefusal() = runTest(dispatcher) {
+        val fixture = Fixture()
+        fixture.backupImport.result = BackupImportReport(
+            listOf("backup: Refused, library folder is inaccessible"), refused = true,
+        )
+        fixture.collectState(backgroundScope)
+
+        fixture.viewModel.importBackup(ByteArrayInputStream("zip".toByteArray(Charsets.UTF_8)))
+        advanceUntilIdle()
+        assertTrue(fixture.viewModel.state.value.backupFolderGateVisible)
+        assertEquals(listOf("backup: Refused, library folder is inaccessible"), fixture.viewModel.state.value.backupReportLines)
+
+        fixture.backupImport.result = BackupImportReport(listOf("metadata.json: Exported"))
+        fixture.viewModel.importBackup(ByteArrayInputStream("zip".toByteArray(Charsets.UTF_8)))
+        advanceUntilIdle()
+        assertFalse(fixture.viewModel.state.value.backupFolderGateVisible)
+        assertEquals(listOf("metadata.json: Exported"), fixture.viewModel.state.value.backupReportLines)
+    }
+
+    @Test
+    fun suggestedBackupNameUsesModeAndFixedClockDate() = runTest(dispatcher) {
+        val fixture = Fixture()
+        fixture.collectState(backgroundScope)
+        fixture.viewModel.setBackupMode(BackupMode.BOTH)
+        advanceUntilIdle()
+
+        assertEquals("librora-backup-both-2025-01-01.zip", fixture.viewModel.suggestedBackupName())
+    }
+
+    private class FakeBackupExport : BackupExport {
+        var result: BackupExportReport = BackupExportReport(
+            mode = BackupMode.METADATA_ONLY, works = 0, assets = 0, assetSources = 0, tags = 0,
+            workTags = 0, sourceStates = 0, filesWritten = 0,
+            skippedFileNames = emptyList(), lines = listOf("metadata.json: Exported"),
+        )
+        var failure: Exception? = null
+        var receivedMode: BackupMode? = null
+        var receivedSettings: LibroraSettingsSnapshot? = null
+        override suspend fun export(output: OutputStream, mode: BackupMode, settings: LibroraSettingsSnapshot): BackupExportReport {
+            receivedMode = mode
+            receivedSettings = settings
+            failure?.let { throw it }
+            output.write("zip-bytes".toByteArray(Charsets.UTF_8))
+            return result
+        }
+    }
+
+    private class FakeBackupImport : BackupImport {
+        var result: BackupImportReport = BackupImportReport(emptyList())
+        var failure: Exception? = null
+        var receivedText: String? = null
+        override suspend fun import(input: java.io.InputStream): BackupImportReport {
+            receivedText = input.readBytes().decodeToString()
+            failure?.let { throw it }
+            return result
+        }
+    }
+
     private class FakeStorage : SecretStorage {
         var payload: String? = null
         override fun read(): String? = payload
@@ -277,6 +439,9 @@ class SettingsViewModelTest {
         var clearCompletedCalls = 0
         var clearCacheCalls = 0
 
+        val backupExport = FakeBackupExport()
+        val backupImport = FakeBackupImport()
+
         val viewModel = SettingsViewModel(
             settings = settings,
             keyStore = keyStore,
@@ -284,6 +449,9 @@ class SettingsViewModelTest {
             folder = this.folder,
             clearCompletedDownloads = ClearCompletedDownloads { clearCompletedCalls++ },
             clearSearchCache = ClearSearchCache { clearCacheCalls++ },
+            backupExport = backupExport,
+            backupImport = backupImport,
+            now = { 1735689600000L },
         )
 
         fun collectState(scope: kotlinx.coroutines.CoroutineScope) {

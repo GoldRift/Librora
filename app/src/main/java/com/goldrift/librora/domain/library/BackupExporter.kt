@@ -43,11 +43,15 @@ data class BackupExportReport(
  * Streaming ZIP backup exporter. It takes no key store or download-job access, so the TorBox
  * key, presigned URLs in job errors, and the download folder URI are structurally absent.
  */
+fun interface BackupExport {
+    suspend fun export(output: OutputStream, mode: BackupMode, settings: LibroraSettingsSnapshot): BackupExportReport
+}
+
 class BackupExporter(
     private val database: LibroraDatabase,
     private val openDocument: suspend (uri: String) -> InputStream?,
     private val now: () -> Long = { System.currentTimeMillis() },
-) {
+) : BackupExport {
     private class OpenedFile(
         val asset: Asset,
         val stream: InputStream,
@@ -55,7 +59,7 @@ class BackupExporter(
         val fileName: String,
     )
 
-    suspend fun export(
+    override suspend fun export(
         output: OutputStream,
         mode: BackupMode,
         settings: LibroraSettingsSnapshot,

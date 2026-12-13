@@ -70,6 +70,10 @@ private class MetadataRefusal(val refusalLine: String) : Exception(refusalLine)
  * unsupported containers are refused with zero Room and folder writes; the incoming stream is
  * copied to a temp file that is deleted on every outcome.
  */
+fun interface BackupImport {
+    suspend fun import(input: InputStream): BackupImportReport
+}
+
 class BackupImporter(
     private val database: LibroraDatabase,
     private val writer: SafeDocumentWriter,
@@ -77,8 +81,8 @@ class BackupImporter(
     private val settings: LibroraSettings,
     private val tempFile: () -> File,
     private val filesImporter: BackupFileImporter,
-) {
-    suspend fun import(input: InputStream): BackupImportReport {
+) : BackupImport {
+    override suspend fun import(input: InputStream): BackupImportReport {
         val temp = try {
             tempFile()
         } catch (failure: Exception) {
