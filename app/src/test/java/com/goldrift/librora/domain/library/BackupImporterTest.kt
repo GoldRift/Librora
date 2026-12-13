@@ -25,6 +25,7 @@ import com.goldrift.librora.data.download.StorageFolder
 import com.goldrift.librora.data.settings.AppearanceMode
 import com.goldrift.librora.data.settings.BackupMode
 import com.goldrift.librora.data.settings.EinkMode
+import com.goldrift.librora.data.extensions.ExtensionSettingsRepository
 import com.goldrift.librora.data.settings.LibroraSettings
 import com.goldrift.librora.data.settings.LibroraSettingsSnapshot
 import com.google.gson.GsonBuilder
@@ -70,6 +71,8 @@ class BackupImporterTest {
     private lateinit var writer: FakeDocumentWriter
     private lateinit var folder: FakeStorageFolder
     private lateinit var settings: LibroraSettings
+    private lateinit var preferencesDataStore: FakePreferencesDataStore
+    private lateinit var extensionSettings: ExtensionSettingsRepository
     private lateinit var filesImporter: FakeFilesImporter
     private lateinit var tempDir: File
     private var tempCounter = 0
@@ -80,7 +83,9 @@ class BackupImporterTest {
         database = Room.inMemoryDatabaseBuilder(context, LibroraDatabase::class.java).build()
         writer = FakeDocumentWriter(outcome = { SafeDocumentResult.Written(PLACED_URI) })
         folder = FakeStorageFolder(accessible = true)
-        settings = LibroraSettings(FakePreferencesDataStore())
+        preferencesDataStore = FakePreferencesDataStore()
+        settings = LibroraSettings(preferencesDataStore)
+        extensionSettings = ExtensionSettingsRepository(preferencesDataStore)
         filesImporter = FakeFilesImporter()
         tempDir = temporaryFolder.newFolder("backup-temps")
     }
@@ -95,6 +100,7 @@ class BackupImporterTest {
         writer = writer,
         folder = folder,
         settings = settings,
+        extensionSettings = extensionSettings,
         tempFile = {
             tempCounter += 1
             File(tempDir, "import-" + tempCounter + ".zip").also { it.createNewFile() }
@@ -158,7 +164,7 @@ class BackupImporterTest {
                 downloadFolderUri = "content://secret-folder-tree",
                 einkMode = EinkMode.ON, einkGrayscaleCovers = false,
                 appearanceMode = AppearanceMode.DARK, dynamicColor = false,
-                automaticUpdateCheck = false, abbBaseUrl = "https://abb.example.test/base",
+                automaticUpdateCheck = false,
                 legalNoticeAccepted = true,
             ),
         )
@@ -182,7 +188,7 @@ class BackupImporterTest {
         assertEquals(AppearanceMode.DARK, snapshot.appearanceMode)
         assertFalse(snapshot.dynamicColor)
         assertFalse(snapshot.automaticUpdateCheck)
-        assertEquals("https://abb.example.test/base", snapshot.abbBaseUrl)
+        assertNull(extensionSettings.rawValue(SourceId.ABB, "baseUrl"))
         assertTrue(snapshot.legalNoticeAccepted)
         assertNull(snapshot.downloadFolderUri)
         assertEquals(BackupMode.METADATA_ONLY, snapshot.backupMode)
@@ -429,6 +435,29 @@ class BackupImporterTest {
         assertTempDirEmpty()
     }
 
+    @Test
+    fun v1AbbBaseUrlLandsInExtensionSettings() = runBlocking {
+        val metadata = baseMetadata(BackupMode.METADATA_ONLY)
+
+        val report = importer().import(containerBytes(metadata, emptyMap()).inputStream())
+
+        assertFalse(report.refused)
+        assertEquals("https://www.audiobookbay.lu", extensionSettings.rawValue(SourceId.ABB, "baseUrl"))
+        assertTempDirEmpty()
+    }
+
+    @Test
+    fun refusedV1AbbBaseUrlImportsWithoutWritingExtensionSetting() = runBlocking {
+        val metadata = baseMetadata(BackupMode.METADATA_ONLY)
+        metadata.getAsJsonObject("settings").addProperty("abbBaseUrl", "http://audiobookbay.lu")
+
+        val report = importer().import(containerBytes(metadata, emptyMap()).inputStream())
+
+        assertFalse(report.refused)
+        assertNull(extensionSettings.rawValue(SourceId.ABB, "baseUrl"))
+        assertTempDirEmpty()
+    }
+
     private fun baseMetadata(mode: BackupMode): JsonObject {
         val root = JsonObject()
         root.addProperty("formatVersion", 1)
@@ -448,7 +477,7 @@ class BackupImporterTest {
         settingsObj.addProperty("appearanceMode", "dark")
         settingsObj.addProperty("dynamicColor", false)
         settingsObj.addProperty("automaticUpdateCheck", false)
-        settingsObj.addProperty("abbBaseUrl", "https://abb.example.test/base")
+        settingsObj.addProperty("abbBaseUrl", "https://www.audiobookbay.lu")
         settingsObj.addProperty("legalNoticeAccepted", true)
         root.add("settings", settingsObj)
         root.add("files", JsonArray())

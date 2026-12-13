@@ -71,7 +71,6 @@ class BackupExporterTest {
             appearanceMode = AppearanceMode.DARK,
             dynamicColor = false,
             automaticUpdateCheck = false,
-            abbBaseUrl = "https://abb.example.test/base?token=abb-secret-999",
             backupMode = BackupMode.BOTH,
             legalNoticeAccepted = true,
         )
@@ -307,16 +306,13 @@ class BackupExporterTest {
         assertEquals("dark", exportedSettings.get("appearanceMode").asString)
         assertFalse(exportedSettings.get("dynamicColor").asBoolean)
         assertFalse(exportedSettings.get("automaticUpdateCheck").asBoolean)
-        assertEquals(
-            "https://abb.example.test/base?token=[redacted]",
-            exportedSettings.get("abbBaseUrl").asString,
-        )
+        assertFalse(exportedSettings.has("abbBaseUrl"))
         assertTrue(exportedSettings.get("legalNoticeAccepted").asBoolean)
 
         assertFalse(metadataText.contains(TORBOX_KEY))
         assertFalse(metadataText.contains(PRESIGNED_TOKEN))
         assertFalse(metadataText.contains(PRESIGNED_URL))
-        assertFalse(metadataText.contains("abb-secret-999"))
+        assertFalse(metadataText.contains("abbBaseUrl"))
         assertFalse(metadataText.contains(FOLDER_URI))
         assertFalse(output.toByteArray().decodeToString().contains(TORBOX_KEY))
         assertFalse(output.toByteArray().decodeToString().contains(PRESIGNED_TOKEN))

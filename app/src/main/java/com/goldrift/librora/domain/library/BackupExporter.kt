@@ -276,7 +276,6 @@ class BackupExporter(
         settingsObj.addProperty("appearanceMode", settings.appearanceMode.storageValue)
         settingsObj.addProperty("dynamicColor", settings.dynamicColor)
         settingsObj.addProperty("automaticUpdateCheck", settings.automaticUpdateCheck)
-        settingsObj.redacted("abbBaseUrl", settings.abbBaseUrl)
         settingsObj.addProperty("legalNoticeAccepted", settings.legalNoticeAccepted)
         root.add("settings", settingsObj)
 

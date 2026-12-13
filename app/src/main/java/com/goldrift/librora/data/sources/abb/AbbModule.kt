@@ -1,9 +1,10 @@
 package com.goldrift.librora.data.sources.abb
 
+import com.goldrift.librora.core.model.SourceId
 import com.goldrift.librora.core.network.HostRateLimiter
 import com.goldrift.librora.core.network.SourceHttpClient
 import com.goldrift.librora.core.network.SourceUrlValidator
-import com.goldrift.librora.data.settings.LibroraSettings
+import com.goldrift.librora.data.extensions.ExtensionSettingsRepository
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -11,7 +12,6 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Qualifier
 import javax.inject.Singleton
-import kotlinx.coroutines.flow.first
 
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
@@ -32,7 +32,7 @@ abstract class AbbModule {
         // The base URL is a user setting, so it is read per operation instead of being captured once.
         @Provides
         @Singleton
-        fun provideAbbBaseUrlProvider(settings: LibroraSettings): AbbBaseUrlProvider =
-            AbbBaseUrlProvider { settings.abbBaseUrl.first() }
+        fun provideAbbBaseUrlProvider(extensionSettings: ExtensionSettingsRepository): AbbBaseUrlProvider =
+            AbbBaseUrlProvider { extensionSettings.rawValue(SourceId.ABB, "baseUrl") }
     }
 }

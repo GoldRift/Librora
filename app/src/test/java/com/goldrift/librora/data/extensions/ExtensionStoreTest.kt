@@ -1,6 +1,11 @@
 package com.goldrift.librora.data.extensions
 
 import android.app.Application
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.goldrift.librora.core.database.Asset
@@ -13,6 +18,12 @@ import com.goldrift.librora.core.model.LocalState
 import com.goldrift.librora.core.model.MediaType
 import com.goldrift.librora.core.model.SourceId
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -252,5 +263,48 @@ class ExtensionStoreTest {
         store.install(writePackage(), ExtensionOrigin.Seed)
         assertEquals(ExtensionRollbackResult.NoPreviousVersion, store.rollback(exampleId))
         assertEquals("1.0.0", store.installed(exampleId)?.entity?.version)
+    }
+
+    @Test
+    fun installingAbbMigratesLegacyBaseUrlIntoExtensionSettingsAndClearsLegacyKey() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        try {
+            val dataStore: DataStore<Preferences> = PreferenceDataStoreFactory.create(
+                scope = scope,
+                produceFile = { File(temp.root, "extension_settings.preferences_pb") },
+            )
+            val extensionSettings = ExtensionSettingsRepository(dataStore)
+            dataStore.edit { it[stringPreferencesKey("sources.abb_base_url")] = "https://www.audiobookbay.lu" }
+            val wiredStore = FileExtensionStore(
+                rootDir,
+                database.installedExtensionDao(),
+                probe,
+                clock = { 42L },
+                onInstalled = { manifest -> extensionSettings.migrateLegacyAbbBaseUrl(manifest) },
+            )
+            val manifestJson = """
+                {
+                  "id": "ABB",
+                  "name": "AudiobookBay",
+                  "version": "1.0.0",
+                  "apiVersion": 1,
+                  "mediaTypes": ["audiobook"],
+                  "hosts": ["audiobookbay.lu", "www.audiobookbay.lu"],
+                  "capabilities": ["search"],
+                  "pagination": "page",
+                  "settings": [
+                    {"key": "baseUrl", "label": "Base URL", "type": "url", "default": "https://audiobookbay.lu", "allowedHosts": ["audiobookbay.lu", "www.audiobookbay.lu"]}
+                  ]
+                }
+            """.trimIndent()
+            val result = wiredStore.install(writePackage(id = "ABB", manifestJson = manifestJson), ExtensionOrigin.Seed)
+            assertTrue(result is ExtensionInstallResult.Installed)
+            val manifest = (result as ExtensionInstallResult.Installed).installedPackage.manifest
+            assertEquals("https://www.audiobookbay.lu", extensionSettings.values(SourceId.ABB, manifest)["baseUrl"])
+            assertTrue(dataStore.data.first().asMap().keys.none { it.name == "sources.abb_base_url" })
+        } finally {
+            scope.cancel()
+            scope.coroutineContext.job.join()
+        }
     }
 }

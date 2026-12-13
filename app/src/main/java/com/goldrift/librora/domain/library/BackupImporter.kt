@@ -18,6 +18,7 @@ import com.goldrift.librora.data.download.SafeDocumentRequest
 import com.goldrift.librora.data.download.SafeDocumentResult
 import com.goldrift.librora.data.download.SafeDocumentWriter
 import com.goldrift.librora.data.download.StorageFolder
+import com.goldrift.librora.data.extensions.ExtensionSettingsRepository
 import com.goldrift.librora.data.settings.AppearanceMode
 import com.goldrift.librora.data.settings.BackupMode
 import com.goldrift.librora.data.settings.EinkMode
@@ -45,7 +46,7 @@ private class BackupSettings(
     val appearanceMode: AppearanceMode?,
     val dynamicColor: Boolean?,
     val automaticUpdateCheck: Boolean?,
-    val abbBaseUrl: String?,
+    val legacyAbbBaseUrl: String?,
     val legalNoticeAccepted: Boolean?,
 )
 
@@ -79,6 +80,7 @@ class BackupImporter(
     private val writer: SafeDocumentWriter,
     private val folder: StorageFolder,
     private val settings: LibroraSettings,
+    private val extensionSettings: ExtensionSettingsRepository,
     private val tempFile: () -> File,
     private val filesImporter: BackupFileImporter,
 ) : BackupImport {
@@ -333,7 +335,7 @@ class BackupImporter(
         parsed.appearanceMode?.let { settings.setAppearanceMode(it) }
         parsed.dynamicColor?.let { settings.setDynamicColor(it) }
         parsed.automaticUpdateCheck?.let { settings.setAutomaticUpdateCheck(it) }
-        parsed.abbBaseUrl?.let { settings.setAbbBaseUrl(it) }
+        parsed.legacyAbbBaseUrl?.let { extensionSettings.setLegacyAbbBaseUrl(it) }
         // The legal notice can only be accepted, never unset, so a false manifest value is a no-op.
         if (parsed.legalNoticeAccepted == true) settings.acceptLegalNotice()
     }
@@ -457,7 +459,7 @@ class BackupImporter(
             appearanceMode = obj.get("appearanceMode")?.takeIf { !it.isJsonNull }?.let { AppearanceMode.fromStorageValue(it.asString) },
             dynamicColor = obj.optBoolean("dynamicColor"),
             automaticUpdateCheck = obj.optBoolean("automaticUpdateCheck"),
-            abbBaseUrl = obj.optString("abbBaseUrl"),
+            legacyAbbBaseUrl = obj.optString("abbBaseUrl"),
             legalNoticeAccepted = obj.optBoolean("legalNoticeAccepted"),
         )
     }

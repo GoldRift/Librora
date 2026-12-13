@@ -8,6 +8,7 @@ import com.goldrift.librora.data.download.DownloadController
 import com.goldrift.librora.data.download.PickedDocuments
 import com.goldrift.librora.data.download.SafeDocumentWriter
 import com.goldrift.librora.data.download.StorageFolder
+import com.goldrift.librora.data.extensions.ExtensionSettingsRepository
 import com.goldrift.librora.data.settings.LibroraSettings
 import com.goldrift.librora.data.sources.SourceRegistry
 import com.goldrift.librora.data.torbox.TorBoxJobManager
@@ -90,6 +91,7 @@ abstract class LibraryModule {
             writer: SafeDocumentWriter,
             folder: StorageFolder,
             settings: LibroraSettings,
+            extensionSettings: ExtensionSettingsRepository,
             filesImporter: BackupFileImporter,
         ): BackupImport {
             val importDir = File(context.filesDir, "imports").apply { mkdirs() }
@@ -98,6 +100,7 @@ abstract class LibraryModule {
                 writer = writer,
                 folder = folder,
                 settings = settings,
+                extensionSettings = extensionSettings,
                 tempFile = { File.createTempFile("backup-", ".zip", importDir) },
                 filesImporter = filesImporter,
             )

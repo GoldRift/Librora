@@ -47,8 +47,6 @@ class LibroraSettingsTest {
 
             assertTrue(settings.automaticUpdateCheck.first())
 
-            assertNull(settings.abbBaseUrl.first())
-
             assertEquals(BackupMode.METADATA_ONLY, settings.backupMode.first())
 
 
@@ -196,17 +194,6 @@ class LibroraSettingsTest {
     }
 
     @Test
-    fun sourceSettingsRoundTrip() = runTest {
-        withSettings { settings, _ ->
-            settings.setAbbBaseUrl("https://abb.example.test")
-            assertEquals("https://abb.example.test", settings.abbBaseUrl.first())
-
-            settings.setAbbBaseUrl(null)
-            assertNull(settings.abbBaseUrl.first())
-        }
-    }
-
-    @Test
     fun downloadConcurrencyClampsOutOfRangeValues() = runTest {
         withSettings { settings, _ ->
             settings.setDownloadConcurrency(0)
@@ -255,7 +242,6 @@ class LibroraSettingsTest {
         first.setDownloadConcurrency(3)
         first.setEinkMode(EinkMode.ON)
         first.setAppearanceMode(AppearanceMode.LIGHT)
-        first.setAbbBaseUrl("https://abb.example.test")
         first.acceptLegalNotice()
         firstScope.cancel()
         firstScope.coroutineContext.job.join()
@@ -269,7 +255,6 @@ class LibroraSettingsTest {
             assertEquals(EinkMode.ON, second.einkMode.first())
             assertTrue(second.einkEnabled.first())
             assertEquals(AppearanceMode.LIGHT, second.appearanceMode.first())
-            assertEquals("https://abb.example.test", second.abbBaseUrl.first())
             assertTrue(second.legalNoticeAccepted.first())
         } finally {
             secondScope.cancel()

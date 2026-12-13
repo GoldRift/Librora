@@ -12,7 +12,6 @@ data class LibroraSettingsSnapshot(
     val pendingUpdateManifestJson: String? = null,
     val lastUpdateCheckAtMillis: Long? = null,
     val updateSeenVersionCode: Int? = null,
-    val abbBaseUrl: String? = null,
     val backupMode: BackupMode = BackupMode.METADATA_ONLY,
     val legalNoticeAccepted: Boolean = false,
 ) {

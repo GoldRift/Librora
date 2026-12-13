@@ -45,5 +45,11 @@ object ExtensionsModule {
         @ApplicationContext context: Context,
         dao: InstalledExtensionDao,
         probe: ExtensionProbe,
-    ): ExtensionStore = FileExtensionStore(File(context.filesDir, "extensions"), dao, probe)
+        extensionSettingsRepository: ExtensionSettingsRepository,
+    ): ExtensionStore = FileExtensionStore(
+        File(context.filesDir, "extensions"),
+        dao,
+        probe,
+        onInstalled = { manifest -> extensionSettingsRepository.migrateLegacyAbbBaseUrl(manifest) },
+    )
 }
