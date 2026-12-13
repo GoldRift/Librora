@@ -334,11 +334,12 @@ class ExtensionSourceAdapterTest {
         assertEquals(lower, torrent.infoHash)
         assertEquals("magnet:?xt=urn:btih:" + lower, torrent.magnetUri)
 
+        // The dn supplied by the source is preserved (rebuilt via MagnetUri.btih).
         val r2 = adapter(FakeJsRuntime { _, _ -> mapOf("magnetUri" to "magnet:?xt=urn:btih:" + lower + "&dn=x") })
             .resolveTorrent(target)
         val torrent2 = (r2 as SourceResult.Resolved).resolution as SourceResolution.Torrent
         assertEquals(lower, torrent2.infoHash)
-        assertEquals("magnet:?xt=urn:btih:" + lower, torrent2.magnetUri)
+        assertEquals("magnet:?xt=urn:btih:" + lower + "&dn=x", torrent2.magnetUri)
 
         val disagree = adapter(
             FakeJsRuntime { _, _ ->
