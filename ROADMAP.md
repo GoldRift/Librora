@@ -437,7 +437,7 @@ Decisions from planning this phase: there is no device detection and no Auto mod
   - `./gradlew :app:testDebugUnitTest`
   - `./gradlew :app:assembleDebug`
 
-### - [ ] Step S9.2: Roborazzi screenshot harness and goldens (`step-s9-2-screenshot-harness`)
+### - [x] Step S9.2: Roborazzi screenshot harness and goldens (`step-s9-2-screenshot-harness`)
 
 - **Goal:** Every existing screen has a committed golden in normal and e-ink, verified on the JVM with no device.
 - **In Scope:**
