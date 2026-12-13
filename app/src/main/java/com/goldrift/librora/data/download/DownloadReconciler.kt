@@ -28,7 +28,7 @@ data class ReconcileReport(
  * It never starts a download: it hands interrupted jobs back to the queue and lets the service run
  * them. It is idempotent, so a second pass at startup changes nothing.
  */
-class DownloadReconciler(
+open class DownloadReconciler(
     private val database: LibroraDatabase,
     private val files: DownloadFiles,
     private val folder: StorageFolder,
@@ -38,7 +38,7 @@ class DownloadReconciler(
     private val jobs = database.downloadJobDao()
     private val assets = database.assetDao()
 
-    suspend fun reconcile(): ReconcileReport = withContext(Dispatchers.IO) {
+    open suspend fun reconcile(): ReconcileReport = withContext(Dispatchers.IO) {
         val accessible = folder.isAccessible()
         database.withTransaction {
             val allAssets = assets.getAll()

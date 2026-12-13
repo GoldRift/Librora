@@ -1,7 +1,11 @@
 package com.goldrift.librora
 
 import android.app.Application
+import androidx.hilt.work.HiltWorkerFactory
+import androidx.work.Configuration
+import androidx.work.WorkManager
 import com.goldrift.librora.core.updater.UpdateChecker
+import com.goldrift.librora.data.download.DownloadReconcileSchedule
 import com.goldrift.librora.data.download.DownloadReconciler
 import com.goldrift.librora.data.extensions.ExtensionUpdater
 import com.goldrift.librora.data.extensions.SeedExtensionInstaller
@@ -15,7 +19,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 @HiltAndroidApp
-class LibroraApplication : Application() {
+class LibroraApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var reconciler: DownloadReconciler
 
@@ -31,12 +35,23 @@ class LibroraApplication : Application() {
     @Inject
     lateinit var seedExtensionInstaller: SeedExtensionInstaller
 
+    @Inject
+    lateinit var workerFactory: HiltWorkerFactory
+
+    override val workManagerConfiguration: Configuration
+        get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
         super.onCreate()
         // Reconciliation repairs rows and `.part` files, so a failure must not cost the user the app.
         scope.launch { runCatching { reconciler.reconcile() } }
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+            DownloadReconcileSchedule.UNIQUE_WORK_NAME,
+            DownloadReconcileSchedule.POLICY,
+            DownloadReconcileSchedule.periodicRequest(),
+        )
         scope.launch { runCatching { if (settings.automaticUpdateCheck.first()) updateChecker.check(manual = false) } }
         // Seed before the updater check so auto-update never races the first install.
         // Throttled to 6h inside ExtensionUpdater; a failure here must not cost the launch.
