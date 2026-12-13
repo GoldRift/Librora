@@ -4,9 +4,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.goldrift.librora.R
 import com.goldrift.librora.core.design.LibroraBadgeShape
 import com.goldrift.librora.core.design.LibroraDimens
@@ -20,8 +22,23 @@ import com.goldrift.librora.core.design.LibroraTheme
 import com.goldrift.librora.ui.eink.EinkToggle
 
 @Composable
+fun SettingsRoute(
+    viewModel: SettingsViewModel,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    SettingsScreen(
+        state = state,
+        onEinkChange = viewModel::setEinkEnabled,
+        onBack = onBack,
+        modifier = modifier,
+    )
+}
+
+@Composable
 fun SettingsScreen(
-    einkEnabled: Boolean,
+    state: SettingsUiState,
     onEinkChange: (Boolean) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -34,7 +51,7 @@ fun SettingsScreen(
         LibroraSectionHeader(title = stringResource(R.string.settings_display_section))
         LibroraSegmentedGroup {
             EinkToggle(
-                enabled = einkEnabled,
+                enabled = state.einkEnabled,
                 onEnabledChange = onEinkChange,
             )
         }
@@ -65,7 +82,7 @@ fun SettingsScreen(
 @Composable
 private fun SettingsPreview() {
     LibroraTheme(eink = false, dynamicColor = false) {
-        SettingsScreen(einkEnabled = false, onEinkChange = {}, onBack = {})
+        SettingsScreen(state = SettingsUiState(einkEnabled = false), onEinkChange = {}, onBack = {})
     }
 }
 
@@ -73,7 +90,7 @@ private fun SettingsPreview() {
 @Composable
 private fun SettingsDarkPreview() {
     LibroraTheme(eink = false, darkTheme = true, dynamicColor = false) {
-        SettingsScreen(einkEnabled = false, onEinkChange = {}, onBack = {})
+        SettingsScreen(state = SettingsUiState(einkEnabled = false), onEinkChange = {}, onBack = {})
     }
 }
 
@@ -81,6 +98,6 @@ private fun SettingsDarkPreview() {
 @Composable
 private fun SettingsEinkPreview() {
     LibroraTheme(eink = true) {
-        SettingsScreen(einkEnabled = true, onEinkChange = {}, onBack = {})
+        SettingsScreen(state = SettingsUiState(einkEnabled = true), onEinkChange = {}, onBack = {})
     }
 }
