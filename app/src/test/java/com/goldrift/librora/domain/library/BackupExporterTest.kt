@@ -360,6 +360,114 @@ class BackupExporterTest {
         )
     }
 
+
+    @Test
+    fun sentinelTitleAuthorAndFreeTextFieldsAreRedactedInMetadataFileNameAndReport() = runBlocking {
+        database.workDao().insert(
+            Work(
+                id = "work-1",
+                title = "Dune Bearer $TORBOX_KEY https://books.test/view?token=$PRESIGNED_TOKEN",
+                createdAt = 1000L,
+                updatedAt = 2000L,
+                author = "Frank Bearer $TORBOX_KEY",
+                description = "Bearer $TORBOX_KEY",
+                coverUrl = PRESIGNED_URL,
+                language = "en",
+                year = 1965,
+                publisher = "Chilton",
+                metadataJson = "{\"note\":\"Bearer $TORBOX_KEY\"}",
+                metadataSource = "LIBGEN Bearer $TORBOX_KEY",
+            ),
+        )
+        database.assetDao().insert(
+            Asset(
+                id = "asset-1",
+                workId = "work-1",
+                mediaType = MediaType.EBOOK,
+                format = AssetFormat.EPUB,
+                canonicalHashType = HashType.MD5,
+                canonicalHashValue = MD5_ONE,
+                contentKey = "EBOOK:MD5:$MD5_ONE",
+                createdAt = 1100L,
+                updatedAt = 2100L,
+                localUri = "content://library/asset-1/book.epub",
+                localState = LocalState.READY,
+            ),
+        )
+        database.assetSourceDao().insert(
+            AssetSource(
+                id = "source-1",
+                assetId = "asset-1",
+                sourceId = SourceId.LIBGEN,
+                sourceRef = "Bearer $TORBOX_KEY",
+                hashType = HashType.MD5,
+                firstSeenAt = 1100L,
+                lastSeenAt = 2100L,
+                sourceUrl = "https://libgen.example.test/book.epub?token=$TORBOX_KEY",
+                hashValue = MD5_ONE,
+                isPrimary = true,
+            ),
+        )
+        database.tagDao().insert(Tag(id = "tag-1", name = "Bearer $TORBOX_KEY"))
+        database.sourceStateDao().insert(
+            SourceState(
+                sourceId = SourceId.LIBGEN,
+                enabled = true,
+                health = "OK Bearer $TORBOX_KEY",
+                lastError = "failed $PRESIGNED_URL",
+                parserVersion = "3 https://api.test/v1?api_key=$TORBOX_KEY",
+            ),
+        )
+        documents["content://library/asset-1/book.epub"] = FILE_BYTES.inputStream()
+
+        val output = ByteArrayOutputStream()
+        val report = exporter().export(output, BackupMode.BOTH, settings)
+
+        val expectedFileName =
+            "Frank Bearer [redacted] - Dune Bearer [redacted] " +
+                "https___books.test_view_token=[redacted] (1965) [8979e343].epub"
+        assertEquals(listOf("metadata.json: Exported", "$expectedFileName: Exported"), report.lines)
+
+        val entries = unzip(output.toByteArray())
+        assertEquals(listOf("metadata.json", "files/0001.epub"), entries.keys.toList())
+        assertTrue(FILE_BYTES.contentEquals(entries.getValue("files/0001.epub")))
+        val metadataText = entries.getValue("metadata.json").decodeToString()
+        val metadata = metadataOf(entries)
+
+        val work = metadata.getAsJsonArray("works")[0].asJsonObject
+        assertEquals(
+            "Dune Bearer [redacted] https://books.test/view?token=[redacted]",
+            work.get("title").asString,
+        )
+        assertEquals("Frank Bearer [redacted]", work.get("author").asString)
+        assertEquals("{\"note\":\"Bearer [redacted]\"}", work.get("metadataJson").asString)
+        assertEquals("LIBGEN Bearer [redacted]", work.get("metadataSource").asString)
+
+        val source = metadata.getAsJsonArray("assetSources")[0].asJsonObject
+        assertEquals("Bearer [redacted]", source.get("sourceRef").asString)
+        assertEquals(MD5_ONE, source.get("hashValue").asString)
+
+        assertEquals(
+            "Bearer [redacted]",
+            metadata.getAsJsonArray("tags")[0].asJsonObject.get("name").asString,
+        )
+
+        val state = metadata.getAsJsonArray("sourceStates")[0].asJsonObject
+        assertEquals("OK Bearer [redacted]", state.get("health").asString)
+        assertEquals("3 https://api.test/v1?api_key=[redacted]", state.get("parserVersion").asString)
+
+        val file = metadata.getAsJsonArray("files")[0].asJsonObject
+        assertEquals(expectedFileName, file.get("fileName").asString)
+        assertEquals("files/0001.epub", file.get("entry").asString)
+
+        assertFalse(metadataText.contains(TORBOX_KEY))
+        assertFalse(metadataText.contains(PRESIGNED_TOKEN))
+        val rawZip = String(output.toByteArray(), Charsets.ISO_8859_1)
+        assertFalse(rawZip.contains(TORBOX_KEY))
+        assertFalse(rawZip.contains(PRESIGNED_TOKEN))
+        assertFalse(rawZip.contains(FOLDER_URI))
+    }
+
     @Test
     fun filesOnlyWritesOnlyFileEntriesAndNoMetadata() = runBlocking {
         seedRows(withSecondReadyAsset = true)
