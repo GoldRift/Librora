@@ -179,6 +179,22 @@ class SourceStateRepositoryTest {
     }
 
     @Test
+    fun recordSuccessRedactsSecretsFromTheParserVersion() = runBlocking {
+        repository.recordSuccess(
+            SourceId.LIBGEN,
+            parserVersion = "v3 https://api.example.com/x?token=SECRET7 Bearer SECRET8",
+            now = 1234L,
+        )
+
+        val stored = checkNotNull(sourceStateDao.getById(SourceId.LIBGEN))
+        assertEquals(
+            "v3 https://api.example.com/x?token=[redacted] Bearer [redacted]",
+            stored.parserVersion,
+        )
+        assertEquals("HEALTHY", stored.health)
+    }
+
+    @Test
     fun recordSuccessCreatesADefaultRowForAMissingSource() = runBlocking {
         repository.recordSuccess(SourceId.WELIB, parserVersion = "9", now = 5L)
 

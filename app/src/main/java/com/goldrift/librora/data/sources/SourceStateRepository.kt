@@ -77,7 +77,7 @@ class SourceStateRepository(
                 health = SourceHealth.HEALTHY.storageValue,
                 lastError = null,
                 lastSuccess = now,
-                parserVersion = parserVersion,
+                parserVersion = Redactor.redactText(parserVersion),
             ),
         )
     }
