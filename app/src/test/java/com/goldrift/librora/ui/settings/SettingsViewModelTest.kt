@@ -13,6 +13,7 @@ import com.goldrift.librora.data.settings.LibroraSettings
 import com.goldrift.librora.data.torbox.TorBoxKeyTestResult
 import com.goldrift.librora.data.torbox.TorBoxKeyTester
 import com.goldrift.librora.domain.search.ClearSearchCache
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -22,6 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -124,6 +126,48 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun torBoxKeyTestingTrueWhileInFlightThenFalseOnOk() = runTest(dispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        val fixture = Fixture(testerResult = TorBoxKeyTestResult.Ok, testerGate = gate)
+        fixture.collectState(backgroundScope)
+        advanceUntilIdle()
+        assertFalse(fixture.viewModel.state.value.torBoxKeyTesting)
+
+        fixture.viewModel.testAndSaveTorBoxKey("candidate-key")
+        runCurrent()
+
+        assertEquals(listOf("candidate-key"), fixture.tester.candidates)
+        assertTrue(fixture.viewModel.state.value.torBoxKeyTesting)
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertFalse(fixture.viewModel.state.value.torBoxKeyTesting)
+        assertEquals("candidate-key", fixture.keyStore.read())
+        assertNull(fixture.viewModel.state.value.torBoxKeyMessage)
+    }
+
+    @Test
+    fun torBoxKeyTestingTrueWhileInFlightThenFalseOnRefused() = runTest(dispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        val fixture = Fixture(testerResult = TorBoxKeyTestResult.Refused("bad key literal"), testerGate = gate)
+        fixture.collectState(backgroundScope)
+        advanceUntilIdle()
+
+        fixture.viewModel.testAndSaveTorBoxKey("candidate-key")
+        runCurrent()
+
+        assertTrue(fixture.viewModel.state.value.torBoxKeyTesting)
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertFalse(fixture.viewModel.state.value.torBoxKeyTesting)
+        assertNull(fixture.keyStore.read())
+        assertEquals("bad key literal", fixture.viewModel.state.value.torBoxKeyMessage)
+    }
+
+    @Test
     fun clearRemovesKey() = runTest(dispatcher) {
         val fixture = Fixture(testerResult = TorBoxKeyTestResult.Ok)
         fixture.collectState(backgroundScope)
@@ -202,10 +246,11 @@ class SettingsViewModelTest {
         override fun decrypt(ciphertext: ByteArray): String = ciphertext.toString(Charsets.UTF_8)
     }
 
-    private class FakeTester(var result: TorBoxKeyTestResult) : TorBoxKeyTester {
+    private class FakeTester(var result: TorBoxKeyTestResult, private val gate: CompletableDeferred<Unit>? = null) : TorBoxKeyTester {
         val candidates = mutableListOf<String>()
         override suspend fun test(candidate: String): TorBoxKeyTestResult {
             candidates += candidate
+            gate?.await()
             return result
         }
     }
@@ -223,10 +268,11 @@ class SettingsViewModelTest {
     private class Fixture(
         testerResult: TorBoxKeyTestResult = TorBoxKeyTestResult.Ok,
         folder: FakeStorageFolder = FakeStorageFolder(),
+        testerGate: CompletableDeferred<Unit>? = null,
     ) {
         val settings = LibroraSettings(FakePreferencesDataStore())
         val keyStore = TorBoxApiKeyStore(IdentityCipher, FakeStorage())
-        val tester = FakeTester(testerResult)
+        val tester = FakeTester(testerResult, testerGate)
         val folder: FakeStorageFolder = folder
         var clearCompletedCalls = 0
         var clearCacheCalls = 0

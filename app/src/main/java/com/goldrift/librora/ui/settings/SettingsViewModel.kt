@@ -34,6 +34,7 @@ data class SettingsUiState(
     val folderAccessible: Boolean = false,
     val folderMessage: SettingsFolderMessage? = null,
     val torBoxKeyMessage: String? = null,
+    val torBoxKeyTesting: Boolean = false,
 )
 
 @HiltViewModel
@@ -49,14 +50,15 @@ class SettingsViewModel @Inject constructor(
     private val revision = MutableStateFlow(0)
     private val folderMessageState = MutableStateFlow<SettingsFolderMessage?>(null)
     private val torBoxKeyMessageState = MutableStateFlow<String?>(null)
+    private val torBoxKeyTestingState = MutableStateFlow(false)
 
     val state: StateFlow<SettingsUiState> = combine(
         settings.snapshot,
         keyStore.hasKey,
-        combine(revision, folderMessageState, torBoxKeyMessageState) { _, folderMessage, keyMessage ->
-            folderMessage to keyMessage
+        combine(revision, folderMessageState, torBoxKeyMessageState, torBoxKeyTestingState) { _, folderMessage, keyMessage, testing ->
+            Triple(folderMessage, keyMessage, testing)
         },
-    ) { snapshot, hasKey, (folderMessage, keyMessage) ->
+    ) { snapshot, hasKey, (folderMessage, keyMessage, testing) ->
         SettingsUiState(
             einkEnabled = snapshot.einkEnabled,
             einkGrayscaleCovers = snapshot.einkGrayscaleCovers,
@@ -69,6 +71,7 @@ class SettingsViewModel @Inject constructor(
             folderAccessible = folder.isAccessible(),
             folderMessage = folderMessage,
             torBoxKeyMessage = keyMessage,
+            torBoxKeyTesting = testing,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
 
@@ -98,13 +101,18 @@ class SettingsViewModel @Inject constructor(
 
     fun testAndSaveTorBoxKey(candidate: String) {
         viewModelScope.launch {
-            when (val result = tester.test(candidate)) {
-                TorBoxKeyTestResult.Ok -> {
-                    keyStore.save(candidate)
-                    torBoxKeyMessageState.value = null
-                }
+            torBoxKeyTestingState.value = true
+            try {
+                when (val result = tester.test(candidate)) {
+                    TorBoxKeyTestResult.Ok -> {
+                        keyStore.save(candidate)
+                        torBoxKeyMessageState.value = null
+                    }
 
-                is TorBoxKeyTestResult.Refused -> torBoxKeyMessageState.value = result.message
+                    is TorBoxKeyTestResult.Refused -> torBoxKeyMessageState.value = result.message
+                }
+            } finally {
+                torBoxKeyTestingState.value = false
             }
         }
     }
