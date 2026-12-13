@@ -13,7 +13,7 @@
 - [x] S8 — Build the library: import, tags, sort/filter, open, export and delete
 - [x] S9 — Complete the e-ink profile (manual On/Off, no detection) and add screenshot tests
 - [x] S10 — Build settings, source health, backup and the in-app APK updater
-- [ ] S11 — Extension-based sources: QuickJS runtime, signed repos and JS ports of LibGen, Z-Library and AudiobookBay; delete the Kotlin adapters and SLUM
+- [x] S11 — Extension-based sources: QuickJS runtime, signed repos and JS ports of LibGen, Z-Library and AudiobookBay; delete the Kotlin adapters and SLUM
 - [ ] S12 — Harden security, privacy, legal notices and failure handling
 - [ ] S13 — Test the device matrix, fixtures, TorBox contracts and e-ink screens
 - [ ] S14 — Add the release CI, latest.json and checksums; release on GitHub with Obtainium instructions
@@ -797,7 +797,7 @@ New screens re-record their Roborazzi goldens in the step that changes them (the
   - `./gradlew :app:testDebugUnitTest`
   - `./gradlew :app:assembleDebug`
 
-### - [ ] Step S11.7: Sources UI, seed install and adapter/SLUM cutover (`step-s11-7-sources-ui-cutover`)
+### - [x] Step S11.7: Sources UI, seed install and adapter/SLUM cutover (`step-s11-7-sources-ui-cutover`)
 
 - **Goal:** A user manages repos and sources in Settings, a fresh install seeds the three sources, and the Kotlin adapter stack is gone.
 - **In Scope:**
