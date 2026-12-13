@@ -25,6 +25,19 @@ class OnboardingScreenshotTest : ScreenshotCaptureTestBase() {
     }
 
     @Test
+    fun onboardingDark() = captureScreenshot("onboarding_dark", eink = false, darkTheme = true, heightDp = 1000) {
+        OnboardingScreen(
+            state = OnboardingUiState(),
+            onEinkChange = {},
+            onAccept = {},
+            onPickFolder = {},
+            onTestAndSaveTorBoxKey = {},
+            onClearTorBoxKey = {},
+            onDismissFolderMessage = {},
+        )
+    }
+
+    @Test
     fun onboardingEink() = captureScreenshot("onboarding_eink", eink = true, heightDp = 1000) {
         OnboardingScreen(
             state = OnboardingUiState(einkEnabled = true),

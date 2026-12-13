@@ -50,6 +50,24 @@ class RemainingScreensScreenshotTest : ScreenshotCaptureTestBase() {
     }
 
     @Test
+    fun searchEmptyDark() = captureScreenshot("search_empty_dark", eink = false, darkTheme = true) {
+        SearchScreen(
+            state = SearchUiState(),
+            onQueryChange = {},
+            onSubmit = {},
+            onRefresh = {},
+            onLoadMore = {},
+            onToggleSource = {},
+            onSetMediaTypes = {},
+            onRetrySource = {},
+            onAddResult = {},
+            onDismissNotice = {},
+            onOpenSettings = {},
+            onResultClick = {},
+        )
+    }
+
+    @Test
     fun searchEmptyEink() = captureScreenshot("search_empty_eink", eink = true) {
         SearchScreen(
             state = SearchUiState(),
@@ -69,6 +87,24 @@ class RemainingScreensScreenshotTest : ScreenshotCaptureTestBase() {
 
     @Test
     fun searchResultNormal() = captureScreenshot("search_result_normal", eink = false) {
+        SearchScreen(
+            state = searchResultState(),
+            onQueryChange = {},
+            onSubmit = {},
+            onRefresh = {},
+            onLoadMore = {},
+            onToggleSource = {},
+            onSetMediaTypes = {},
+            onRetrySource = {},
+            onAddResult = {},
+            onDismissNotice = {},
+            onOpenSettings = {},
+            onResultClick = {},
+        )
+    }
+
+    @Test
+    fun searchResultDark() = captureScreenshot("search_result_dark", eink = false, darkTheme = true) {
         SearchScreen(
             state = searchResultState(),
             onQueryChange = {},
@@ -122,6 +158,24 @@ class RemainingScreensScreenshotTest : ScreenshotCaptureTestBase() {
     }
 
     @Test
+    fun searchBadgeDark() = captureScreenshot("search_badge_dark", eink = false, darkTheme = true) {
+        SearchScreen(
+            state = SearchUiState(updateBadgeVisible = true),
+            onQueryChange = {},
+            onSubmit = {},
+            onRefresh = {},
+            onLoadMore = {},
+            onToggleSource = {},
+            onSetMediaTypes = {},
+            onRetrySource = {},
+            onAddResult = {},
+            onDismissNotice = {},
+            onOpenSettings = {},
+            onResultClick = {},
+        )
+    }
+
+    @Test
     fun searchBadgeEink() = captureScreenshot("search_badge_eink", eink = true) {
         SearchScreen(
             state = SearchUiState(updateBadgeVisible = true),
@@ -141,6 +195,19 @@ class RemainingScreensScreenshotTest : ScreenshotCaptureTestBase() {
 
     @Test
     fun searchDetailNormal() = captureScreenshot("search_detail_normal", eink = false) {
+        SearchDetailScreen(
+            detail = searchDetail(),
+            notice = null,
+            einkGrayscaleCovers = false,
+            onBack = {},
+            onAdd = {},
+            onDismissNotice = {},
+            onOpenSource = {},
+        )
+    }
+
+    @Test
+    fun searchDetailDark() = captureScreenshot("search_detail_dark", eink = false, darkTheme = true) {
         SearchDetailScreen(
             detail = searchDetail(),
             notice = null,
@@ -181,6 +248,21 @@ class RemainingScreensScreenshotTest : ScreenshotCaptureTestBase() {
     }
 
     @Test
+    fun downloadsDark() = captureScreenshot("downloads_dark", eink = false, darkTheme = true) {
+        DownloadsScreen(
+            state = downloadsState(),
+            onPause = {},
+            onResume = {},
+            onRetry = {},
+            onCancelRequest = {},
+            onClearFinished = {},
+            onChooseFile = {},
+            onPickFolder = {},
+            onDismissFolderMessage = {},
+        )
+    }
+
+    @Test
     fun downloadsEink() = captureScreenshot("downloads_eink", eink = true) {
         DownloadsScreen(
             state = downloadsState(),
@@ -201,12 +283,36 @@ class RemainingScreensScreenshotTest : ScreenshotCaptureTestBase() {
     }
 
     @Test
+    fun torboxPickerDark() = captureScreenshot("torbox_picker_dark", eink = false, darkTheme = true) {
+        TorBoxFilePicker(picker = torboxPickerState(), onPick = {}, onDismiss = {})
+    }
+
+    @Test
     fun torboxPickerEink() = captureScreenshot("torbox_picker_eink", eink = true) {
         TorBoxFilePicker(picker = torboxPickerState(), onPick = {}, onDismiss = {})
     }
 
     @Test
     fun libraryWorkDetailNormal() = captureScreenshot("library_work_detail_normal", eink = false) {
+        LibraryWorkDetailScreen(
+            workId = SCREENSHOT_WORK_ID,
+            detailState = libraryDetailState(),
+            message = null,
+            einkGrayscaleCovers = false,
+            onDismissMessage = {},
+            onBack = {},
+            onAddTag = {},
+            onRemoveTag = {},
+            onOpenAsset = {},
+            onShareAsset = {},
+            onViewInDownloads = {},
+            onDeleteAssetRequest = {},
+            onDeleteWorkRequest = {},
+        )
+    }
+
+    @Test
+    fun libraryWorkDetailDark() = captureScreenshot("library_work_detail_dark", eink = false, darkTheme = true) {
         LibraryWorkDetailScreen(
             workId = SCREENSHOT_WORK_ID,
             detailState = libraryDetailState(),

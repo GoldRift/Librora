@@ -19,6 +19,11 @@ class SettingsScreenshotTest : ScreenshotCaptureTestBase() {
     }
 
     @Test
+    fun settingsDark() = captureScreenshot("settings_dark", eink = false, darkTheme = true, heightDp = 2000) {
+        SettingsScreen(state = SettingsUiState(einkEnabled = false), onEinkChange = {}, onEinkGrayscaleCoversChange = {}, onAppearanceModeChange = {}, onDynamicColorChange = {}, onDownloadConcurrencyChange = {}, onDownloadWifiOnlyChange = {}, onPickFolder = {}, onTestAndSaveTorBoxKey = {}, onClearTorBoxKey = {}, onClearCompleted = {}, onClearSearchCache = {}, onDismissFolderMessage = {}, onBackupModeChange = {}, onExportBackup = {}, onImportBackup = {}, importConfirmVisible = false, onConfirmImport = {}, onCancelImport = {}, onDismissBackupReport = {}, onAutomaticUpdateCheckChange = {}, onCheckForUpdate = {}, onOpenUpdateDialog = {}, onCloseUpdateDialog = {}, onDownloadUpdate = {}, onCancelUpdateDownload = {}, onOpenInstallPermissionSettings = {}, sourcesState = SourcesUiState(), sourcesActions = SourcesActions(), onBack = {})
+    }
+
+    @Test
     fun settingsEink() = captureScreenshot("settings_eink", eink = true, heightDp = 2000) {
         SettingsScreen(state = SettingsUiState(einkEnabled = true), onEinkChange = {}, onEinkGrayscaleCoversChange = {}, onAppearanceModeChange = {}, onDynamicColorChange = {}, onDownloadConcurrencyChange = {}, onDownloadWifiOnlyChange = {}, onPickFolder = {}, onTestAndSaveTorBoxKey = {}, onClearTorBoxKey = {}, onClearCompleted = {}, onClearSearchCache = {}, onDismissFolderMessage = {}, onBackupModeChange = {}, onExportBackup = {}, onImportBackup = {}, importConfirmVisible = false, onConfirmImport = {}, onCancelImport = {}, onDismissBackupReport = {}, onAutomaticUpdateCheckChange = {}, onCheckForUpdate = {}, onOpenUpdateDialog = {}, onCloseUpdateDialog = {}, onDownloadUpdate = {}, onCancelUpdateDownload = {}, onOpenInstallPermissionSettings = {}, sourcesState = SourcesUiState(), sourcesActions = SourcesActions(), onBack = {})
     }

@@ -29,6 +29,24 @@ class LibrarySettingsScreenshotTest : ScreenshotCaptureTestBase() {
     }
 
     @Test
+    fun libraryDark() = captureScreenshot("library_dark", eink = false, darkTheme = true) {
+        LibraryScreen(
+            state = libraryState(),
+            onQueryChange = {},
+            onMediaTypeChange = {},
+            onTagChange = {},
+            onSortChange = {},
+            onPickFolder = {},
+            onDismissFolderMessage = {},
+            onDismissMessage = {},
+            onImportFiles = {},
+            onImportFromFolder = {},
+            onDismissImportReport = {},
+            onWorkClick = {},
+        )
+    }
+
+    @Test
     fun libraryEink() = captureScreenshot("library_eink", eink = true) {
         LibraryScreen(
             state = libraryState(),
