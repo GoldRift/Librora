@@ -48,6 +48,7 @@ object UpdateManifestParser {
 
         if (!isValidApkUrl(url) || size <= 0) return null
         if (sha256.length != 64 || !sha256.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return null
+        if (versionCode <= 0) return null
 
         val parts = version.split('.')
         if (parts.size != 3 || parts.any { it.isEmpty() || !it.all { c -> c in '0'..'9' } }) return null

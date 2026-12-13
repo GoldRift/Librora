@@ -99,4 +99,14 @@ class UpdateManifestTest {
     fun rejectsVersionCodeMismatch() {
         assertNull(UpdateManifestParser.parse(validJson(versionCode = 10204)))
     }
+
+    @Test
+    fun rejectsZeroVersionCode() {
+        assertNull(UpdateManifestParser.parse(validJson(version = "0.0.0", versionCode = 0)))
+    }
+
+    @Test
+    fun rejectsNegativeVersionCode() {
+        assertNull(UpdateManifestParser.parse(validJson(versionCode = -1)))
+    }
 }
