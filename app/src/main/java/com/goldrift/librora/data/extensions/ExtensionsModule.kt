@@ -84,33 +84,6 @@ object ExtensionsModule {
 
     @Provides
     @Singleton
-    fun provideSeedAssetLoader(@ApplicationContext context: Context): SeedAssetLoader =
-        SeedAssetLoader { path ->
-            try {
-                context.assets.open(path).use { it.readBytes() }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                null
-            }
-        }
-
-    @Provides
-    @Singleton
-    fun provideSeedExtensionInstaller(
-        @ApplicationContext context: Context,
-        store: ExtensionStore,
-        dataStore: DataStore<Preferences>,
-        assetLoader: SeedAssetLoader,
-    ): SeedExtensionInstaller = SeedExtensionInstaller(
-        store = store,
-        dataStore = dataStore,
-        assets = assetLoader,
-        stagingDir = File(context.cacheDir, "seed-extensions"),
-    )
-
-    @Provides
-    @Singleton
     fun provideExtensionStore(
         @ApplicationContext context: Context,
         dao: InstalledExtensionDao,

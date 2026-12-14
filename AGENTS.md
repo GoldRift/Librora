@@ -27,7 +27,9 @@ From the repo root:
 
 ## Extension dev loop
 
-Edit `extensions/<id>/main.js`, then `./gradlew :app:pushDevExtensions` pushes it to a connected device and relaunches the debug app, which installs it at startup (`DevExtensionLoader`, debug builds only). No signing, publishing, or version bump needed. Mirror the same change into the Librora-extensions repo before publishing.
+Edit `extensions/<id>/main.js`, then `./gradlew :app:pushDevExtensions` pushes it to a connected device and relaunches the debug app, which installs it at startup (`DevExtensionLoader`, debug builds only). No signing, publishing, or version bump needed.
+
+`extensions/` is a git submodule of Librora-extensions (the single authoring home; run `git submodule update --init` after clone). Commit extension changes inside the submodule, then bump the gitlink here. Fresh installs ship no sources: users add a repo in Settings > Sources, or a debug build uses the dev folder above.
 
 ## Build and toolchain
 

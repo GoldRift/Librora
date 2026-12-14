@@ -17,8 +17,10 @@ plugins {
     alias(libs.plugins.roborazzi)
 }
 
-// Deterministic seed-extension packaging: extensions/<id>/{manifest.json,main.js}
-// at repo root -> generated seed-assets/seed-extensions/<id>.zip + index.json.
+// Deterministic extension packaging for tests: extensions/ is a submodule of
+// Librora-extensions; each <id> subdir with a manifest.json is packaged into
+// generated seed-assets/seed-extensions/<id>.zip + index.json. Not APK assets:
+// the app ships no sources by default.
 val seedExtensionsRoot = rootProject.file("extensions")
 val seedAssetsRoot = layout.buildDirectory.dir("generated/seed-assets")
 val seedExtensionsDir = layout.buildDirectory.dir("generated/seed-assets/seed-extensions")
@@ -45,7 +47,9 @@ abstract class PackageSeedExtensionsTask : DefaultTask() {
         }
 
         val sourceDirs = if (root.isDirectory) {
-            root.listFiles().orEmpty().filter { it.isDirectory }.sortedBy { it.name }
+            root.listFiles().orEmpty()
+                .filter { it.isDirectory && File(it, "manifest.json").isFile }
+                .sortedBy { it.name }
         } else {
             emptyList()
         }
@@ -102,10 +106,6 @@ val packageSeedExtensions = tasks.register<PackageSeedExtensionsTask>("packageSe
     extensionsRootPath.set(seedExtensionsRoot.absolutePath)
     outputRoot.set(seedAssetsRoot)
     inputs.files(fileTree(seedExtensionsRoot))
-}
-
-tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
-    dependsOn(packageSeedExtensions)
 }
 
 // Debug loop for extension JS: push extensions/ to the device app folder the debug build
@@ -196,11 +196,6 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
-        }
-    }
-    sourceSets {
-        getByName("main") {
-            assets.directories.add(seedAssetsRoot.get().asFile.absolutePath)
         }
     }
 }
