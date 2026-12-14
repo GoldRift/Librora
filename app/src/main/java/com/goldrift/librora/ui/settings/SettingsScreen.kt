@@ -10,6 +10,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -58,6 +59,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -336,7 +338,7 @@ fun SettingsScreen(
             SettingsChoiceGroupRow(
                 index = 0,
                 count = 1,
-                label = stringResource(R.string.settings_backup_section),
+                label = null,
                 options = listOf(
                     stringResource(R.string.settings_backup_mode_metadata_only),
                     stringResource(R.string.settings_backup_mode_files_only),
@@ -859,7 +861,7 @@ private fun SettingsChevron() {
 private fun SettingsChoiceGroupRow(
     index: Int,
     count: Int,
-    label: String,
+    label: String?,
     options: List<String>,
     selectedIndex: Int,
     enabled: Boolean,
@@ -877,11 +879,13 @@ private fun SettingsChoiceGroupRow(
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (enabled) MaterialTheme.colorScheme.onBackground else Color(0xFF767676),
-                )
+                if (label != null) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (enabled) MaterialTheme.colorScheme.onBackground else Color(0xFF767676),
+                    )
+                }
                 if (wrapInEink) {
                     FlowRow(
                         modifier = Modifier.fillMaxWidth().selectableGroup(),
@@ -923,11 +927,13 @@ private fun SettingsChoiceGroupRow(
         modifier = Modifier.fillMaxWidth(),
         content = {
             Column(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.titleMediumEmphasized,
-                )
-                Spacer(Modifier.height(10.dp))
+                if (label != null) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.titleMediumEmphasized,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -951,6 +957,7 @@ private fun SettingsChoiceGroupRow(
                                 checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                 checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                             ),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .semantics { role = Role.RadioButton },
@@ -958,7 +965,8 @@ private fun SettingsChoiceGroupRow(
                             Text(
                                 text = text,
                                 style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
