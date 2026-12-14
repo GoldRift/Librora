@@ -4,6 +4,7 @@ import com.goldrift.librora.core.model.MediaType
 import com.goldrift.librora.core.model.SourceId
 import com.goldrift.librora.data.download.DownloadRefusal
 import com.goldrift.librora.data.sources.SourceItem
+import com.goldrift.librora.domain.search.SearchOccurrence
 import com.goldrift.librora.domain.search.SearchResult
 import com.goldrift.librora.domain.search.SourceSearchStatus
 import java.net.URI
@@ -33,6 +34,27 @@ data class SearchUiState(
     val updateBadgeVisible: Boolean = false,
     val recentQueries: List<String> = emptyList(),
 )
+
+/**
+ * Results narrowed to [selectedSources] for instant show/hide on a source-chip tap: a result stays
+ * while a selected source has it, and its first selected occurrence becomes primary, so the badge
+ * and Add name a shown source. The caller's full list is untouched, so re-selecting restores hidden
+ * results without a new search.
+ */
+internal fun List<SearchResult>.visibleForSources(selectedSources: Set<SourceId>): List<SearchResult> =
+    mapNotNull { result ->
+        val occurrences = result.occurrences.filter { it.item.sourceId in selectedSources }
+        when {
+            occurrences.isEmpty() -> null
+            occurrences.size == result.occurrences.size -> result
+            else -> SearchResult(
+                contentKey = result.contentKey,
+                occurrences = occurrences.mapIndexed { index, occurrence ->
+                    SearchOccurrence(occurrence.item, isPrimary = index == 0)
+                },
+            )
+        }
+    }
 
 /** Manifest name when the view model resolved one, else the literal id (uninstalled/removed source). */
 fun Map<SourceId, String>.labelFor(sourceId: SourceId): String = this[sourceId] ?: sourceId.value

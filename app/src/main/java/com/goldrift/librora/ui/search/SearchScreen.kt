@@ -397,6 +397,9 @@ private fun SearchLazyContent(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(16.dp),
 ) {
+    // The view model already narrows results to the selected sources; the same filter here keeps a
+    // hand-built state (previews and tests) from showing a deselected source.
+    val visibleResults = state.results.visibleForSources(state.selectedSources)
     LazyColumn(
         modifier = modifier,
         contentPadding = contentPadding,
@@ -444,7 +447,7 @@ private fun SearchLazyContent(
             }
         }
 
-        if (state.page == 0 && !state.searching && state.results.isEmpty() && state.recentQueries.isNotEmpty()) {
+        if (state.page == 0 && !state.searching && visibleResults.isEmpty() && state.recentQueries.isNotEmpty()) {
             item(key = "recent_queries") {
                 RecentQueriesBlock(
                     queries = state.recentQueries,
@@ -455,7 +458,7 @@ private fun SearchLazyContent(
             }
         }
 
-        if (state.searching && state.results.isNotEmpty()) {
+        if (state.searching && visibleResults.isNotEmpty()) {
             item(key = "streaming_progress") {
                 if (eink) {
                     Text(
@@ -468,7 +471,7 @@ private fun SearchLazyContent(
             }
         }
 
-        if (state.searching && state.results.isEmpty()) {
+        if (state.searching && visibleResults.isEmpty()) {
             item(key = "loading") {
                 Column(
                     modifier = Modifier
@@ -487,7 +490,7 @@ private fun SearchLazyContent(
             }
         }
 
-        if (!state.searching && state.results.isEmpty() && state.page == 0) {
+        if (!state.searching && visibleResults.isEmpty() && state.page == 0) {
             item(key = "empty_initial") {
                 EmptyStateBlock(
                     icon = LibroraIcons.AutoStories,
@@ -498,7 +501,7 @@ private fun SearchLazyContent(
             }
         }
 
-        if (!state.searching && state.results.isEmpty() && state.page > 0) {
+        if (!state.searching && visibleResults.isEmpty() && state.page > 0) {
             item(key = "no_results") {
                 EmptyStateBlock(
                     icon = LibroraIcons.Search,
@@ -510,7 +513,7 @@ private fun SearchLazyContent(
         }
 
         items(
-            items = state.results,
+            items = visibleResults,
             key = { it.contentKey.value },
         ) { result ->
             ResultEntry(

@@ -39,8 +39,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Drives one search screen. Every intent that reaches the pipeline cancels the search in flight, so
  * a page that answers late can never overwrite a newer one.
  *
- * The source chips only narrow this screen's [SearchFilters]: a disabled source stays governed by
- * the settings screen, and no chip writes [com.goldrift.librora.data.sources.SourceStateRepository].
+ * The source chips narrow this screen's [SearchFilters] for the next search and instantly show or
+ * hide the current results: a disabled source stays governed by the settings screen, and no chip
+ * writes [com.goldrift.librora.data.sources.SourceStateRepository].
  * The chips mirror the installed extensions: [refreshAvailableSources] re-reads the registry when
  * the screen is entered and before a search runs, so a source has a chip only while its extension
  * is installed, labelled with the manifest name.
@@ -75,6 +76,10 @@ class SearchViewModel @Inject constructor(
     private var searchJob: Job? = null
     private var detailJob: Job? = null
 
+    // Full unfiltered results behind the visible [SearchUiState.results], so a chip tap can hide and
+    // restore a source's results instantly instead of searching again.
+    private var allResults: List<SearchResult> = emptyList()
+
     init {
         viewModelScope.launch {
             settings.einkGrayscaleCovers.collect { grayscale ->
@@ -94,6 +99,7 @@ class SearchViewModel @Inject constructor(
     fun onQueryChange(query: String) {
         if (query.isEmpty()) {
             searchJob?.cancel()
+            allResults = emptyList()
             _state.update {
                 it.copy(
                     query = "",
@@ -155,7 +161,7 @@ class SearchViewModel @Inject constructor(
         val current = _state.value
         if (current.searching || !current.canLoadMore) return
         val request = requestOrNull() ?: return
-        launchSearch(request = request, page = current.page + 1, seed = current.results)
+        launchSearch(request = request, page = current.page + 1, seed = allResults)
     }
 
     /**
@@ -169,9 +175,11 @@ class SearchViewModel @Inject constructor(
         val sources = registry.all().map { it.sourceId }
         val newlyInstalled = sources.toSet() - _state.value.availableSources.toSet()
         _state.update { current ->
+            val selected = (current.selectedSources intersect sources.toSet()) + newlyInstalled
             current.copy(
                 availableSources = sources,
-                selectedSources = (current.selectedSources intersect sources.toSet()) + newlyInstalled,
+                selectedSources = selected,
+                results = allResults.visibleForSources(selected),
                 sourceLabels = current.sourceLabels + labelsFor(sources),
             )
         }
@@ -180,8 +188,10 @@ class SearchViewModel @Inject constructor(
     fun toggleSource(sourceId: SourceId) {
         _state.update { current ->
             val selected = current.selectedSources
+            val toggled = if (sourceId in selected) selected - sourceId else selected + sourceId
             current.copy(
-                selectedSources = if (sourceId in selected) selected - sourceId else selected + sourceId,
+                selectedSources = toggled,
+                results = allResults.visibleForSources(toggled),
             )
         }
     }
@@ -202,7 +212,7 @@ class SearchViewModel @Inject constructor(
         launchSearch(
             request = request,
             page = 1,
-            seed = _state.value.results,
+            seed = allResults,
             only = sourceId,
             completedPage = null,
         )
@@ -304,6 +314,7 @@ class SearchViewModel @Inject constructor(
         completedPage: Int? = page,
     ) {
         searchJob?.cancel()
+        if (resetResults) allResults = emptyList()
         // A first page replaces the result set, so the previous query never bleeds into this one. A
         // later page or a retry keeps the list, because its seed carries the results to merge into.
         _state.update { current ->
@@ -319,9 +330,12 @@ class SearchViewModel @Inject constructor(
         searchJob = viewModelScope.launch {
             pipeline.search(request, page = page, only = only, seed = seed).collect { update ->
                 when (update) {
-                    is SearchUpdate.Results -> _state.update {
-                        it.copy(results = update.results)
-                            .withLabels(update.results.flatMap { r -> r.occurrences.map { o -> o.item.sourceId } })
+                    is SearchUpdate.Results -> {
+                        allResults = update.results
+                        _state.update { current ->
+                            current.copy(results = update.results.visibleForSources(current.selectedSources))
+                                .withLabels(update.results.flatMap { r -> r.occurrences.map { o -> o.item.sourceId } })
+                        }
                     }
                     is SearchUpdate.SourceStatus -> _state.update { current ->
                         // A degraded source also reports Done, so its status sticks.
@@ -335,13 +349,17 @@ class SearchViewModel @Inject constructor(
                         }
                     }
 
-                    SearchUpdate.Complete -> _state.update {
-                        it.copy(
-                            searching = false,
-                            page = completedPage ?: it.page,
-                            // A page that added nothing cannot be followed by a fuller one, so paging stops.
-                            canLoadMore = it.results.isNotEmpty() && it.results.size > grownFrom,
-                        )
+                    SearchUpdate.Complete -> {
+                        // Paging follows the full result set, not the source-filtered view shown.
+                        val completedResults = allResults
+                        _state.update {
+                            it.copy(
+                                searching = false,
+                                page = completedPage ?: it.page,
+                                // A page that added nothing cannot be followed by a fuller one, so paging stops.
+                                canLoadMore = completedResults.isNotEmpty() && completedResults.size > grownFrom,
+                            )
+                        }
                     }
                 }
             }
