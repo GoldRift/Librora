@@ -218,7 +218,6 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     var showClearKey by remember { mutableStateOf(false) }
-    var showSources by remember { mutableStateOf(false) }
     var showLicenses by remember { mutableStateOf(false) }
     var cacheCleared by remember { mutableStateOf(false) }
     var finishedCleared by remember { mutableStateOf(false) }
@@ -497,13 +496,13 @@ fun SettingsScreen(
         LibroraSegmentedGroup {
             LibroraSegmentedRow(
                 index = 0,
-                count = 4,
+                count = 3,
                 headline = stringResource(R.string.settings_version_label),
                 supporting = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
             )
             LibroraSegmentedRow(
                 index = 1,
-                count = 4,
+                count = 3,
                 headline = stringResource(R.string.legal_notice_title),
                 supporting = stringResource(R.string.legal_notice_body),
                 leadingContent = {
@@ -517,14 +516,7 @@ fun SettingsScreen(
             )
             LibroraSegmentedRow(
                 index = 2,
-                count = 4,
-                headline = stringResource(R.string.settings_sources_row),
-                trailingContent = { SettingsChevron() },
-                onClick = { showSources = true },
-            )
-            LibroraSegmentedRow(
-                index = 3,
-                count = 4,
+                count = 3,
                 headline = stringResource(R.string.settings_licenses_row),
                 trailingContent = { SettingsChevron() },
                 onClick = { showLicenses = true },
@@ -564,19 +556,6 @@ fun SettingsScreen(
             dismissButton = {
                 LibroraDialogTextButton(onClick = onCancelImport) {
                     Text(text = stringResource(R.string.settings_torbox_clear_cancel))
-                }
-            },
-        )
-    }
-
-    if (showSources) {
-        LibroraAlertDialog(
-            onDismissRequest = { showSources = false },
-            title = { Text(text = stringResource(R.string.settings_sources_row)) },
-            text = { Text(text = stringResource(R.string.settings_sources_body)) },
-            confirmButton = {
-                LibroraDialogTextButton(onClick = { showSources = false }) {
-                    Text(text = stringResource(R.string.settings_close))
                 }
             },
         )

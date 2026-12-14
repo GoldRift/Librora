@@ -465,15 +465,6 @@ class SettingsScreenTest : ScreenshotCaptureTestBase() {
     }
 
     @Test
-    fun sourcesAndCreditsDialogPinsThirdPartyUnaffiliatedAndHostsNoContent() {
-        setSettings(SettingsUiState())
-        composeRule.onNodeWithText("Sources and credits").performScrollTo().performClick()
-        composeRule.onNodeWithText("LibGen, Z-Library, and AudiobookBay are third-party sources.", substring = true).assertExists()
-        composeRule.onNodeWithText("Librora is not affiliated with them.", substring = true).assertExists()
-        composeRule.onNodeWithText("Librora does not host or serve content from any source.", substring = true).assertExists()
-    }
-
-    @Test
     fun licensesDialogPinsTitleAndLicenseLines() {
         setSettings(SettingsUiState())
         composeRule.onNodeWithText("Open-source licenses").performScrollTo().performClick()
