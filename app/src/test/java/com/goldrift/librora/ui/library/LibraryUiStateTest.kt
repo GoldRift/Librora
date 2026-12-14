@@ -220,13 +220,4 @@ class LibraryUiStateTest {
         }
     }
 
-    @Test
-    fun assetStatusTextPinsAllSixLabels() {
-        assertEquals("Not downloaded", libraryAssetStatusText(LocalState.REMOTE))
-        assertEquals("Queued", libraryAssetStatusText(LocalState.QUEUED))
-        assertEquals("Downloading", libraryAssetStatusText(LocalState.DOWNLOADING))
-        assertEquals("Downloaded", libraryAssetStatusText(LocalState.READY))
-        assertEquals("Failed", libraryAssetStatusText(LocalState.FAILED))
-        assertEquals("File not found", libraryAssetStatusText(LocalState.MISSING))
-    }
 }

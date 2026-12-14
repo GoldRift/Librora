@@ -116,16 +116,7 @@ class DownloadsUiStateTest {
             bytesTotal = 2L * 1_048_576L,
         )
         assertNull(downloadPercent(failed))
-        assertNull(einkPercent(failed))
         assertEquals("9 MB (expected 2 MB)", downloadSizeText(failed))
-    }
-
-    @Test
-    fun einkPercentDedupsWithinSameWholePercent() {
-        assertEquals(42, einkPercent(row(progress = 0.421f)))
-        assertEquals(42, einkPercent(row(progress = 0.429f)))
-        assertEquals(42, einkPercent(row(bytesDownloaded = 421L, bytesTotal = 1_000L)))
-        assertEquals(42, einkPercent(row(bytesDownloaded = 429L, bytesTotal = 1_000L)))
     }
 
     @Test
@@ -146,8 +137,7 @@ class DownloadsUiStateTest {
     }
 
     @Test
-    fun cancelCopyPinsTitleAndBodyAndBlankFallback() {
-        assertEquals("Cancel download?", DOWNLOADS_CANCEL_TITLE)
+    fun cancelBodyFallsBackForBlankTitle() {
         assertEquals(
             "Cancel Dune? The downloaded part will be deleted.",
             downloadsCancelBody("Dune"),

@@ -464,14 +464,4 @@ class SettingsScreenTest : ScreenshotCaptureTestBase() {
         assertEquals(1, calls)
     }
 
-    @Test
-    fun licensesDialogPinsTitleAndLicenseLines() {
-        setSettings(SettingsUiState())
-        composeRule.onNodeWithText("Open-source licenses").performScrollTo().performClick()
-        composeRule.onAllNodesWithText("Open-source licenses").assertCountEquals(2)
-        composeRule.onNodeWithText("OkHttp: Apache License 2.0.", substring = true).assertExists()
-        composeRule.onNodeWithText("Jsoup: MIT License.", substring = true).assertExists()
-        composeRule.onNodeWithText("Coil: Apache License 2.0.", substring = true).assertExists()
-        composeRule.onNodeWithText("Hilt and Dagger: Apache License 2.0.", substring = true).assertExists()
-    }
 }

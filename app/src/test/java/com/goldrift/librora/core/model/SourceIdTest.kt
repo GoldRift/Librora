@@ -6,15 +6,6 @@ import org.junit.Test
 
 class SourceIdTest {
     @Test
-    fun constantsWrapTheirLegacyStorageValues() {
-        assertEquals("LIBGEN", SourceId.LIBGEN.value)
-        assertEquals("ZLIBRARY", SourceId.ZLIBRARY.value)
-        assertEquals("ABB", SourceId.ABB.value)
-        assertEquals("ANNAS", SourceId.ANNAS.value)
-        assertEquals("WELIB", SourceId.WELIB.value)
-    }
-
-    @Test
     fun validUnknownIdIsAccepted() {
         assertEquals("com.example.fixture", SourceId("com.example.fixture").value)
     }

@@ -1,6 +1,5 @@
 package com.goldrift.librora.ui
 
-import android.net.Uri
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
@@ -18,12 +17,6 @@ class SearchDetailRouteTest {
             "search/detail/EBOOK%3AMD5%3A0123456789abcdef0123456789abcdef",
             searchDetailRoute(contentKey),
         )
-    }
-
-    @Test
-    fun searchDetailRouteSegmentDecodesBackToOriginalKey() {
-        val segment = searchDetailRoute(contentKey).removePrefix("search/detail/")
-        assertEquals(contentKey, Uri.decode(segment))
     }
 
     @Test

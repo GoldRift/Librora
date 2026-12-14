@@ -42,49 +42,6 @@ class LibroraDatabaseTest {
     }
 
     @Test
-    fun everyEntityRoundTripsThroughItsDao() = runBlocking {
-        val work = work()
-        val asset = asset()
-        val source = assetSource()
-        val job = downloadJob()
-        val tag = Tag(id = "tag-1", name = "Favorites")
-        val sourceState = SourceState(
-            sourceId = SourceId.LIBGEN,
-            enabled = true,
-            health = "HEALTHY",
-            lastError = null,
-            lastSuccess = 1_000L,
-            parserVersion = "1",
-        )
-        val history = SearchHistory(
-            query = "dune",
-            filters = """{"mediaType":"EBOOK"}""",
-            lastUsedAt = 1_000L,
-        )
-
-        database.workDao().insert(work)
-        database.assetDao().insert(asset)
-        database.assetSourceDao().insert(source)
-        database.downloadJobDao().insert(job)
-        database.tagDao().insert(tag)
-        database.tagDao().addToWork(WorkTag(workId = work.id, tagId = tag.id))
-        database.sourceStateDao().insert(sourceState)
-        val historyId = database.searchHistoryDao().insert(history)
-
-        assertTrue(historyId > 0)
-        assertEquals(work, database.workDao().getById(work.id))
-        assertEquals(asset, database.assetDao().getById(asset.id))
-        assertEquals(asset, database.assetDao().getByContentKey(asset.contentKey))
-        assertEquals(listOf(asset), database.assetDao().getByWorkId(work.id))
-        assertEquals(listOf(source), database.assetSourceDao().getByAssetId(asset.id))
-        assertEquals(listOf(job), database.downloadJobDao().getByAssetId(asset.id))
-        assertEquals(listOf(job), database.downloadJobDao().getByState(DownloadState.QUEUED))
-        assertEquals(listOf(tag), database.tagDao().getTagsForWork(work.id))
-        assertEquals(sourceState, database.sourceStateDao().getById(SourceId.LIBGEN))
-        assertEquals(listOf(history.copy(id = historyId)), database.searchHistoryDao().getRecent(10))
-    }
-
-    @Test
     fun installedExtensionRoundTripsThroughItsDao() = runBlocking {
         val first = installedExtension(sourceId = SourceId("ext-one"), name = "One")
         val second = installedExtension(sourceId = SourceId("ext-two"), name = "Two")

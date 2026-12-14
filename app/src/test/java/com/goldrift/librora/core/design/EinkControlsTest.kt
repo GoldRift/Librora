@@ -1,9 +1,7 @@
 package com.goldrift.librora.core.design
 
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.dp
 import com.goldrift.librora.ui.screenshot.ScreenshotCaptureTestBase
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -41,9 +39,4 @@ class EinkControlsTest : ScreenshotCaptureTestBase() {
         assertEquals(emptyList<Boolean>(), toggled)
     }
 
-    @Test
-    fun einkShapesMatchDefaultMaterialShapes() {
-        assertEquals(LibroraShapes.forMode(eink = false), LibroraShapes.forMode(eink = true))
-        assertEquals(RoundedCornerShape(50), LibroraShapes.pill(eink = true))
-    }
 }

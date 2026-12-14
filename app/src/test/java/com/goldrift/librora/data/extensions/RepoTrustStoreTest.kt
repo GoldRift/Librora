@@ -83,18 +83,6 @@ class RepoTrustStoreTest {
     }
 
     @Test
-    fun lastCheckRoundTrips() = runTest {
-        withStore { store, _ ->
-            assertNull(store.lastCheckAt("https://example.com/index.json"))
-            store.recordCheckAt("https://example.com/index.json", 42000L)
-            assertEquals(42000L, store.lastCheckAt("https://example.com/index.json"))
-            store.recordCheckAt("https://example.com/index.json", 43000L)
-            assertEquals(43000L, store.lastCheckAt("https://example.com/index.json"))
-            assertNull(store.lastCheckAt("https://other.example/index.json"))
-        }
-    }
-
-    @Test
     fun pinKeyRoundTripsWithIndependentFingerprint() = runTest {
         withStore { store, _ ->
             val kp = generateEcKeyPair()

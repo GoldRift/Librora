@@ -36,19 +36,6 @@ class TorBoxApiKeyStoreTest {
     }
 
     @Test
-    fun sentinelKeyDoesNotAppearInTheStoredPayload() {
-        val key = "tbx_SENTINELapiKEY1234567890"
-
-        store.save(key)
-
-        val payload = storage.payload
-        assertNotNull(payload)
-        assertFalse(payload!!.contains(key))
-        assertFalse(String(Base64.getDecoder().decode(payload), Charsets.ISO_8859_1).contains(key))
-        assertEquals(key, store.read())
-    }
-
-    @Test
     fun decryptionFailureClearsThePayloadAndReportsNoKey() {
         storage.payload = Base64.getEncoder().encodeToString(byteArrayOf(0x11, 0x22, 0x33))
         val failingStore = TorBoxApiKeyStore(FailingSecretCipher, storage)

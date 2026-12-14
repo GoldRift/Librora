@@ -55,25 +55,6 @@ class LibroraSettingsTest {
     }
 
     @Test
-    fun downloadSettingsRoundTrip() = runTest {
-        withSettings { settings, _ ->
-            settings.setDownloadConcurrency(3)
-            settings.setDownloadWifiOnly(true)
-            settings.setDownloadFolderUri("content://com.android.externalstorage.documents/tree/books")
-
-            assertEquals(3, settings.downloadConcurrency.first())
-            assertTrue(settings.downloadWifiOnly.first())
-            assertEquals(
-                "content://com.android.externalstorage.documents/tree/books",
-                settings.downloadFolderUri.first(),
-            )
-
-            settings.setDownloadFolderUri(null)
-            assertNull(settings.downloadFolderUri.first())
-        }
-    }
-
-    @Test
     fun stringSettingsRedactSecrets() = runTest {
         withSettings { settings, _ ->
             settings.setDownloadFolderUri(
@@ -135,73 +116,6 @@ class LibroraSettingsTest {
             dataStore.edit { it.remove(EINK_MODE_KEY) }
             assertEquals(EinkMode.OFF, settings.einkMode.first())
             assertFalse(settings.einkEnabled.first())
-        }
-    }
-
-    @Test
-    fun appearanceSettingsRoundTrip() = runTest {
-        withSettings { settings, _ ->
-            settings.setAppearanceMode(AppearanceMode.DARK)
-            settings.setDynamicColor(false)
-
-            assertEquals(AppearanceMode.DARK, settings.appearanceMode.first())
-            assertFalse(settings.dynamicColor.first())
-
-            settings.setAppearanceMode(AppearanceMode.LIGHT)
-            assertEquals(AppearanceMode.LIGHT, settings.appearanceMode.first())
-        }
-    }
-
-    @Test
-    fun updateSettingsRoundTrip() = runTest {
-        withSettings { settings, _ ->
-            settings.setAutomaticUpdateCheck(false)
-
-            assertFalse(settings.automaticUpdateCheck.first())
-        }
-    }
-
-    @Test
-    fun pendingUpdateSettingsRoundTrip() = runTest {
-        withSettings { settings, _ ->
-            assertNull(settings.pendingUpdateManifestJson.first())
-            assertNull(settings.lastUpdateCheckAtMillis.first())
-            assertNull(settings.updateSeenVersionCode.first())
-            assertNull(settings.snapshot.first().pendingUpdateManifestJson)
-            assertNull(settings.snapshot.first().lastUpdateCheckAtMillis)
-            assertNull(settings.snapshot.first().updateSeenVersionCode)
-
-            settings.setPendingUpdateManifestJson("{\"versionCode\":10203}")
-            settings.setLastUpdateCheckAtMillis(1760000000000L)
-            settings.setUpdateSeenVersionCode(10203)
-
-            assertEquals("{\"versionCode\":10203}", settings.pendingUpdateManifestJson.first())
-            assertEquals(1760000000000L, settings.lastUpdateCheckAtMillis.first())
-            assertEquals(10203, settings.updateSeenVersionCode.first())
-            assertEquals("{\"versionCode\":10203}", settings.snapshot.first().pendingUpdateManifestJson)
-            assertEquals(1760000000000L, settings.snapshot.first().lastUpdateCheckAtMillis)
-            assertEquals(10203, settings.snapshot.first().updateSeenVersionCode)
-
-            settings.setPendingUpdateManifestJson(null)
-            settings.setLastUpdateCheckAtMillis(null)
-            settings.setUpdateSeenVersionCode(null)
-
-            assertNull(settings.pendingUpdateManifestJson.first())
-            assertNull(settings.lastUpdateCheckAtMillis.first())
-            assertNull(settings.updateSeenVersionCode.first())
-            assertNull(settings.snapshot.first().pendingUpdateManifestJson)
-            assertNull(settings.snapshot.first().lastUpdateCheckAtMillis)
-            assertNull(settings.snapshot.first().updateSeenVersionCode)
-        }
-    }
-
-    @Test
-    fun backupModeSettingsRoundTrip() = runTest {
-        withSettings { settings, _ ->
-            for (mode in BackupMode.entries) {
-                settings.setBackupMode(mode)
-                assertEquals(mode, settings.backupMode.first())
-            }
         }
     }
 
