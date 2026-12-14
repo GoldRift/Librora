@@ -912,6 +912,7 @@ private fun SettingsChoiceGroupRow(
                                 selected = idx == selectedIndex,
                                 enabled = enabled,
                                 onClick = { onSelect(idx) },
+                                modifier = Modifier.weight(1f),
                             )
                         }
                     }
@@ -983,6 +984,7 @@ private fun SettingsChoiceChip(
     selected: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     if (LocalEinkEnabled.current) {
         val disabledColor = Color(0xFF767676)
@@ -1000,7 +1002,7 @@ private fun SettingsChoiceChip(
         Surface(
             onClick = onClick,
             enabled = enabled,
-            modifier = Modifier
+            modifier = modifier
                 .heightIn(min = LibroraDimens.MinTapTarget)
                 .semantics {
                     role = Role.RadioButton
@@ -1013,13 +1015,10 @@ private fun SettingsChoiceChip(
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
         ) {
-            Row(
+            Box(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                contentAlignment = Alignment.Center,
             ) {
-                if (selected) {
-                    Icon(imageVector = LibroraIcons.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                }
                 Text(text = text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
             }
         }
@@ -1028,10 +1027,8 @@ private fun SettingsChoiceChip(
             selected = selected,
             onClick = onClick,
             enabled = enabled,
+            modifier = modifier,
             label = { Text(text = text, maxLines = 1) },
-            leadingIcon = if (selected) {
-                { Icon(imageVector = LibroraIcons.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
-            } else null,
         )
     }
 }
