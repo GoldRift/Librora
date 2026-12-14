@@ -613,13 +613,6 @@ private fun LibraryChoiceChip(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (selected) {
-                    Icon(
-                        imageVector = LibroraIcons.Check,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
                 Text(
                     text = text,
                     style = MaterialTheme.typography.labelLarge,
@@ -633,17 +626,6 @@ private fun LibraryChoiceChip(
             selected = selected,
             onClick = onClick,
             label = { Text(text = text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            leadingIcon = if (selected) {
-                {
-                    Icon(
-                        imageVector = LibroraIcons.Check,
-                        contentDescription = null,
-                        modifier = Modifier.size(FilterChipDefaults.IconSize),
-                    )
-                }
-            } else {
-                null
-            },
         )
     }
 }

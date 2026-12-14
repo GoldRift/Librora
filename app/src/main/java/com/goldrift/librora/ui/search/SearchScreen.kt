@@ -733,14 +733,6 @@ private fun MediaScopeGroup(
                     .heightIn(min = 48.dp)
                     .semantics { role = Role.RadioButton },
             ) {
-                if (checked) {
-                    Icon(
-                        imageVector = LibroraIcons.Check,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                }
                 Text(
                     text = stringResource(labelRes),
                     style = MaterialTheme.typography.labelLargeEmphasized,
@@ -889,14 +881,6 @@ private fun SourceChip(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (selected) {
-                    Icon(
-                        imageVector = LibroraIcons.Check,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                }
                 Text(text = label, style = MaterialTheme.typography.labelLarge)
             }
         }
@@ -905,17 +889,6 @@ private fun SourceChip(
             selected = selected,
             onClick = onClick,
             label = { Text(text = label) },
-            leadingIcon = if (selected) {
-                {
-                    Icon(
-                        imageVector = LibroraIcons.Check,
-                        contentDescription = null,
-                        modifier = Modifier.size(FilterChipDefaults.IconSize),
-                    )
-                }
-            } else {
-                null
-            },
         )
     }
 }
