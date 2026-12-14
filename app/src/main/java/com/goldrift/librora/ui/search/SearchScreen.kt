@@ -520,6 +520,7 @@ private fun SearchLazyContent(
                 result = result,
                 sourceLabels = state.sourceLabels,
                 eink = eink,
+                isAdded = result.contentKey in state.addedContentKeys,
                 onAdd = { onAddResult(result) },
                 onClick = { onResultClick(result.contentKey.value) },
             )
@@ -1084,6 +1085,7 @@ private fun ResultEntry(
     result: SearchResult,
     sourceLabels: Map<SourceId, String>,
     eink: Boolean,
+    isAdded: Boolean,
     onAdd: () -> Unit,
     onClick: () -> Unit,
 ) {
@@ -1173,7 +1175,7 @@ private fun ResultEntry(
                         }
                     }
                 }
-                CompactAddButton(onClick = onAdd, eink = eink)
+                CompactAddButton(onClick = onAdd, eink = eink, isAdded = isAdded)
             }
         }
     }
@@ -1184,10 +1186,14 @@ private fun ResultEntry(
 private fun CompactAddButton(
     onClick: () -> Unit,
     eink: Boolean,
+    isAdded: Boolean,
 ) {
+    val icon = if (isAdded) LibroraIcons.Check else LibroraIcons.Add
+    val label = stringResource(if (isAdded) R.string.search_added else R.string.search_add)
     if (eink) {
         Surface(
             onClick = onClick,
+            enabled = !isAdded,
             modifier = Modifier.heightIn(min = LibroraDimens.MinTapTarget),
             shape = MaterialTheme.shapes.small,
             color = MaterialTheme.colorScheme.background,
@@ -1202,12 +1208,12 @@ private fun CompactAddButton(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Icon(
-                    imageVector = LibroraIcons.Add,
+                    imageVector = icon,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
-                    text = stringResource(R.string.search_add),
+                    text = label,
                     style = MaterialTheme.typography.labelLarge,
                 )
             }
@@ -1218,6 +1224,7 @@ private fun CompactAddButton(
     val height = ButtonDefaults.MinHeight
     FilledTonalButton(
         onClick = onClick,
+        enabled = !isAdded,
         shapes = ButtonDefaults.shapesFor(height),
         modifier = Modifier.heightIn(min = height),
         contentPadding = ButtonDefaults.contentPaddingFor(
@@ -1226,13 +1233,13 @@ private fun CompactAddButton(
         ),
     ) {
         Icon(
-            imageVector = LibroraIcons.Add,
+            imageVector = icon,
             contentDescription = null,
             modifier = Modifier.size(ButtonDefaults.iconSizeFor(height)),
         )
         Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(height)))
         Text(
-            text = stringResource(R.string.search_add),
+            text = label,
             style = MaterialTheme.typography.labelLargeEmphasized,
         )
     }
@@ -1380,7 +1387,6 @@ internal fun copyMagnet(context: android.content.Context, magnet: String) {
 
 @Composable
 private fun noticeText(notice: SearchNotice): String = when (notice) {
-    SearchNotice.Added -> stringResource(R.string.search_notice_added)
     SearchNotice.AddedRemote -> stringResource(R.string.search_notice_added_remote)
     SearchNotice.NoSource -> stringResource(R.string.search_notice_no_source)
     is SearchNotice.Magnet -> stringResource(R.string.search_notice_magnet)
@@ -1432,7 +1438,9 @@ private val PreviewState = SearchUiState(
     ),
     page = 1,
     canLoadMore = true,
-    notice = SearchNotice.Added,
+    addedContentKeys = setOf(
+        ContentKey.md5(MediaType.EBOOK, "0123456789abcdef0123456789abcdef"),
+    ),
 )
 
 @Preview(showBackground = true)

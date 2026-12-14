@@ -288,7 +288,16 @@ class SearchViewModel @Inject constructor(
                 viewModelScope.launch { runCatching { coverStore.fetchAndStore(url) } }
             }
         }
-        _state.update { it.copy(notice = outcome.toNotice()) }
+        _state.update { current ->
+            current.copy(
+                notice = outcome.toNotice(),
+                addedContentKeys = if (outcome is AddOutcome.Queued) {
+                    current.addedContentKeys + result.contentKey
+                } else {
+                    current.addedContentKeys
+                },
+            )
+        }
         return outcome
     }
 
@@ -401,8 +410,10 @@ class SearchViewModel @Inject constructor(
         )
     }
 
-    private fun AddOutcome.toNotice(): SearchNotice = when (this) {
-        is AddOutcome.Queued -> SearchNotice.Added
+    // Queued needs no notice: the result's own button becomes "Added". The rest explain a
+    // download that did not start, so they stay as notices.
+    private fun AddOutcome.toNotice(): SearchNotice? = when (this) {
+        is AddOutcome.Queued -> null
         is AddOutcome.Refused -> SearchNotice.Refused
         is AddOutcome.Remote -> {
             val magnet = magnet

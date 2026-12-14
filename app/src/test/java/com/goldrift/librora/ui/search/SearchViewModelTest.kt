@@ -270,7 +270,7 @@ class SearchViewModelTest {
     }
 
     @Test
-    fun addingAResultReportsTheOutcome() = runTest(dispatcher) {
+    fun addingAResultMarksItAddedWithoutANotice() = runTest(dispatcher) {
         val library = FakeLibraryAdd(AddOutcome.Queued(DownloadKind.HTTP))
         val fixture = Fixture(
             FakeSearchAdapter(SourceId.LIBGEN) { SourceResult.Empty },
@@ -281,12 +281,9 @@ class SearchViewModelTest {
         fixture.viewModel.addResult(result)
         advanceUntilIdle()
 
-        assertEquals(SearchNotice.Added, fixture.state().notice)
-        assertEquals(listOf(result), library.added)
-
-        fixture.viewModel.dismissNotice()
-
         assertNull(fixture.state().notice)
+        assertEquals(setOf(result.contentKey), fixture.state().addedContentKeys)
+        assertEquals(listOf(result), library.added)
     }
 
     @Test
@@ -310,12 +307,14 @@ class SearchViewModelTest {
             library = FakeLibraryAdd(AddOutcome.Queued(DownloadKind.HTTP, jobId = "job-1")),
             folderAccessible = true,
         )
+        val result = resultOf(SourceId.LIBGEN)
 
-        fixture.viewModel.addResult(resultOf(SourceId.LIBGEN))
+        fixture.viewModel.addResult(result)
         advanceUntilIdle()
 
         assertEquals(listOf("job-1"), fixture.starterCalls)
-        assertEquals(SearchNotice.Added, fixture.state().notice)
+        assertNull(fixture.state().notice)
+        assertEquals(setOf(result.contentKey), fixture.state().addedContentKeys)
     }
 
     @Test
@@ -332,6 +331,7 @@ class SearchViewModelTest {
 
         assertEquals(emptyList<String?>(), fixture.starterCalls)
         assertEquals(SearchNotice.Magnet(magnet), fixture.state().notice)
+        assertTrue(fixture.state().addedContentKeys.isEmpty())
     }
 
     @Test
@@ -347,21 +347,24 @@ class SearchViewModelTest {
 
         assertEquals(emptyList<String?>(), fixture.starterCalls)
         assertEquals(SearchNotice.Refused, fixture.state().notice)
+        assertTrue(fixture.state().addedContentKeys.isEmpty())
     }
 
     @Test
-    fun queuedAddWithoutAccessibleFolderDoesNotStartTheServiceButStillReportsAdded() = runTest(dispatcher) {
+    fun queuedAddWithoutAccessibleFolderDoesNotStartTheServiceButStillMarksAdded() = runTest(dispatcher) {
         val fixture = Fixture(
             FakeSearchAdapter(SourceId.LIBGEN) { SourceResult.Empty },
             library = FakeLibraryAdd(AddOutcome.Queued(DownloadKind.HTTP, jobId = "job-1")),
             folderAccessible = false,
         )
+        val result = resultOf(SourceId.LIBGEN)
 
-        fixture.viewModel.addResult(resultOf(SourceId.LIBGEN))
+        fixture.viewModel.addResult(result)
         advanceUntilIdle()
 
         assertEquals(emptyList<String?>(), fixture.starterCalls)
-        assertEquals(SearchNotice.Added, fixture.state().notice)
+        assertNull(fixture.state().notice)
+        assertEquals(setOf(result.contentKey), fixture.state().addedContentKeys)
     }
 
     @Test
@@ -518,7 +521,7 @@ class SearchViewModelTest {
     }
 
     @Test
-    fun addFromDetailWithFolderStartsServiceOnceAndSetsAddedNotice() = runTest(dispatcher) {
+    fun addFromDetailWithFolderStartsServiceOnceAndMarksAdded() = runTest(dispatcher) {
         val coverUrl = "https://example.invalid/dune-cover.jpg"
         val searchItem = md5Item(SourceId.LIBGEN, DUNE_MD5).copy(coverUrl = coverUrl)
         val adapter = FakeSearchAdapter(SourceId.LIBGEN) {
@@ -541,7 +544,8 @@ class SearchViewModelTest {
         advanceUntilIdle()
 
         assertEquals(listOf("job-1"), fixture.starterCalls)
-        assertEquals(SearchNotice.Added, fixture.state().notice)
+        assertNull(fixture.state().notice)
+        assertEquals(setOf(original.contentKey), fixture.state().addedContentKeys)
         assertEquals(listOf(coverUrl), fixture.coverStore.fetchCalls)
     }
 

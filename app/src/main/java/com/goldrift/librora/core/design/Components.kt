@@ -544,14 +544,17 @@ fun LibroraButton(
     modifier: Modifier = Modifier,
     leadingIcon: ImageVector? = null,
     trailingIcon: ImageVector? = null,
+    enabled: Boolean = true,
 ) {
     if (LocalEinkEnabled.current) {
         Surface(
             onClick = onClick,
+            enabled = enabled,
             modifier = modifier.fillMaxWidth().heightIn(min = LibroraDimens.MinTapTarget),
             shape = MaterialTheme.shapes.small,
-            color = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
+            color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.background,
+            contentColor = if (enabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onBackground,
+            border = if (enabled) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
         ) {
@@ -575,6 +578,7 @@ fun LibroraButton(
         val height = ButtonDefaults.MediumContainerHeight
         Button(
             onClick = onClick,
+            enabled = enabled,
             shapes = ButtonDefaults.shapesFor(height),
             modifier = modifier.fillMaxWidth().heightIn(min = height),
             contentPadding = ButtonDefaults.contentPaddingFor(

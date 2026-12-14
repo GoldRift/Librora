@@ -26,6 +26,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.goldrift.librora.R
+import com.goldrift.librora.core.design.LibroraIcons
 import com.goldrift.librora.core.model.SourceId
 import com.goldrift.librora.core.design.LocalEinkEnabled
 import com.goldrift.librora.core.design.LibroraButton
@@ -53,6 +54,7 @@ fun SearchDetailRoute(
 
     SearchDetailScreen(
         detail = state.detail,
+        isAdded = (state.detail as? SearchDetailUiState.Ready)?.result?.contentKey in state.addedContentKeys,
         sourceLabels = state.sourceLabels,
         notice = state.notice,
         einkGrayscaleCovers = state.einkGrayscaleCovers,
@@ -78,6 +80,7 @@ fun SearchDetailRoute(
 @Composable
 fun SearchDetailScreen(
     detail: SearchDetailUiState?,
+    isAdded: Boolean = false,
     sourceLabels: Map<SourceId, String> = emptyMap(),
     notice: SearchNotice?,
     einkGrayscaleCovers: Boolean,
@@ -252,7 +255,9 @@ fun SearchDetailScreen(
             }
 
             LibroraButton(
-                text = stringResource(R.string.search_add),
+                text = stringResource(if (isAdded) R.string.search_added else R.string.search_add),
+                leadingIcon = if (isAdded) LibroraIcons.Check else null,
+                enabled = !isAdded,
                 onClick = onAdd,
             )
 

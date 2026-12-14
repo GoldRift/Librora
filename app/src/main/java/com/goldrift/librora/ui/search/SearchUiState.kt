@@ -1,5 +1,6 @@
 package com.goldrift.librora.ui.search
 
+import com.goldrift.librora.core.model.ContentKey
 import com.goldrift.librora.core.model.MediaType
 import com.goldrift.librora.core.model.SourceId
 import com.goldrift.librora.data.download.DownloadRefusal
@@ -29,6 +30,9 @@ data class SearchUiState(
     val page: Int = 0,
     val canLoadMore: Boolean = false,
     val notice: SearchNotice? = null,
+    // Results queued this session: their button shows "Added" in place, where the tap happened,
+    // instead of a notice pinned to the top of a scrolled list.
+    val addedContentKeys: Set<ContentKey> = emptySet(),
     val detail: SearchDetailUiState? = null,
     val einkGrayscaleCovers: Boolean = true,
     val updateBadgeVisible: Boolean = false,
@@ -96,8 +100,6 @@ fun httpsSourceUrls(result: SearchResult): List<String> =
 
 /** A message the screen shows inline until the user dismisses it. */
 sealed interface SearchNotice {
-    data object Added : SearchNotice
-
     data object NoSource : SearchNotice
 
     data object AddedRemote : SearchNotice

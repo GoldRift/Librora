@@ -27,6 +27,7 @@
     <string name="search_refresh">Refresh</string>
     <string name="search_load_more">Load more</string>
     <string name="search_add">Add</string>
+    <string name="search_added">Added</string>
     <string name="search_also_on">Also on</string>
     <string name="search_empty_title">Find books and audiobooks</string>
     <string name="search_empty_body">Search by title or author across your enabled sources.</string>
@@ -46,7 +47,6 @@
     <string name="search_status_failed">Failed</string>
     <string name="search_status_timeout">Timed out</string>
     <string name="search_retry">Retry</string>
-    <string name="search_notice_added">Added to your library.</string>
     <string name="search_notice_added_remote">Saved to your library. No download started.</string>
     <string name="search_notice_magnet">TorBox is not configured, so this torrent did not start. Copy the magnet and open it in your torrent client.</string>
     <string name="search_notice_refused">This result could not be added.</string>
