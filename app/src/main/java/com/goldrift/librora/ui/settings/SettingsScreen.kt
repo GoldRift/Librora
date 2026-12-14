@@ -20,19 +20,26 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,6 +58,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -70,6 +78,7 @@ import com.goldrift.librora.core.design.LibroraShapeBadge
 import com.goldrift.librora.core.design.LibroraSwitch
 import com.goldrift.librora.core.design.LibroraTheme
 import com.goldrift.librora.core.design.LocalEinkEnabled
+import com.goldrift.librora.core.design.libroraSegmentedItemColors
 import com.goldrift.librora.data.settings.AppearanceMode
 import com.goldrift.librora.data.settings.BackupMode
 import com.goldrift.librora.ui.eink.EinkToggle
@@ -256,26 +265,19 @@ fun SettingsScreen(
 
         // Downloads
         LibroraSectionHeader(title = stringResource(R.string.settings_downloads_section))
-        Text(
-            text = stringResource(R.string.settings_download_concurrency_label),
-            style = MaterialTheme.typography.labelLarge,
-        )
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(1, 2, 3).forEach { value ->
-                SettingsChoiceChip(
-                    text = value.toString(),
-                    selected = state.downloadConcurrency == value,
-                    enabled = true,
-                    onClick = { onDownloadConcurrencyChange(value) },
-                )
-            }
-        }
-        Spacer(Modifier.height(16.dp))
         LibroraSegmentedGroup {
-            SettingsSwitchRow(
+            SettingsChoiceGroupRow(
                 index = 0,
-                count = 2,
+                count = 3,
+                label = stringResource(R.string.settings_download_concurrency_label),
+                options = listOf(1, 2, 3).map { it.toString() },
+                selectedIndex = listOf(1, 2, 3).indexOf(state.downloadConcurrency).coerceAtLeast(0),
+                enabled = true,
+                onSelect = { onDownloadConcurrencyChange(listOf(1, 2, 3)[it]) },
+            )
+            SettingsSwitchRow(
+                index = 1,
+                count = 3,
                 headline = stringResource(R.string.settings_download_wifi_only_label),
                 supporting = stringResource(R.string.settings_download_wifi_only_description),
                 checked = state.downloadWifiOnly,
@@ -283,8 +285,8 @@ fun SettingsScreen(
                 onCheckedChange = onDownloadWifiOnlyChange,
             )
             LibroraSegmentedRow(
-                index = 1,
-                count = 2,
+                index = 2,
+                count = 3,
                 headline = stringResource(R.string.settings_download_folder_label),
                 supporting = stringResource(
                     if (state.folderAccessible) R.string.settings_download_folder_accessible
@@ -316,6 +318,7 @@ fun SettingsScreen(
                 count = 1,
                 headline = stringResource(R.string.downloads_clear_finished),
                 supporting = if (finishedCleared) stringResource(R.string.settings_clear_finished_cleared) else null,
+                trailingContent = { SettingsChevron() },
                 onClick = {
                     onClearCompleted()
                     finishedCleared = true
@@ -328,27 +331,21 @@ fun SettingsScreen(
         // Backup
         LibroraSectionHeader(title = stringResource(R.string.settings_backup_section))
         val backupBusy = state.backupExporting || state.backupImporting
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            SettingsChoiceChip(
-                text = stringResource(R.string.settings_backup_mode_metadata_only),
-                selected = state.backupMode == BackupMode.METADATA_ONLY,
+        val backupModes = listOf(BackupMode.METADATA_ONLY, BackupMode.FILES_ONLY, BackupMode.BOTH)
+        LibroraSegmentedGroup {
+            SettingsChoiceGroupRow(
+                index = 0,
+                count = 1,
+                label = stringResource(R.string.settings_backup_section),
+                options = listOf(
+                    stringResource(R.string.settings_backup_mode_metadata_only),
+                    stringResource(R.string.settings_backup_mode_files_only),
+                    stringResource(R.string.settings_backup_mode_both),
+                ),
+                selectedIndex = backupModes.indexOf(state.backupMode).coerceAtLeast(0),
                 enabled = !backupBusy,
-                onClick = { onBackupModeChange(BackupMode.METADATA_ONLY) },
-            )
-            SettingsChoiceChip(
-                text = stringResource(R.string.settings_backup_mode_files_only),
-                selected = state.backupMode == BackupMode.FILES_ONLY,
-                enabled = !backupBusy,
-                onClick = { onBackupModeChange(BackupMode.FILES_ONLY) },
-            )
-            SettingsChoiceChip(
-                text = stringResource(R.string.settings_backup_mode_both),
-                selected = state.backupMode == BackupMode.BOTH,
-                enabled = !backupBusy,
-                onClick = { onBackupModeChange(BackupMode.BOTH) },
+                onSelect = { onBackupModeChange(backupModes[it]) },
+                wrapInEink = true,
             )
         }
         Spacer(Modifier.height(12.dp))
@@ -407,6 +404,7 @@ fun SettingsScreen(
                         count = 3,
                         headline = stringResource(R.string.settings_updates_available),
                         supporting = stringResource(R.string.settings_updates_available_version, pending.version),
+                        trailingContent = { SettingsChevron() },
                         onClick = onOpenUpdateDialog,
                     )
                 }
@@ -433,11 +431,13 @@ fun SettingsScreen(
 
         // Display
         LibroraSectionHeader(title = stringResource(R.string.settings_display_section))
+        val appearanceEnabled = !state.einkEnabled
+        val appearanceModes = listOf(AppearanceMode.LIGHT, AppearanceMode.DARK, AppearanceMode.SYSTEM)
         LibroraSegmentedGroup {
-            EinkToggle(enabled = state.einkEnabled, onEnabledChange = onEinkChange, index = 0, count = 2)
+            EinkToggle(enabled = state.einkEnabled, onEnabledChange = onEinkChange, index = 0, count = 4)
             SettingsSwitchRow(
                 index = 1,
-                count = 2,
+                count = 4,
                 headline = stringResource(R.string.settings_eink_grayscale_covers_label),
                 supporting = stringResource(R.string.settings_eink_grayscale_covers_description),
                 checked = state.einkGrayscaleCovers,
@@ -445,39 +445,22 @@ fun SettingsScreen(
                 onCheckedChange = onEinkGrayscaleCoversChange,
                 switchModifier = Modifier.testTag("settings_eink_grayscale_covers_switch"),
             )
-        }
-        Spacer(Modifier.height(16.dp))
-        Text(
-            text = stringResource(R.string.settings_appearance_label),
-            style = MaterialTheme.typography.labelLarge,
-        )
-        Spacer(Modifier.height(8.dp))
-        val appearanceEnabled = !state.einkEnabled
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SettingsChoiceChip(
-                text = stringResource(R.string.settings_appearance_light),
-                selected = state.appearanceMode == AppearanceMode.LIGHT,
+            SettingsChoiceGroupRow(
+                index = 2,
+                count = 4,
+                label = stringResource(R.string.settings_appearance_label),
+                options = listOf(
+                    stringResource(R.string.settings_appearance_light),
+                    stringResource(R.string.settings_appearance_dark),
+                    stringResource(R.string.settings_appearance_system),
+                ),
+                selectedIndex = appearanceModes.indexOf(state.appearanceMode).coerceAtLeast(0),
                 enabled = appearanceEnabled,
-                onClick = { onAppearanceModeChange(AppearanceMode.LIGHT) },
+                onSelect = { onAppearanceModeChange(appearanceModes[it]) },
             )
-            SettingsChoiceChip(
-                text = stringResource(R.string.settings_appearance_dark),
-                selected = state.appearanceMode == AppearanceMode.DARK,
-                enabled = appearanceEnabled,
-                onClick = { onAppearanceModeChange(AppearanceMode.DARK) },
-            )
-            SettingsChoiceChip(
-                text = stringResource(R.string.settings_appearance_system),
-                selected = state.appearanceMode == AppearanceMode.SYSTEM,
-                enabled = appearanceEnabled,
-                onClick = { onAppearanceModeChange(AppearanceMode.SYSTEM) },
-            )
-        }
-        Spacer(Modifier.height(16.dp))
-        LibroraSegmentedGroup {
             SettingsSwitchRow(
-                index = 0,
-                count = 1,
+                index = 3,
+                count = 4,
                 headline = stringResource(R.string.settings_dynamic_color_label),
                 supporting = stringResource(R.string.settings_dynamic_color_description),
                 checked = state.dynamicColor,
@@ -497,6 +480,7 @@ fun SettingsScreen(
                 count = 1,
                 headline = stringResource(R.string.settings_clear_search_cache_label),
                 supporting = if (cacheCleared) stringResource(R.string.settings_clear_search_cache_cleared) else null,
+                trailingContent = { SettingsChevron() },
                 onClick = {
                     onClearSearchCache()
                     cacheCleared = true
@@ -533,12 +517,14 @@ fun SettingsScreen(
                 index = 2,
                 count = 4,
                 headline = stringResource(R.string.settings_sources_row),
+                trailingContent = { SettingsChevron() },
                 onClick = { showSources = true },
             )
             LibroraSegmentedRow(
                 index = 3,
                 count = 4,
                 headline = stringResource(R.string.settings_licenses_row),
+                trailingContent = { SettingsChevron() },
                 onClick = { showLicenses = true },
             )
         }
@@ -855,6 +841,130 @@ private fun SettingsSwitchRow(
                 enabled = enabled,
                 modifier = switchModifier,
             )
+        },
+    )
+}
+
+@Composable
+private fun SettingsChevron() {
+    Icon(
+        imageVector = LibroraIcons.ChevronRight,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
+@Composable
+private fun SettingsChoiceGroupRow(
+    index: Int,
+    count: Int,
+    label: String,
+    options: List<String>,
+    selectedIndex: Int,
+    enabled: Boolean,
+    onSelect: (Int) -> Unit,
+    wrapInEink: Boolean = false,
+) {
+    if (LocalEinkEnabled.current) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            if (index > 0) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.dp)
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (enabled) MaterialTheme.colorScheme.onBackground else Color(0xFF767676),
+                )
+                if (wrapInEink) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth().selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        options.forEachIndexed { idx, text ->
+                            SettingsChoiceChip(
+                                text = text,
+                                selected = idx == selectedIndex,
+                                enabled = enabled,
+                                onClick = { onSelect(idx) },
+                            )
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        options.forEachIndexed { idx, text ->
+                            SettingsChoiceChip(
+                                text = text,
+                                selected = idx == selectedIndex,
+                                enabled = enabled,
+                                onClick = { onSelect(idx) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    SegmentedListItem(
+        shapes = ListItemDefaults.segmentedShapes(index = index, count = count),
+        colors = libroraSegmentedItemColors(),
+        modifier = Modifier.fillMaxWidth(),
+        content = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleMediumEmphasized,
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+                ) {
+                    options.forEachIndexed { idx, text ->
+                        val checked = idx == selectedIndex
+                        ToggleButton(
+                            checked = checked,
+                            onCheckedChange = { if (it) onSelect(idx) },
+                            enabled = enabled,
+                            shapes = when (idx) {
+                                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                            },
+                            colors = ToggleButtonDefaults.colors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .semantics { role = Role.RadioButton },
+                        ) {
+                            Text(
+                                text = text,
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
         },
     )
 }

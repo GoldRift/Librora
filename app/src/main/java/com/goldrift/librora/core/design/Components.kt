@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -313,10 +314,12 @@ fun LibroraSectionHeader(
         } else {
             MaterialTheme.colorScheme.primary
         },
-        modifier = modifier.padding(
-            start = if (eink) 0.dp else 12.dp,
-            bottom = 10.dp,
-        ),
+        modifier = modifier
+            .padding(
+                start = if (eink) 0.dp else 12.dp,
+                bottom = 10.dp,
+            )
+            .semantics { heading() },
     )
 }
 
