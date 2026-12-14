@@ -9,7 +9,7 @@ Native Android ebook and audiobook downloader with a local library. It finds fil
 - Work on the checked-out branch. If asked to create one, use `feat/<slug>`, `fix/<slug>`, `chore/<slug>`, `docs/<slug>`, or `test/<slug>`.
 - Commit only when asked. Use Conventional Commits and one logical change per commit. Never push, open a PR, or create a tag unless asked.
 - Releases use annotated `vMAJOR.MINOR.PATCH` tags. The tag message becomes the release and `latest.json` notes, so group user-facing changes under `feat:` / `fix:` and omit docs-only commits.
-- Before returning: new or changed behavior has a test that fails without the change, relevant checks pass, and release artifacts are untouched unless you are cutting a release.
+- Before returning: changed behavior is verified (a test where warranted below, otherwise build or screenshot checks), relevant checks pass, and release artifacts are untouched unless you are cutting a release.
 
 ## Checks
 
@@ -66,8 +66,9 @@ These are the expensive mistakes. ROADMAP §3 has the detail.
 
 ## Testing and writing
 
-- **Red before green:** write a failing test at a public seam before implementing, one vertical slice at a time. Name the seam first. Do not load the `tdd` skill for routine work; use it only for complex test-first design or a new seam.
+- **Red before green, when a test is warranted:** write a failing test at a public seam before implementing, one vertical slice at a time. Name the seam first. Do not load the `tdd` skill for routine work; use it only for complex test-first design or a new seam.
+- **Not every change needs a test.** Removals, copy changes, constant tweaks, and trivial wiring are verified by build and screenshots. Add a test only for new behavior, branches, parsers, or failure paths where a regression would go unnoticed.
 - **Good tests:** assert independent known-good literals through public interfaces. A test must fail when the production code is deleted or stubbed; if it survives, delete the test. Never mock internals or recompute implementation logic in the assertion.
-- **Do not add useless tests:** language or framework guarantees, round-trips whose expected value comes from the input, constants against their own literals, or one-line delegates. Delete them when you find them.
+- **Do not add useless tests:** language or framework guarantees, round-trips whose expected value comes from the input (including DataStore/Room set-then-get with no independent literal), constants against their own literals, design-token pins (colors, type sizes, shapes), enum-to-label and copy pins, source-text greps, tests of test fakes, and re-tests of one-line delegates. Delete them when you find them, even in passing. Deleting a behavior deletes its test; do not replace it with a pin of what remains.
 - **Plain prose:** active voice, short concrete sentences, no AI filler, no em dashes, no decorative emojis. Applies to docs, UI strings, and release notes.
 - **Comments:** write self-explanatory code. Comment only protocol quirks, workarounds, invariants, ordering or lifetime constraints, or magic values. No narration, banners, or doc blocks restating a signature. Do not comment untouched code.
