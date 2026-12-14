@@ -16,7 +16,9 @@ import com.goldrift.librora.core.network.HttpResponse
 import com.goldrift.librora.data.extensions.FakeSeedTransport
 import com.goldrift.librora.data.extensions.seedFixtureText
 import com.goldrift.librora.data.torbox.TORBOX_KEY
+import com.goldrift.librora.data.torbox.TorBoxJobManager
 import com.goldrift.librora.data.torbox.TorBoxServer
+import com.goldrift.librora.domain.library.AssetMergeRepository
 import com.goldrift.librora.data.torbox.failureEnvelope
 import com.goldrift.librora.data.torbox.successEnvelope
 import com.goldrift.librora.data.torbox.torBoxClient
@@ -133,6 +135,12 @@ class DispatchDownloadRequestSourceTest {
             http = SourceDownloadRequestSource(
                 resolver = SourceDownloadResolver(database, sourceRegistry(database, adapter)),
                 database = database,
+                torbox = TorBoxJobManager(
+                    torBoxClient(server),
+                    database,
+                    AssetMergeRepository(database),
+                ),
+                assets = AssetMergeRepository(database),
                 now = { NOW },
             ),
         )

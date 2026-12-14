@@ -649,6 +649,40 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun audiobookDetailMagnetComesFromTheFetchedDetailHash() = runTest(dispatcher) {
+        val searchItem = md5Item(
+            SourceId.ABB,
+            DUNE_MD5,
+            sourceRef = "dune",
+            title = "Dune",
+            mediaType = MediaType.AUDIOBOOK,
+        ).copy(hashType = HashType.NONE, hashValue = null)
+        val fetched = searchItem.copy(
+            hashType = HashType.BTIH,
+            hashValue = "0123456789abcdef0123456789abcdef01234567",
+        )
+        val adapter = FakeSearchAdapter(
+            SourceId.ABB,
+            detailRespond = { SourceResult.Success(listOf(fetched), 1) },
+        ) { SourceResult.Success(listOf(searchItem), 1) }
+        val fixture = Fixture(adapter)
+
+        fixture.viewModel.onQueryChange("dune")
+        fixture.viewModel.submit()
+        advanceUntilIdle()
+        val original = fixture.state().results.single()
+
+        fixture.viewModel.openDetail(original.contentKey.value)
+        advanceUntilIdle()
+
+        val ready = fixture.state().detail as SearchDetailUiState.Ready
+        assertEquals(
+            "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Dune",
+            ready.magnetUri,
+        )
+    }
+
+    @Test
     fun fetchedDetailTitleDoesNotChangeMagnetDn() = runTest(dispatcher) {
         val audiobook = md5Item(
             SourceId.ABB,

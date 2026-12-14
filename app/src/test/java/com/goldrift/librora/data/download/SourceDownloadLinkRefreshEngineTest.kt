@@ -11,6 +11,10 @@ import com.goldrift.librora.data.sources.SourceCapability
 import com.goldrift.librora.data.sources.SourceResolution
 import com.goldrift.librora.data.sources.SourceResolutionTarget
 import com.goldrift.librora.data.sources.SourceResult
+import com.goldrift.librora.data.torbox.TorBoxJobManager
+import com.goldrift.librora.data.torbox.TorBoxServer
+import com.goldrift.librora.data.torbox.torBoxClient
+import com.goldrift.librora.domain.library.AssetMergeRepository
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -109,6 +113,12 @@ class SourceDownloadLinkRefreshEngineTest {
         SourceDownloadRequestSource(
             resolver = resolver(adapter),
             database = database,
+            torbox = TorBoxJobManager(
+                torBoxClient(TorBoxServer()),
+                database,
+                AssetMergeRepository(database),
+            ),
+            assets = AssetMergeRepository(database),
             now = { NOW },
         )
 

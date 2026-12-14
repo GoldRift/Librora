@@ -25,7 +25,10 @@ import com.goldrift.librora.data.download.FileSystemDownloadFiles
 import com.goldrift.librora.data.download.FreeSpaceProbe
 import com.goldrift.librora.data.download.NetworkPolicy
 import com.goldrift.librora.data.settings.LibroraSettings
+import com.goldrift.librora.data.sources.SourceCapability
 import com.goldrift.librora.data.sources.SourceItem
+import com.goldrift.librora.data.sources.SourceResolution
+import com.goldrift.librora.data.sources.SourceResolutionTarget
 import com.goldrift.librora.data.sources.SourceResult
 import com.goldrift.librora.data.torbox.TorBoxJobManager
 import com.goldrift.librora.data.torbox.TorBoxServer
@@ -237,6 +240,67 @@ class AddToLibraryTest {
         assertEquals(LocalState.REMOTE, asset.localState)
         assertTrue(database.downloadJobDao().getAll().isEmpty())
         assertTrue(torBoxServer.requests.isEmpty())
+    }
+
+    @Test
+    fun aSearchAudiobookFromATorrentSourceResolvesItsHashAndStaysRemoteWithoutAKey() = runBlocking {
+        val add = addWithTorrentAdapter {
+            SourceResult.Resolved(SourceResolution.Torrent(ABB_HASH, "magnet:?xt=urn:btih:$ABB_HASH"))
+        }
+
+        val outcome = add.add(resultOf(searchAudiobook()))
+
+        assertEquals(
+            AddOutcome.Remote(magnet = "magnet:?xt=urn:btih:$ABB_HASH&dn=Live%20%26%20Loud"),
+            outcome,
+        )
+        val asset = database.assetDao().getAll().single()
+        assertEquals("AUDIOBOOK:BTIH:$ABB_HASH", asset.contentKey)
+        assertTrue(database.downloadJobDao().getAll().isEmpty())
+    }
+
+    @Test
+    fun aSearchAudiobookWhoseTorrentDoesNotResolveWritesNothing() = runBlocking {
+        val add = addWithTorrentAdapter { SourceResult.Refused("no hash on page") }
+
+        assertEquals(
+            AddOutcome.Refused(AddRefusal.UNRESOLVED_TORRENT),
+            add.add(resultOf(searchAudiobook())),
+        )
+        assertTrue(database.workDao().getAll().isEmpty())
+        assertTrue(database.assetDao().getAll().isEmpty())
+        assertTrue(database.downloadJobDao().getAll().isEmpty())
+    }
+
+    private fun searchAudiobook(): SourceItem =
+        audiobook().copy(hashType = HashType.NONE, hashValue = null)
+
+    private fun addWithTorrentAdapter(
+        torrentRespond: suspend (SourceResolutionTarget) -> SourceResult,
+    ): AddToLibrary {
+        val assets = AssetMergeRepository(database)
+        return AddToLibrary(
+            database = database,
+            assets = assets,
+            registry = searchRegistry(
+                FakeSearchAdapter(
+                    SourceId.ABB,
+                    declaredCapabilities = setOf(
+                        SourceCapability.SEARCH,
+                        SourceCapability.DETAIL,
+                        SourceCapability.TORRENT,
+                    ),
+                    torrentRespond = torrentRespond,
+                ) { SourceResult.Empty },
+            ),
+            downloads = controller(),
+            torbox = TorBoxJobManager(
+                client = torBoxClient(torBoxServer, apiKey = null),
+                database = database,
+                assets = assets,
+            ),
+            now = { ADD_NOW },
+        )
     }
 
     private fun audiobook(): SourceItem = SourceItem(

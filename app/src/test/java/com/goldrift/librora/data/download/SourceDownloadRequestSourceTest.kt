@@ -16,8 +16,15 @@ import com.goldrift.librora.data.sources.SourceResolution
 import com.goldrift.librora.data.sources.SourceResolutionTarget
 import com.goldrift.librora.data.sources.SourceResult
 import com.goldrift.librora.core.network.HttpResponse
+import com.goldrift.librora.core.model.AssetFormat
+import com.goldrift.librora.core.model.MediaType
 import com.goldrift.librora.data.extensions.FakeSeedTransport
 import com.goldrift.librora.data.extensions.seedFixtureText
+import com.goldrift.librora.data.torbox.TORBOX_KEY
+import com.goldrift.librora.data.torbox.TorBoxJobManager
+import com.goldrift.librora.data.torbox.TorBoxServer
+import com.goldrift.librora.data.torbox.torBoxClient
+import com.goldrift.librora.domain.library.AssetMergeRepository
 import java.time.Duration
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -242,6 +249,77 @@ class SourceDownloadRequestSourceTest {
     }
 
     @Test
+    fun aTorrentOnlySourceJobConvertsToATorBoxJobAndPromotesTheAsset() = runBlocking {
+        val seeded = seedAbbJob()
+        val server = TorBoxServer()
+        val adapter = abbTorrentAdapter()
+
+        assertNull(source(adapter, server).request(seeded.job, size = null))
+
+        assertEquals(
+            listOf(SourceResolutionTarget("exoplanet", "https://audiobookbay.lu/abss/exoplanet/")),
+            adapter.targets,
+        )
+        assertNull(database.downloadJobDao().getById(seeded.job.id))
+        val jobs = database.downloadJobDao().getAll()
+        assertEquals(1, jobs.size)
+        val job = jobs.single()
+        assertEquals(DownloadKind.TORBOX, job.kind)
+        assertEquals(DownloadState.TORBOX_DOWNLOADING, job.state)
+        assertEquals(42L, job.torboxTorrentId)
+        assertEquals(seeded.asset.id, job.assetId)
+        assertEquals(
+            "AUDIOBOOK:BTIH:$ABB_HASH",
+            database.assetDao().getById(seeded.asset.id)!!.contentKey,
+        )
+        assertEquals(1, server.calls("createtorrent"))
+    }
+
+    @Test
+    fun aTorrentOnlySourceJobWithoutATorBoxKeyFailsWaitingForOne() = runBlocking {
+        val seeded = seedAbbJob()
+        val adapter = abbTorrentAdapter()
+
+        assertNull(source(adapter, apiKey = null).request(seeded.job, size = null))
+
+        val failed = database.downloadJobDao().getById(seeded.job.id)!!
+        assertEquals(DownloadState.FAILED, failed.state)
+        assertEquals("SOURCE_NO_DOWNLOAD", failed.errorCode)
+        assertEquals(
+            "This source cannot provide a download link.",
+            failed.errorMessage,
+        )
+        // The asset was still promoted to its torrent key, so the retry after saving a
+        // key starts the torrent directly.
+        assertEquals(
+            "AUDIOBOOK:BTIH:$ABB_HASH",
+            database.assetDao().getById(seeded.asset.id)!!.contentKey,
+        )
+    }
+
+    private suspend fun seedAbbJob(): SeededSourceJob = seedSourceJob(
+        database,
+        assetId = "asset-abb-1",
+        jobId = "job-abb-1",
+        title = "Exoplanet",
+        author = "Andy Weir, Benjamin Percy",
+        year = null,
+        format = AssetFormat.M4B,
+        mediaType = MediaType.AUDIOBOOK,
+        hashType = HashType.NONE,
+        hashValue = null,
+        sourceId = SourceId.ABB,
+        sourceRef = "exoplanet",
+        sourceUrl = "https://audiobookbay.lu/abss/exoplanet/",
+    )
+
+    private fun abbTorrentAdapter(): FakeDownloadSource =
+        FakeDownloadSource(SourceId.ABB, TORRENT_CAPABILITIES) {
+            SourceResult.Resolved(
+                SourceResolution.Torrent(ABB_HASH, "magnet:?xt=urn:btih:$ABB_HASH"),
+            )
+        }
+    @Test
     fun aTorBoxJobIsNotResolvedFromASource() = runBlocking {
         val seeded = seedSourceJob(database, kind = DownloadKind.TORBOX)
         val adapter = FakeDownloadSource(SourceId.LIBGEN, DOWNLOAD_CAPABILITIES) {
@@ -269,14 +347,27 @@ class SourceDownloadRequestSourceTest {
         assertNull(failed.nextAttemptAt)
     }
 
-    private fun source(adapter: SourceAdapter): SourceDownloadRequestSource =
+    private fun source(
+        adapter: SourceAdapter,
+        server: TorBoxServer = TorBoxServer(),
+        apiKey: String? = TORBOX_KEY,
+    ): SourceDownloadRequestSource =
         SourceDownloadRequestSource(
             resolver = SourceDownloadResolver(database, sourceRegistry(database, adapter)),
             database = database,
+            torbox = TorBoxJobManager(
+                torBoxClient(server, apiKey = apiKey),
+                database,
+                AssetMergeRepository(database),
+            ),
+            assets = AssetMergeRepository(database),
             now = { NOW },
         )
 
     private companion object {
         val DOWNLOAD_CAPABILITIES = setOf(SourceCapability.SEARCH, SourceCapability.DOWNLOAD)
+        val TORRENT_CAPABILITIES =
+            setOf(SourceCapability.SEARCH, SourceCapability.DETAIL, SourceCapability.TORRENT)
+        const val ABB_HASH = "0123456789abcdef0123456789abcdef01234567"
     }
 }

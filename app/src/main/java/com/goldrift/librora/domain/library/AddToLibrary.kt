@@ -11,8 +11,13 @@ import com.goldrift.librora.data.download.DownloadController
 import com.goldrift.librora.data.download.DownloadRefusal
 import com.goldrift.librora.data.download.DownloadStart
 import com.goldrift.librora.data.download.DownloadStartResult
+import com.goldrift.librora.data.sources.SourceAdapter
+import com.goldrift.librora.data.sources.SourceCapability
 import com.goldrift.librora.data.sources.SourceItem
 import com.goldrift.librora.data.sources.SourceRegistry
+import com.goldrift.librora.data.sources.SourceResolution
+import com.goldrift.librora.data.sources.SourceResolutionTarget
+import com.goldrift.librora.data.sources.SourceResult
 import com.goldrift.librora.data.torbox.TorBoxJobManager
 import com.goldrift.librora.data.torbox.TorBoxStartOutcome
 import com.goldrift.librora.domain.search.SearchResult
@@ -21,6 +26,7 @@ import java.net.URISyntaxException
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.withTimeoutOrNull
 
 sealed interface AddOutcome {
     /** Library rows written and a job queued. */
@@ -39,7 +45,7 @@ sealed interface AddOutcome {
     data class Refused(val reason: AddRefusal) : AddOutcome
 }
 
-enum class AddRefusal { NO_OCCURRENCE, SOURCE_UNAVAILABLE, MISSING_FORMAT, MERGE_REFUSED }
+enum class AddRefusal { NO_OCCURRENCE, SOURCE_UNAVAILABLE, MISSING_FORMAT, MERGE_REFUSED, UNRESOLVED_TORRENT }
 
 /**
  * The narrow add seam a screen depends on. The one production implementation is [AddToLibrary]; a
@@ -69,12 +75,16 @@ class AddToLibrary @Inject constructor(
     override suspend fun add(result: SearchResult): AddOutcome {
         val occurrence = result.occurrences.firstOrNull { it.isPrimary }
             ?: return AddOutcome.Refused(AddRefusal.NO_OCCURRENCE)
-        val item = occurrence.item
-        if (registry.find(item.sourceId) == null) {
-            return AddOutcome.Refused(AddRefusal.SOURCE_UNAVAILABLE)
-        }
+        var item = occurrence.item
+        val adapter = registry.find(item.sourceId)
+            ?: return AddOutcome.Refused(AddRefusal.SOURCE_UNAVAILABLE)
         // A format is never invented: a download writes the library filename from it.
         val format = item.format ?: return AddOutcome.Refused(AddRefusal.MISSING_FORMAT)
+        // A search card for a torrent-only source carries no hash yet; resolve it from the
+        // detail page now, or the download would be queued as a direct link the source
+        // cannot serve.
+        item = resolveTorrentItem(adapter, item)
+            ?: return AddOutcome.Refused(AddRefusal.UNRESOLVED_TORRENT)
 
         val heldWorkId = database.assetDao().getByContentKey(item.contentKey.value)?.workId
         val createdWorkId = heldWorkId ?: UUID.randomUUID().toString().also { workId ->
@@ -129,6 +139,19 @@ class AddToLibrary @Inject constructor(
         return startDownload(assetId, item)
     }
 
+    private suspend fun resolveTorrentItem(adapter: SourceAdapter, item: SourceItem): SourceItem? {
+        if (item.mediaType != MediaType.AUDIOBOOK || item.hashType != HashType.NONE) return item
+        if (!adapter.supports(SourceCapability.TORRENT) || adapter.supports(SourceCapability.DOWNLOAD)) {
+            return item
+        }
+        val result = withTimeoutOrNull(RESOLVE_TORRENT_TIMEOUT_MILLIS) {
+            adapter.resolveTorrent(SourceResolutionTarget(item.sourceRef, item.sourceUrl))
+        } ?: return null
+        val torrent = (result as? SourceResult.Resolved)?.resolution as? SourceResolution.Torrent
+            ?: return null
+        return item.copy(hashType = HashType.BTIH, hashValue = torrent.infoHash)
+    }
+
     private suspend fun startDownload(assetId: String, item: SourceItem): AddOutcome {
         if (item.mediaType == MediaType.AUDIOBOOK && item.hashType == HashType.BTIH) {
             val infoHash = requireNotNull(item.hashValue) { "A BTIH item carries its info hash" }
@@ -151,6 +174,10 @@ class AddToLibrary @Inject constructor(
             is DownloadStartResult.Queued -> AddOutcome.Queued(DownloadKind.HTTP, started.job.id)
             is DownloadStartResult.Refused -> AddOutcome.Remote(refusal = started.reason)
         }
+    }
+
+    private companion object {
+        const val RESOLVE_TORRENT_TIMEOUT_MILLIS = 45_000L
     }
 
     /** Only the host reaches the queue; the page URL itself is never persisted here. */

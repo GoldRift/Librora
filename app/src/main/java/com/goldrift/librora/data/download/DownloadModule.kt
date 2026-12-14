@@ -6,6 +6,7 @@ import com.goldrift.librora.data.settings.LibroraSettings
 import com.goldrift.librora.data.sources.SourceRegistry
 import com.goldrift.librora.data.torbox.TorBoxClient
 import com.goldrift.librora.data.torbox.TorBoxJobManager
+import com.goldrift.librora.domain.library.AssetMergeRepository
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -143,11 +144,15 @@ object DownloadModule {
         client: TorBoxClient,
         database: LibroraDatabase,
         registry: SourceRegistry,
+        torbox: TorBoxJobManager,
+        assets: AssetMergeRepository,
     ): DownloadRequestSource = DispatchDownloadRequestSource(
         torbox = TorBoxDownloadRequestSource(client, database),
         http = SourceDownloadRequestSource(
             resolver = SourceDownloadResolver(database, registry),
             database = database,
+            torbox = torbox,
+            assets = assets,
         ),
     )
 

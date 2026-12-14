@@ -20,6 +20,10 @@ class SourceDownloadLinkRefresher internal constructor(
             is SourceDownloadResolution.Resolved ->
                 DownloadLinkRefresh.Refreshed(resolution.download.url, resolution.download.headers)
 
+            // A torrent has no expiring HTTP link to refresh.
+            is SourceDownloadResolution.Torrent ->
+                DownloadLinkRefresh.Unavailable(SourceDownloadResolver.UNEXPECTED_MESSAGE)
+
             is SourceDownloadResolution.Unavailable ->
                 DownloadLinkRefresh.Unavailable(resolution.message)
         }

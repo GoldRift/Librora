@@ -51,8 +51,8 @@ internal suspend fun seedSourceJob(
     sourceUrl: String? = LIBGEN_EDITION_URL,
     isPrimary: Boolean = true,
     kind: DownloadKind = DownloadKind.HTTP,
+    mediaType: MediaType = MediaType.EBOOK,
 ): SeededSourceJob {
-    val mediaType = MediaType.EBOOK
     val contentKey = if (hashValue == null) {
         "${mediaType.storageValue}:SOURCE:${sourceId.value}:$sourceRef"
     } else {
@@ -128,6 +128,11 @@ internal class FakeDownloadSource(
         SourceResult.Refused("detail is not part of this test")
 
     override suspend fun resolveDownload(target: SourceResolutionTarget): SourceResult {
+        targets += target
+        return answer(target)
+    }
+
+    override suspend fun resolveTorrent(target: SourceResolutionTarget): SourceResult {
         targets += target
         return answer(target)
     }

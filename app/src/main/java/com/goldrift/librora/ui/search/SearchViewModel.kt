@@ -245,8 +245,10 @@ class SearchViewModel @Inject constructor(
             val storedCoverUri = displayedItem.coverUrl?.let {
                 runCatching { coverStore.uriFor(it) }.getOrNull()
             }
-            val magnetUri = if (primary.hashType == HashType.BTIH) {
-                primary.hashValue?.let { MagnetUri.btih(it, primary.title) }
+            // The hash comes from the fetched detail (a search card may not carry one yet);
+            // the display name stays the title the user picked.
+            val magnetUri = if (displayedItem.hashType == HashType.BTIH) {
+                displayedItem.hashValue?.let { MagnetUri.btih(it, primary.title) }
             } else {
                 null
             }

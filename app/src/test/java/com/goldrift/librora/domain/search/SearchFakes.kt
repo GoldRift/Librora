@@ -11,6 +11,7 @@ import com.goldrift.librora.data.sources.SourceAdapter
 import com.goldrift.librora.data.sources.SourceCapability
 import com.goldrift.librora.data.sources.SourceItem
 import com.goldrift.librora.data.sources.SourceRegistry
+import com.goldrift.librora.data.sources.SourceResolutionTarget
 import com.goldrift.librora.data.sources.SourceResult
 import com.goldrift.librora.data.sources.SourceSearchRequest
 import com.goldrift.librora.data.sources.SourceStateRepository
@@ -71,11 +72,14 @@ internal fun md5Item(
 internal class FakeSearchAdapter(
     override val sourceId: SourceId,
     override val searchFilterDimensions: Set<FilterDimension> = emptySet(),
+    private val declaredCapabilities: Set<SourceCapability> =
+        setOf(SourceCapability.SEARCH, SourceCapability.DETAIL),
     private val detailRespond: suspend (SourceItem) -> SourceResult = { SourceResult.Empty },
+    private val torrentRespond: suspend (SourceResolutionTarget) -> SourceResult =
+        { SourceResult.Refused("this fake does not resolve torrents") },
     private val respond: suspend (SourceSearchRequest) -> SourceResult,
 ) : SourceAdapter {
-    override val capabilities: Set<SourceCapability> =
-        setOf(SourceCapability.SEARCH, SourceCapability.DETAIL)
+    override val capabilities: Set<SourceCapability> = declaredCapabilities
 
     val requests = mutableListOf<SourceSearchRequest>()
     val detailRequests = mutableListOf<SourceItem>()
@@ -99,6 +103,13 @@ internal class FakeSearchAdapter(
     override suspend fun detail(item: SourceItem): SourceResult {
         detailRequests += item
         return detailRespond(item)
+    }
+
+    val torrentTargets = mutableListOf<SourceResolutionTarget>()
+
+    override suspend fun resolveTorrent(target: SourceResolutionTarget): SourceResult {
+        torrentTargets += target
+        return torrentRespond(target)
     }
 }
 
