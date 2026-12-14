@@ -33,7 +33,8 @@ sealed interface DownloadStartResult {
 
 /**
  * The download action API the Downloads screen and the foreground service share. It owns the
- * queue: one job per content key, the user's device-slot count, and one download per host.
+ * queue: one job per content key. How many jobs stream at once is the service runner's call, so
+ * a start always queues here and the runner holds the rest as QUEUED.
  *
  * Every action is durable on its own, so a denied POST_NOTIFICATIONS or a dead service cannot make
  * pause, cancel, retry or resume fail.
@@ -49,7 +50,7 @@ class DownloadController(
     private val jobs = database.downloadJobDao()
     private val assets = database.assetDao()
 
-    /** Slots this process handed out. A signed link is a secret, so only its host is remembered. */
+    /** Known host per queued or running job, so the runner can skip a busy host before resolving a link. A signed link is a secret, so only its host is remembered. */
     private val slots = ConcurrentHashMap<String, DownloadSlot>()
 
     fun observeJobs(): Flow<List<DownloadJob>> = jobs.observeAll()
@@ -67,10 +68,7 @@ class DownloadController(
             contentKey = asset.contentKey,
             host = request.host,
         )
-        val limit = settings.snapshot.first().downloadConcurrency
-        DownloadConcurrencyPolicy.refusalFor(candidate, activeSlots(), limit)
-            ?.let { return DownloadStartResult.Refused(it) }
-
+        // No slot check here: the limit caps jobs streaming at once (the runner), not jobs queued.
         val stamp = now()
         val job = DownloadJob(
             id = candidate.jobId,

@@ -146,7 +146,7 @@ class DownloadControllerTest {
     }
 
     @Test
-    fun aStartIsRefusedWhenTheDeviceSlotsAreFull() = runBlocking {
+    fun startsQueuePastTheDeviceSlotLimitInsteadOfRefusing() = runBlocking {
         seedQueueAsset(database, assetId = "asset-a", contentKey = "EBOOK:MD5:$BOOK_MD5")
         seedQueueAsset(database, assetId = "asset-b", contentKey = "EBOOK:MD5:11111111111111111111111111111111")
         seedQueueAsset(database, assetId = "asset-c", contentKey = "EBOOK:MD5:22222222222222222222222222222222")
@@ -154,10 +154,12 @@ class DownloadControllerTest {
         val controller = controller()
 
         assertTrue(controller.start(DownloadStart("asset-a", host = "libgen.is")) is DownloadStartResult.Queued)
+        assertTrue(controller.start(DownloadStart("asset-b", host = "libgen.rs")) is DownloadStartResult.Queued)
+        assertTrue(controller.start(DownloadStart("asset-c", host = "libgen.rs")) is DownloadStartResult.Queued)
 
-        val second = controller.start(DownloadStart("asset-b", host = "libgen.rs"))
-
-        assertEquals(DownloadRefusal.NO_SLOT, (second as DownloadStartResult.Refused).reason)
+        val queued = database.downloadJobDao().getAll()
+        assertEquals(3, queued.size)
+        assertTrue(queued.all { it.state == DownloadState.QUEUED })
     }
 
     @Test
