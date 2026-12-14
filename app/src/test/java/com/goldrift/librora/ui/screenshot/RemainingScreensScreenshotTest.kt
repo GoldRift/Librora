@@ -33,6 +33,7 @@ import com.goldrift.librora.ui.search.SearchScreen
 import com.goldrift.librora.ui.search.SearchUiState
 import java.time.Duration
 import org.junit.Test
+import org.robolectric.annotation.Config
 
 class RemainingScreensScreenshotTest : ScreenshotCaptureTestBase() {
 
@@ -92,7 +93,8 @@ class RemainingScreensScreenshotTest : ScreenshotCaptureTestBase() {
 
 
     @Test
-    fun searchSourceFailuresNormal() = captureScreenshot("search_source_failures_normal", eink = false) {
+    @Config(sdk = [36], qualifiers = "w600dp-h800dp")
+    fun searchSourceFailuresNormal() = captureScreenshot("search_source_failures_normal", eink = false, widthDp = 600) {
         SearchScreen(
             state = searchSourceFailuresState(),
             onQueryChange = {},
@@ -110,7 +112,8 @@ class RemainingScreensScreenshotTest : ScreenshotCaptureTestBase() {
     }
 
     @Test
-    fun searchSourceFailuresEink() = captureScreenshot("search_source_failures_eink", eink = true) {
+    @Config(sdk = [36], qualifiers = "w600dp-h800dp")
+    fun searchSourceFailuresEink() = captureScreenshot("search_source_failures_eink", eink = true, widthDp = 600) {
         SearchScreen(
             state = searchSourceFailuresState(),
             onQueryChange = {},
@@ -514,9 +517,9 @@ class RemainingScreensScreenshotTest : ScreenshotCaptureTestBase() {
         availableSources = listOf(SourceId.LIBGEN, SourceId.ZLIBRARY, SourceId.ABB),
         selectedSources = setOf(SourceId.LIBGEN, SourceId.ZLIBRARY, SourceId.ABB),
         sourceLabels = mapOf(
-            SourceId.LIBGEN to "LibGen Screenshot",
-            SourceId.ZLIBRARY to "Z-Library Screenshot",
-            SourceId.ABB to "AudiobookBay Screenshot",
+            SourceId.LIBGEN to "L",
+            SourceId.ZLIBRARY to "Z",
+            SourceId.ABB to "A",
         ),
         statuses = mapOf(
             SourceId.LIBGEN to SourceSearchStatus.Failed(
@@ -524,10 +527,10 @@ class RemainingScreensScreenshotTest : ScreenshotCaptureTestBase() {
                     ChallengeSignal(ChallengeProvider.CLOUDFLARE, "cf-mitigated"),
                 ),
             ),
+            SourceId.ABB to SourceSearchStatus.Failed(SourceFailureReason.Timeout),
             SourceId.ZLIBRARY to SourceSearchStatus.Failed(
                 SourceFailureReason.RateLimited(Duration.ofMinutes(5)),
             ),
-            SourceId.ABB to SourceSearchStatus.Failed(SourceFailureReason.Timeout),
         ),
         results = emptyList(),
         page = 1,
