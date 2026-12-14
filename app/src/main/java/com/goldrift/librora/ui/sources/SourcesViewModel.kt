@@ -62,6 +62,24 @@ data class SourcesUiState(
     val confirmRemoveSourceId: SourceId? = null,
 )
 
+data class SourceRepoGroup(val origin: ExtensionOrigin, val sources: List<SourceRow>)
+
+/** Groups installed sources under their origin: known repos in [repos] order, then other repo origins, Seed, Dev. */
+fun groupSourcesByRepo(sources: List<SourceRow>, repos: List<String>): List<SourceRepoGroup> {
+    fun rank(origin: ExtensionOrigin): Int = when (origin) {
+        is ExtensionOrigin.Repository -> {
+            val index = repos.indexOfFirst { it.equals(origin.url, ignoreCase = true) }
+            if (index >= 0) index else repos.size
+        }
+        ExtensionOrigin.Seed -> repos.size + 1
+        ExtensionOrigin.Dev -> repos.size + 2
+    }
+    // sortedBy is stable, so equal ranks keep first-appearance order from groupBy.
+    return sources.groupBy { it.origin }.entries
+        .sortedBy { rank(it.key) }
+        .map { SourceRepoGroup(it.key, it.value) }
+}
+
 @HiltViewModel
 class SourcesViewModel @Inject constructor(
     private val store: ExtensionStore,
@@ -135,6 +153,13 @@ class SourcesViewModel @Inject constructor(
         viewModelScope.launch {
             setBusy(true)
             try {
+                // Extensions first: if one fails the repo stays listed so the user can retry.
+                store.list()
+                    .filter { pkg ->
+                        val origin = ExtensionOrigin.parse(pkg.entity.origin)
+                        origin is ExtensionOrigin.Repository && origin.url.equals(url.trim(), ignoreCase = true)
+                    }
+                    .forEach { store.remove(it.entity.sourceId) }
                 trustStore.removeRepo(url)
             } catch (e: CancellationException) {
                 throw e

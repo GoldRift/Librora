@@ -122,9 +122,37 @@ fun SourcesSection(state: SourcesUiState, actions: SourcesActions, modifier: Mod
         if (state.sources.isEmpty()) {
             Text(stringResource(R.string.sources_none_installed), style = MaterialTheme.typography.bodyMedium)
         } else {
-            state.sources.forEach { row ->
-                SourceRowSection(row = row, actions = actions)
-                Spacer(Modifier.height(16.dp))
+            groupSourcesByRepo(state.sources, state.repos).forEach { group ->
+                val repoUrl = (group.origin as? ExtensionOrigin.Repository)?.let { origin ->
+                    state.repos.firstOrNull { it.equals(origin.url, ignoreCase = true) }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = when (val origin = group.origin) {
+                            ExtensionOrigin.Seed -> stringResource(R.string.sources_origin_seed)
+                            ExtensionOrigin.Dev -> stringResource(R.string.sources_origin_dev)
+                            is ExtensionOrigin.Repository -> origin.url
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (repoUrl != null) {
+                        TextButton(
+                            onClick = { actions.onRemoveRepo(repoUrl) },
+                            modifier = Modifier.heightIn(min = LibroraDimens.MinTapTarget),
+                        ) { Text(text = stringResource(R.string.sources_remove_repository)) }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                group.sources.forEach { row ->
+                    SourceRowSection(row = row, actions = actions)
+                    Spacer(Modifier.height(16.dp))
+                }
             }
         }
     }
@@ -198,15 +226,6 @@ private fun SourceRowSection(row: SourceRow, actions: SourcesActions) {
                     "${manifest.version.major}.${manifest.version.minor}.${manifest.version.patch}",
                     manifest.apiVersion,
                 ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                when (val origin = row.origin) {
-                    ExtensionOrigin.Seed -> stringResource(R.string.sources_origin_seed)
-                    ExtensionOrigin.Dev -> stringResource(R.string.sources_origin_dev)
-                    is ExtensionOrigin.Repository -> origin.url
-                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

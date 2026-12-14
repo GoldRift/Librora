@@ -48,7 +48,7 @@ class SettingsScreenshotTest : ScreenshotCaptureTestBase() {
                 folderAccessible = true,
                 updateSupported = false,
             ),
-            sourcesState = SourcesUiState(sources = populatedSources()),
+            sourcesState = SourcesUiState(repos = listOf("https://example.invalid/index.json"), sources = populatedSources()),
         )
     }
 
@@ -62,7 +62,7 @@ class SettingsScreenshotTest : ScreenshotCaptureTestBase() {
                 folderAccessible = true,
                 updateSupported = false,
             ),
-            sourcesState = SourcesUiState(sources = populatedSources()),
+            sourcesState = SourcesUiState(repos = listOf("https://example.invalid/index.json"), sources = populatedSources()),
         )
     }
 
@@ -146,7 +146,7 @@ class SettingsScreenshotTest : ScreenshotCaptureTestBase() {
                 filters = emptySet(),
                 settings = emptyList(),
             ),
-            origin = ExtensionOrigin.Seed,
+            origin = ExtensionOrigin.Repository("https://example.invalid/index.json"),
             enabled = true,
             health = "",
             lastError = null,

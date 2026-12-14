@@ -76,11 +76,15 @@ class SourcesViewModelTest {
 
     private fun versionOf(m: ExtensionManifest) = "" + m.version.major + "." + m.version.minor + "." + m.version.patch
 
-    private fun pkg(manifest: ExtensionManifest, remotelyDisabled: Boolean = false): InstalledPackage {
+    private fun pkg(
+        manifest: ExtensionManifest,
+        remotelyDisabled: Boolean = false,
+        origin: ExtensionOrigin = ExtensionOrigin.Seed,
+    ): InstalledPackage {
         val dir = File(temp.root, manifest.id.value + "/" + versionOf(manifest)).apply { mkdirs() }
         val entity = InstalledExtension(
             sourceId = manifest.id, name = manifest.name, version = versionOf(manifest),
-            apiVersion = manifest.apiVersion, origin = ExtensionOrigin.Seed.storageValue,
+            apiVersion = manifest.apiVersion, origin = origin.storageValue,
             signerFingerprint = null, manifestJson = "{}", installedAt = 0L,
             remotelyDisabled = remotelyDisabled,
         )
@@ -158,6 +162,35 @@ class SourcesViewModelTest {
         assertEquals(listOf(SourceId.ABB), f.store.removed)
         assertTrue(f.viewModel.state.value.sources.isEmpty())
         assertEquals(1, f.assetSources.size)
+        f.close()
+    }
+
+    @Test fun removeRepoDeletesItsExtensionsAndKeepsOthers() = runTest(dispatcher) {
+        val repoUrl = "https://example.com/index.json"
+        val otherRepo = "https://other.example/index.json"
+        val fromRepo = abbManifest().copy(id = SourceId.LIBGEN, name = "From Repo")
+        val fromOther = abbManifest().copy(id = SourceId.ZLIBRARY, name = "From Other Repo")
+        val f = Fixture(
+            packages = listOf(
+                pkg(fromRepo, origin = ExtensionOrigin.Repository(repoUrl)),
+                pkg(fromOther, origin = ExtensionOrigin.Repository(otherRepo)),
+                pkg(abbManifest()),
+            ),
+        )
+        f.trustStore.addRepo(repoUrl)
+        f.trustStore.addRepo(otherRepo)
+        f.collect(backgroundScope)
+        advanceUntilIdle()
+
+        f.viewModel.removeRepo(repoUrl)
+        advanceUntilIdle()
+
+        assertEquals(listOf(SourceId.LIBGEN), f.store.removed)
+        assertEquals(listOf(otherRepo), f.trustStore.repos())
+        assertEquals(
+            listOf(SourceId.ZLIBRARY, SourceId.ABB),
+            f.viewModel.state.value.sources.map { it.manifest.id },
+        )
         f.close()
     }
 
