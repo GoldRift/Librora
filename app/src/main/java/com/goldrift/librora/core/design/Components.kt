@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -55,6 +56,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import com.goldrift.librora.R
 
 object LibroraDimens {
@@ -118,44 +120,56 @@ private fun EinkScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 20.dp),
+                .windowInsetsPadding(WindowInsets.safeDrawing),
         ) {
-            if (onBack != null) {
-                LibroraOutlinedButton(
-                    text = stringResource(R.string.back),
-                    onClick = onBack,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(16.dp))
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 20.dp),
             ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.headlineMedium,
-                    modifier = Modifier.weight(1f),
-                )
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    content = topBarActions,
-                )
+                ) {
+                    if (onBack != null) {
+                        LibroraTopBarIconButton(
+                            icon = LibroraIcons.ArrowBack,
+                            contentDescription = stringResource(R.string.back),
+                            onClick = onBack,
+                        )
+                        Spacer(Modifier.width(12.dp))
+                    }
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.headlineMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        content = topBarActions,
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.dp)
+                Spacer(Modifier.height(20.dp))
+                content()
+                if (floatingAction != null) {
+                    Spacer(Modifier.height(24.dp))
+                    floatingAction()
+                }
             }
-            Spacer(Modifier.height(12.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.dp)
-            Spacer(Modifier.height(20.dp))
-            content()
             if (bottomBar != null) {
-                Spacer(Modifier.height(24.dp))
-                bottomBar()
-            }
-            if (floatingAction != null) {
-                Spacer(Modifier.height(24.dp))
-                floatingAction()
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.dp)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                ) {
+                    bottomBar()
+                }
             }
         }
     }
@@ -657,17 +671,86 @@ fun LibroraOutlinedButton(
 }
 
 @Composable
+fun LibroraAlertDialog(
+    onDismissRequest: () -> Unit,
+    title: @Composable () -> Unit,
+    text: @Composable () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    dismissButton: (@Composable () -> Unit)? = null,
+) {
+    if (!LocalEinkEnabled.current) {
+        AlertDialog(
+            onDismissRequest = onDismissRequest,
+            title = title,
+            text = text,
+            confirmButton = confirmButton,
+            dismissButton = dismissButton,
+        )
+        return
+    }
+    Dialog(onDismissRequest = onDismissRequest) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.small,
+            color = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground,
+            border = BorderStroke(2.dp, MaterialTheme.colorScheme.outline),
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                androidx.compose.material3.ProvideTextStyle(MaterialTheme.typography.titleLarge) {
+                    title()
+                }
+                androidx.compose.material3.ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
+                    text()
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    dismissButton?.invoke()
+                    confirmButton()
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun LibroraDialogTextButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val dialogModifier = if (LocalEinkEnabled.current) {
-        modifier.heightIn(min = LibroraDimens.MinTapTarget)
+    if (LocalEinkEnabled.current) {
+        val disabledColor = Color(0xFF767676)
+        Surface(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = modifier.heightIn(min = LibroraDimens.MinTapTarget),
+            shape = MaterialTheme.shapes.small,
+            color = MaterialTheme.colorScheme.background,
+            contentColor = if (enabled) MaterialTheme.colorScheme.onBackground else disabledColor,
+            border = BorderStroke(1.dp, if (enabled) MaterialTheme.colorScheme.outline else disabledColor),
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+                content = content,
+            )
+        }
     } else {
-        modifier
+        TextButton(onClick = onClick, enabled = enabled, modifier = modifier, content = content)
     }
-    TextButton(onClick = onClick, modifier = dialogModifier, content = content)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -702,19 +785,25 @@ fun LibroraSwitch(
     enabled: Boolean = true,
 ) {
     if (LocalEinkEnabled.current) {
+        val disabledColor = Color(0xFF767676)
+        val containerColor = when {
+            !enabled -> MaterialTheme.colorScheme.background
+            checked -> MaterialTheme.colorScheme.primary
+            else -> MaterialTheme.colorScheme.background
+        }
+        val contentColor = when {
+            !enabled -> disabledColor
+            checked -> MaterialTheme.colorScheme.onPrimary
+            else -> MaterialTheme.colorScheme.onBackground
+        }
+        val borderColor = if (enabled) MaterialTheme.colorScheme.outline else disabledColor
         Surface(
+            onClick = { onCheckedChange(!checked) },
+            enabled = enabled,
             shape = MaterialTheme.shapes.small,
-            color = if (checked) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.background
-            },
-            contentColor = if (checked) {
-                MaterialTheme.colorScheme.onPrimary
-            } else {
-                MaterialTheme.colorScheme.onBackground
-            },
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            color = containerColor,
+            contentColor = contentColor,
+            border = BorderStroke(1.dp, borderColor),
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
             modifier = modifier.semantics { if (!enabled) disabled() },

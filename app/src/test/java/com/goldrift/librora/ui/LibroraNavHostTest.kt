@@ -1,5 +1,6 @@
 package com.goldrift.librora.ui
 
+import com.goldrift.librora.core.design.LibroraIcons
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -46,5 +47,11 @@ class LibroraNavHostTest {
         assertEquals(3, TOP_LEVEL_ROUTES.size)
         assertEquals(TOP_LEVEL_ROUTES.distinct(), TOP_LEVEL_ROUTES)
         assertEquals(LibroraRoutes.Home, TOP_LEVEL_ROUTES.first())
+    }
+
+    @Test
+    fun downloadsDestinationUsesDownloadIcon() {
+        val downloads = TOP_LEVEL_DESTINATIONS.first { it.route == LibroraRoutes.Downloads }
+        assertEquals(LibroraIcons.Download, downloads.icon)
     }
 }

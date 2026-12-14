@@ -1,11 +1,14 @@
 package com.goldrift.librora.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,12 +54,9 @@ internal data class TopLevelDestination(
     val icon: ImageVector,
 )
 
-// Home keeps its "home" route string as the start destination (Search tab).
-// No download icon exists in LibroraIcons yet, so Downloads reuses AutoStories
-// as a placeholder until the S8/S9 icon pass.
 internal val TOP_LEVEL_DESTINATIONS = listOf(
     TopLevelDestination(LibroraRoutes.Home, R.string.nav_search, LibroraIcons.Search),
-    TopLevelDestination(LibroraRoutes.Downloads, R.string.downloads_title, LibroraIcons.AutoStories),
+    TopLevelDestination(LibroraRoutes.Downloads, R.string.downloads_title, LibroraIcons.Download),
     TopLevelDestination(LibroraRoutes.Library, R.string.nav_library, LibroraIcons.LibraryBooks),
 )
 
@@ -88,23 +88,47 @@ fun LibroraNavHost(
     Scaffold(
         bottomBar = {
             if (showBottomBar(currentRoute)) {
-                NavigationBar(tonalElevation = if (einkEnabled) 0.dp else 3.dp) {
-                    TOP_LEVEL_DESTINATIONS.forEach { destination ->
-                        val selected = currentRoute == destination.route
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = {
-                                navController.navigate(destination.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
+                Column {
+                    if (einkEnabled) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.dp)
+                    }
+                    NavigationBar(
+                        containerColor = if (einkEnabled) {
+                            MaterialTheme.colorScheme.background
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainer
+                        },
+                        tonalElevation = if (einkEnabled) 0.dp else 3.dp,
+                    ) {
+                        val itemColors = if (einkEnabled) {
+                            NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+                                selectedTextColor = MaterialTheme.colorScheme.onBackground,
+                                indicatorColor = MaterialTheme.colorScheme.primary,
+                                unselectedIconColor = MaterialTheme.colorScheme.onBackground,
+                                unselectedTextColor = MaterialTheme.colorScheme.onBackground,
+                            )
+                        } else {
+                            NavigationBarItemDefaults.colors()
+                        }
+                        TOP_LEVEL_DESTINATIONS.forEach { destination ->
+                            val selected = currentRoute == destination.route
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = {
+                                    navController.navigate(destination.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
                                     }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = { Icon(destination.icon, contentDescription = null) },
-                            label = { Text(text = stringResource(destination.labelRes)) },
-                        )
+                                },
+                                icon = { Icon(destination.icon, contentDescription = null) },
+                                label = { Text(text = stringResource(destination.labelRes)) },
+                                colors = itemColors,
+                            )
+                        }
                     }
                 }
             }
@@ -140,12 +164,20 @@ fun LibroraNavHost(
                 )
             }
             composable(LibroraRoutes.Downloads) {
-                DownloadsRoute(viewModel = downloadsViewModel)
+                DownloadsRoute(
+                    viewModel = downloadsViewModel,
+                    onOpenSettings = {
+                        navController.navigate(LibroraRoutes.Settings) { launchSingleTop = true }
+                    },
+                )
             }
             composable(LibroraRoutes.Library) {
                 LibraryRoute(
                     viewModel = libraryViewModel,
                     onWorkClick = { navController.navigate(libraryWorkRoute(it)) },
+                    onOpenSettings = {
+                        navController.navigate(LibroraRoutes.Settings) { launchSingleTop = true }
+                    },
                 )
             }
             composable(

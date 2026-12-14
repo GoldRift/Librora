@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.goldrift.librora.R
 import com.goldrift.librora.core.database.Tag
+import com.goldrift.librora.core.design.LibroraAlertDialog
 import com.goldrift.librora.core.design.LibroraButton
 import com.goldrift.librora.core.design.LibroraDialogTextButton
 import com.goldrift.librora.core.design.LibroraDimens
@@ -105,7 +106,7 @@ internal fun LibraryDeleteAssetDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    LibroraAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.library_delete_asset_title)) },
         text = { Text(text = stringResource(R.string.library_delete_asset_body)) },
@@ -127,7 +128,7 @@ internal fun LibraryDeleteWorkDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    LibroraAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.library_delete_book_title)) },
         text = { Text(text = stringResource(R.string.library_delete_book_body)) },

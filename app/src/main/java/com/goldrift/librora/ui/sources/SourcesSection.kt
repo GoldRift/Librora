@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.goldrift.librora.R
+import com.goldrift.librora.core.design.LibroraAlertDialog
 import com.goldrift.librora.core.design.LibroraButton
 import com.goldrift.librora.core.design.LibroraDimens
 import com.goldrift.librora.core.design.LibroraDialogTextButton
@@ -116,7 +117,7 @@ fun SourcesSection(state: SourcesUiState, actions: SourcesActions, modifier: Mod
     }
 
     state.pendingConfirmation?.let { pending ->
-        AlertDialog(
+        LibroraAlertDialog(
             onDismissRequest = actions.onDismissPendingKey,
             title = { Text(stringResource(R.string.sources_confirm_key_title)) },
             text = {
@@ -138,7 +139,7 @@ fun SourcesSection(state: SourcesUiState, actions: SourcesActions, modifier: Mod
     val removeId = state.confirmRemoveSourceId
     if (removeId != null) {
         val name = state.sources.firstOrNull { it.manifest.id == removeId }?.manifest?.name ?: removeId.value
-        AlertDialog(
+        LibroraAlertDialog(
             onDismissRequest = actions.onCancelRemove,
             title = { Text(stringResource(R.string.sources_remove_confirm_title)) },
             text = { Text(stringResource(R.string.sources_remove_confirm_body, name)) },

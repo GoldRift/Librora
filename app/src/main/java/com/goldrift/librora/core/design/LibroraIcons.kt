@@ -375,6 +375,26 @@ object LibroraIcons {
         }
     }
 
+    val Download: ImageVector by lazy {
+        icon("Download") {
+            moveTo(5f, 20f)
+            horizontalLineTo(19f)
+            verticalLineTo(18f)
+            horizontalLineTo(5f)
+            verticalLineTo(20f)
+            close()
+            moveTo(19f, 9f)
+            horizontalLineTo(15f)
+            verticalLineTo(3f)
+            horizontalLineTo(9f)
+            verticalLineTo(9f)
+            horizontalLineTo(5f)
+            lineTo(12f, 16f)
+            lineTo(19f, 9f)
+            close()
+        }
+    }
+
     private fun icon(name: String, block: PathBuilder.() -> Unit): ImageVector =
         ImageVector.Builder(
             name = name,

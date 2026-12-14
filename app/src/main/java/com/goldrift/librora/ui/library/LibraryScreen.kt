@@ -56,6 +56,7 @@ import com.goldrift.librora.core.design.LibroraDimens
 import com.goldrift.librora.core.design.LibroraIcons
 import com.goldrift.librora.core.design.LibroraOutlinedButton
 import com.goldrift.librora.core.design.LibroraShapes
+import com.goldrift.librora.core.design.LibroraTopBarIconButton
 import com.goldrift.librora.core.design.LocalEinkEnabled
 import com.goldrift.librora.core.model.MediaType
 
@@ -88,6 +89,7 @@ internal fun libraryEmptyKind(state: LibraryViewModelState): LibraryEmptyKind {
 fun LibraryRoute(
     viewModel: LibraryViewModel,
     onWorkClick: (String) -> Unit,
+    onOpenSettings: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -110,6 +112,7 @@ fun LibraryRoute(
         onImportFromFolder = viewModel::importFromFolder,
         onDismissImportReport = viewModel::dismissImportReport,
         onWorkClick = onWorkClick,
+        onOpenSettings = onOpenSettings,
         modifier = modifier,
     )
 }
@@ -129,6 +132,7 @@ fun LibraryScreen(
     onImportFromFolder: () -> Unit,
     onDismissImportReport: () -> Unit,
     onWorkClick: (String) -> Unit,
+    onOpenSettings: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val eink = LocalEinkEnabled.current
@@ -146,6 +150,7 @@ fun LibraryScreen(
             onImportFromFolder = onImportFromFolder,
             onDismissImportReport = onDismissImportReport,
             onWorkClick = onWorkClick,
+            onOpenSettings = onOpenSettings,
             modifier = modifier,
         )
         return
@@ -166,6 +171,15 @@ fun LibraryScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                },
+                actions = {
+                    if (onOpenSettings != null) {
+                        LibroraTopBarIconButton(
+                            icon = LibroraIcons.Settings,
+                            contentDescription = stringResource(R.string.search_open_settings),
+                            onClick = onOpenSettings,
+                        )
+                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,
@@ -217,6 +231,7 @@ private fun EinkLibraryLayout(
     onImportFromFolder: () -> Unit,
     onDismissImportReport: () -> Unit,
     onWorkClick: (String) -> Unit,
+    onOpenSettings: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -231,11 +246,25 @@ private fun EinkLibraryLayout(
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing),
         ) {
-            Text(
-                text = stringResource(R.string.library_title),
-                style = MaterialTheme.typography.headlineMedium,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.library_title),
+                    style = MaterialTheme.typography.headlineMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                if (onOpenSettings != null) {
+                    LibroraTopBarIconButton(
+                        icon = LibroraIcons.Settings,
+                        contentDescription = stringResource(R.string.search_open_settings),
+                        onClick = onOpenSettings,
+                    )
+                }
+            }
             HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.dp)
             LibraryLazyContent(
                 state = state,

@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.goldrift.librora.BuildConfig
 import com.goldrift.librora.R
+import com.goldrift.librora.core.design.LibroraAlertDialog
 import com.goldrift.librora.core.design.LibroraBadgeShape
 import com.goldrift.librora.core.design.LibroraDialogTextButton
 import com.goldrift.librora.core.design.LibroraDimens
@@ -530,7 +531,7 @@ fun SettingsScreen(
     }
 
     if (showClearKey) {
-        AlertDialog(
+        LibroraAlertDialog(
             onDismissRequest = { showClearKey = false },
             title = { Text(text = stringResource(R.string.settings_torbox_clear_title)) },
             text = { Text(text = stringResource(R.string.settings_torbox_clear_body)) },
@@ -549,7 +550,7 @@ fun SettingsScreen(
     }
 
     if (importConfirmVisible) {
-        AlertDialog(
+        LibroraAlertDialog(
             onDismissRequest = onCancelImport,
             title = { Text(text = stringResource(R.string.settings_backup_import_confirm_title)) },
             text = { Text(text = stringResource(R.string.settings_backup_import_confirm_body)) },
@@ -567,7 +568,7 @@ fun SettingsScreen(
     }
 
     if (showSources) {
-        AlertDialog(
+        LibroraAlertDialog(
             onDismissRequest = { showSources = false },
             title = { Text(text = stringResource(R.string.settings_sources_row)) },
             text = { Text(text = stringResource(R.string.settings_sources_body)) },
@@ -580,7 +581,7 @@ fun SettingsScreen(
     }
 
     if (showLicenses) {
-        AlertDialog(
+        LibroraAlertDialog(
             onDismissRequest = { showLicenses = false },
             title = { Text(text = stringResource(R.string.settings_licenses_title)) },
             text = {
@@ -619,7 +620,7 @@ private fun SettingsUpdateDialog(
     } else {
         0
     }
-    AlertDialog(
+    LibroraAlertDialog(
         onDismissRequest = onCloseUpdateDialog,
         title = { Text(text = stringResource(R.string.settings_updates_dialog_title, pending.version)) },
         text = {

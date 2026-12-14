@@ -49,10 +49,13 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.goldrift.librora.R
+import com.goldrift.librora.core.design.LibroraAlertDialog
 import com.goldrift.librora.core.design.LibroraDialogTextButton
 import com.goldrift.librora.core.design.LibroraDimens
+import com.goldrift.librora.core.design.LibroraIcons
 import com.goldrift.librora.core.design.LibroraOutlinedButton
 import com.goldrift.librora.core.design.LibroraSectionHeader
+import com.goldrift.librora.core.design.LibroraTopBarIconButton
 import com.goldrift.librora.core.design.LocalEinkEnabled
 import com.goldrift.librora.core.model.DownloadState
 import com.goldrift.librora.ui.eink.LibroraProgress
@@ -60,6 +63,7 @@ import com.goldrift.librora.ui.eink.LibroraProgress
 @Composable
 fun DownloadsRoute(
     viewModel: DownloadsViewModel,
+    onOpenSettings: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -92,6 +96,7 @@ fun DownloadsRoute(
         onChooseFile = { row -> viewModel.openPicker(row.jobId, row.title) },
         onPickFolder = pickFolder,
         onDismissFolderMessage = viewModel::dismissFolderMessage,
+        onOpenSettings = onOpenSettings,
         modifier = modifier,
     )
 
@@ -127,7 +132,7 @@ internal fun DownloadsCancelDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    LibroraAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = DOWNLOADS_CANCEL_TITLE) },
         text = { Text(text = downloadsCancelBody(row.title)) },
@@ -173,6 +178,7 @@ fun DownloadsScreen(
     onChooseFile: (DownloadRow) -> Unit,
     onPickFolder: () -> Unit,
     onDismissFolderMessage: () -> Unit,
+    onOpenSettings: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val eink = LocalEinkEnabled.current
@@ -187,6 +193,7 @@ fun DownloadsScreen(
             onChooseFile = onChooseFile,
             onPickFolder = onPickFolder,
             onDismissFolderMessage = onDismissFolderMessage,
+            onOpenSettings = onOpenSettings,
             modifier = modifier,
         )
         return
@@ -207,6 +214,15 @@ fun DownloadsScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                },
+                actions = {
+                    if (onOpenSettings != null) {
+                        LibroraTopBarIconButton(
+                            icon = LibroraIcons.Settings,
+                            contentDescription = stringResource(R.string.search_open_settings),
+                            onClick = onOpenSettings,
+                        )
+                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,
@@ -252,6 +268,7 @@ private fun EinkDownloadsLayout(
     onChooseFile: (DownloadRow) -> Unit,
     onPickFolder: () -> Unit,
     onDismissFolderMessage: () -> Unit,
+    onOpenSettings: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -266,11 +283,25 @@ private fun EinkDownloadsLayout(
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing),
         ) {
-            Text(
-                text = stringResource(R.string.downloads_title),
-                style = MaterialTheme.typography.headlineMedium,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.downloads_title),
+                    style = MaterialTheme.typography.headlineMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                if (onOpenSettings != null) {
+                    LibroraTopBarIconButton(
+                        icon = LibroraIcons.Settings,
+                        contentDescription = stringResource(R.string.search_open_settings),
+                        onClick = onOpenSettings,
+                    )
+                }
+            }
             HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.dp)
             DownloadsLazyContent(
                 state = state,
