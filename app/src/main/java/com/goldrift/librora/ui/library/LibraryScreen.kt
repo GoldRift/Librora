@@ -8,6 +8,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -59,6 +61,7 @@ import com.goldrift.librora.core.design.LibroraShapes
 import com.goldrift.librora.core.design.LibroraTopBarIconButton
 import com.goldrift.librora.core.design.LocalEinkEnabled
 import com.goldrift.librora.core.model.MediaType
+import com.goldrift.librora.ui.cover.LibroraCoverImage
 
 internal val SUPPORTED_IMPORT_MIME_TYPES = arrayOf(
     "application/epub+zip",
@@ -287,6 +290,7 @@ private fun EinkLibraryLayout(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LibraryLazyContent(
     state: LibraryViewModelState,
@@ -375,19 +379,36 @@ private fun LibraryLazyContent(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    LibrarySort.entries.forEach { sort ->
-                        LibraryChoiceChip(
-                            text = stringResource(sortLabelRes(sort)),
-                            selected = state.sort == sort,
-                            onClick = { onSortChange(sort) },
-                            eink = eink,
-                        )
+                if (eink) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        LibrarySort.entries.forEach { sort ->
+                            LibraryChoiceChip(
+                                text = stringResource(sortLabelRes(sort)),
+                                selected = state.sort == sort,
+                                onClick = { onSortChange(sort) },
+                                eink = true,
+                            )
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        LibrarySort.entries.forEach { sort ->
+                            LibraryChoiceChip(
+                                text = stringResource(sortLabelRes(sort)),
+                                selected = state.sort == sort,
+                                onClick = { onSortChange(sort) },
+                                eink = false,
+                            )
+                        }
                     }
                 }
             }
@@ -484,7 +505,12 @@ private fun LibraryLazyContent(
         }
 
         items(items = state.rows, key = { it.workId }) { row ->
-            LibraryRowItem(row = row, eink = eink, onClick = { onWorkClick(row.workId) })
+            LibraryRowItem(
+                row = row,
+                eink = eink,
+                einkGrayscaleCovers = state.einkGrayscaleCovers,
+                onClick = { onWorkClick(row.workId) },
+            )
         }
     }
 }
@@ -763,6 +789,7 @@ private fun LibraryImportReportBlock(
 private fun LibraryRowItem(
     row: LibraryRow,
     eink: Boolean,
+    einkGrayscaleCovers: Boolean,
     onClick: () -> Unit,
 ) {
     val imported = stringResource(R.string.library_imported)
@@ -788,10 +815,22 @@ private fun LibraryRowItem(
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
-        Column(
+        Row(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.Top,
         ) {
+            LibroraCoverImage(
+                coverUrl = row.coverUrl,
+                storedUri = null,
+                mediaType = row.mediaType,
+                einkGrayscaleCovers = einkGrayscaleCovers,
+                modifier = Modifier.size(48.dp),
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
             Text(
                 text = row.title,
                 style = MaterialTheme.typography.titleMedium,
@@ -838,6 +877,7 @@ private fun LibraryRowItem(
                         eink = eink,
                     )
                 }
+            }
             }
         }
     }

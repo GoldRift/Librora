@@ -184,6 +184,7 @@ class LibraryViewModel @Inject constructor(
             .mapNotNull { tagsById[it.tagId] }
             .sortedWith(compareBy<Tag> { it.name.lowercase() }.thenBy { it.id })
         val sourcesByAsset = d.sources.groupBy { it.assetId }
+        val jobsByAsset = d.jobs.groupBy { it.assetId }
         val openOrFailedAssetIds = d.jobs
             .filter { it.state in OPEN_JOB_STATES || it.state == DownloadState.FAILED }
             .map { it.assetId }
@@ -201,7 +202,7 @@ class LibraryViewModel @Inject constructor(
         LibraryDetailUiState.Ready(LibraryWorkDetail(
             workId = work.id,
             title = work.title,
-            author = work.author,
+            author = normalizeDisplayAuthor(work.author),
             narrator = work.narrator,
             description = work.description,
             language = work.language,
@@ -213,12 +214,13 @@ class LibraryViewModel @Inject constructor(
             assets = workAssets.map { asset ->
                 val sources = sourcesByAsset[asset.id].orEmpty()
                     .sortedWith(compareByDescending<AssetSource> { it.isPrimary }.thenBy { it.firstSeenAt }.thenBy { it.id })
+                val effectiveState = effectiveAssetLocalState(asset, jobsByAsset[asset.id].orEmpty())
                 LibraryAssetDetail(
                     assetId = asset.id,
                     format = asset.format,
                     mediaType = asset.mediaType,
-                    localState = asset.localState,
-                    statusText = libraryAssetStatusText(asset.localState),
+                    localState = effectiveState,
+                    statusText = libraryAssetStatusText(effectiveState),
                     sizeBytes = asset.sizeBytes,
                     sourceLabels = sources.map { labelProvider.nameFor(it.sourceId) ?: it.sourceId.value },
                     canOpenShare = canOpenShareByAsset[asset.id] == true,

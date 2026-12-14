@@ -73,6 +73,19 @@ class LibraryUiStateTest {
         )
 
     @Test
+    fun failedJobReconcilesQueuedAssetStateAndNormalizesAuthorTrailingComma() {
+        val works = listOf(work("w1", "Project Hail Mary", author = "Andy Weir, "))
+        val assets = listOf(asset("a1", "w1", localState = LocalState.QUEUED))
+        val jobs = listOf(job("j1", "a1", DownloadState.FAILED))
+
+        val state = buildLibraryUiState(works, assets, emptyList(), emptyList(), jobs)
+
+        val row = state.rows.single()
+        assertEquals("Andy Weir", row.author)
+        assertEquals(LocalState.FAILED, row.assets.single().localState)
+    }
+
+    @Test
     fun joinOneRowPerWorkWithAssetSummariesImportedTagsAndOpenJobs() {
         val works = listOf(
             work("w-import", "Imported Book", metadataSource = "IMPORT"),

@@ -108,6 +108,19 @@ class DownloadsUiStateTest {
     }
 
     @Test
+    fun failedDownloadHidesPercentAndFormatsOversizedExpectedSize() {
+        val failed = row(
+            state = DownloadState.FAILED,
+            progress = 1f,
+            bytesDownloaded = 9L * 1_048_576L,
+            bytesTotal = 2L * 1_048_576L,
+        )
+        assertNull(downloadPercent(failed))
+        assertNull(einkPercent(failed))
+        assertEquals("9 MB (expected 2 MB)", downloadSizeText(failed))
+    }
+
+    @Test
     fun einkPercentDedupsWithinSameWholePercent() {
         assertEquals(42, einkPercent(row(progress = 0.421f)))
         assertEquals(42, einkPercent(row(progress = 0.429f)))

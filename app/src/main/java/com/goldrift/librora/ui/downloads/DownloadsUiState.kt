@@ -85,6 +85,7 @@ internal fun downloadControls(row: DownloadRow): Set<DownloadControl> = when {
 }
 
 internal fun downloadPercent(row: DownloadRow): Int? {
+    if (row.state == DownloadState.FAILED || row.state == DownloadState.CANCELLED) return null
     row.progress?.let { fraction ->
         // Floor to the whole-percent bucket so 42.1% and 42.9% both read 42; epsilon fixes float error at exact percents.
         return ((fraction.coerceIn(0f, 1f) * 100f) + 0.001f).toInt().coerceIn(0, 100)
@@ -108,6 +109,8 @@ internal fun downloadSizeText(row: DownloadRow): String {
     val total = row.bytesTotal ?: row.assetSizeBytes
     val downloaded = row.bytesDownloaded
     return when {
+        row.state == DownloadState.FAILED && total != null && downloaded != null && downloaded > total ->
+            "${formatDownloadSize(downloaded)} (expected ${formatDownloadSize(total)})"
         total != null -> "${formatDownloadSize(downloaded ?: 0L)} of ${formatDownloadSize(total)}"
         downloaded != null -> formatDownloadSize(downloaded)
         else -> ""
@@ -115,6 +118,7 @@ internal fun downloadSizeText(row: DownloadRow): String {
 }
 
 internal fun downloadProgressText(row: DownloadRow): String {
+    if (row.state == DownloadState.FAILED || row.state == DownloadState.CANCELLED) return ""
     val percent = downloadPercent(row)
     if (percent != null) return "$percent%"
     val downloaded = row.bytesDownloaded ?: return ""

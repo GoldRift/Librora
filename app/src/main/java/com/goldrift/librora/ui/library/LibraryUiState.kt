@@ -33,6 +33,8 @@ data class LibraryRow(
     val tagNames: List<String>,
     val imported: Boolean,
     val assets: List<LibraryAssetSummary>,
+    val coverUrl: String? = null,
+    val mediaType: MediaType = MediaType.EBOOK,
 )
 
 data class LibraryUiState(
@@ -105,6 +107,34 @@ data class LibraryWorkDetail(
     val storedCoverUri: String? = null,
 )
 
+internal fun normalizeDisplayAuthor(author: String?): String? =
+    author?.trim()?.trimEnd(',', ';')?.trim()?.takeIf { it.isNotEmpty() }
+
+internal fun effectiveAssetLocalState(asset: Asset, jobsForAsset: List<DownloadJob>): LocalState {
+    if (asset.localState == LocalState.READY || asset.localState == LocalState.MISSING) {
+        return asset.localState
+    }
+    val latestJob = jobsForAsset.maxWithOrNull(
+        compareBy<DownloadJob> { it.updatedAt }.thenBy { it.createdAt }.thenBy { it.id },
+    ) ?: return asset.localState
+    return when (latestJob.state) {
+        DownloadState.FAILED -> LocalState.FAILED
+        DownloadState.RESOLVING,
+        DownloadState.TORBOX_CREATING,
+        DownloadState.TORBOX_DOWNLOADING,
+        DownloadState.DEVICE_DOWNLOADING,
+        DownloadState.VERIFYING,
+        -> LocalState.DOWNLOADING
+        DownloadState.QUEUED,
+        DownloadState.READY,
+        DownloadState.PAUSED,
+        -> LocalState.QUEUED
+        DownloadState.COMPLETE,
+        DownloadState.CANCELLED,
+        -> asset.localState
+    }
+}
+
 internal fun libraryAssetStatusText(state: LocalState): String = when (state) {
     LocalState.REMOTE -> "Not downloaded"
     LocalState.QUEUED -> "Queued"
@@ -144,6 +174,7 @@ internal fun buildLibraryUiState(
             .map { it.name }
     }
     val workIdsByTag = workTags.groupBy { it.tagId }.mapValues { (_, links) -> links.map { it.workId }.toSet() }
+    val jobsByAsset = jobs.groupBy { it.assetId }
     val openAssetIds = jobs.filter { it.state in OPEN_JOB_STATES }.map { it.assetId }.toSet()
     val trimmedQuery = query.trim().lowercase()
 
@@ -180,24 +211,27 @@ internal fun buildLibraryUiState(
         .filter { matches(it, assetsByWork.getValue(it.id)) }
         .sortedWith(comparator)
         .map { work ->
+            val workAssets = assetsByWork.getValue(work.id)
             LibraryRow(
                 workId = work.id,
                 title = work.title,
-                author = work.author,
+                author = normalizeDisplayAuthor(work.author),
                 narrator = work.narrator,
                 year = work.year,
                 tagNames = tagNamesByWork[work.id] ?: emptyList(),
                 imported = work.metadataSource == "IMPORT",
-                assets = assetsByWork.getValue(work.id).map { asset ->
+                assets = workAssets.map { asset ->
                     LibraryAssetSummary(
                         assetId = asset.id,
                         format = asset.format,
-                        localState = asset.localState,
+                        localState = effectiveAssetLocalState(asset, jobsByAsset[asset.id].orEmpty()),
                         sizeBytes = asset.sizeBytes,
                         hasUri = !asset.localUri.isNullOrBlank(),
                         hasOpenJob = asset.id in openAssetIds,
                     )
                 },
+                coverUrl = work.coverUrl,
+                mediaType = workAssets.firstOrNull()?.mediaType ?: MediaType.EBOOK,
             )
         }
 
