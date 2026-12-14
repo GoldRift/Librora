@@ -28,6 +28,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -40,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -208,10 +210,17 @@ fun SettingsScreen(
     var showSources by remember { mutableStateOf(false) }
     var showLicenses by remember { mutableStateOf(false) }
     var cacheCleared by remember { mutableStateOf(false) }
+    var finishedCleared by remember { mutableStateOf(false) }
     LaunchedEffect(cacheCleared) {
         if (cacheCleared) {
             delay(3_000)
             cacheCleared = false
+        }
+    }
+    LaunchedEffect(finishedCleared) {
+        if (finishedCleared) {
+            delay(3_000)
+            finishedCleared = false
         }
     }
 
@@ -247,14 +256,11 @@ fun SettingsScreen(
 
         // Downloads
         LibroraSectionHeader(title = stringResource(R.string.settings_downloads_section))
-        LibroraSegmentedGroup {
-            LibroraSegmentedRow(
-                index = 0,
-                count = 1,
-                headline = stringResource(R.string.settings_download_concurrency_label),
-            )
-        }
-        Spacer(Modifier.height(12.dp))
+        Text(
+            text = stringResource(R.string.settings_download_concurrency_label),
+            style = MaterialTheme.typography.labelLarge,
+        )
+        Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(1, 2, 3).forEach { value ->
                 SettingsChoiceChip(
@@ -269,7 +275,7 @@ fun SettingsScreen(
         LibroraSegmentedGroup {
             SettingsSwitchRow(
                 index = 0,
-                count = 3,
+                count = 2,
                 headline = stringResource(R.string.settings_download_wifi_only_label),
                 supporting = stringResource(R.string.settings_download_wifi_only_description),
                 checked = state.downloadWifiOnly,
@@ -278,19 +284,13 @@ fun SettingsScreen(
             )
             LibroraSegmentedRow(
                 index = 1,
-                count = 3,
+                count = 2,
                 headline = stringResource(R.string.settings_download_folder_label),
                 supporting = stringResource(
                     if (state.folderAccessible) R.string.settings_download_folder_accessible
                     else if (state.downloadFolderUri != null) R.string.settings_download_folder_not_accessible
                     else R.string.settings_download_folder_not_chosen,
                 ),
-            )
-            LibroraSegmentedRow(
-                index = 2,
-                count = 3,
-                headline = stringResource(R.string.downloads_clear_finished),
-                onClick = onClearCompleted,
             )
         }
         Spacer(Modifier.height(12.dp))
@@ -307,6 +307,19 @@ fun SettingsScreen(
                 text = stringResource(R.string.settings_download_folder_refused),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        LibroraSegmentedGroup {
+            LibroraSegmentedRow(
+                index = 0,
+                count = 1,
+                headline = stringResource(R.string.downloads_clear_finished),
+                supporting = if (finishedCleared) stringResource(R.string.settings_clear_finished_cleared) else null,
+                onClick = {
+                    onClearCompleted()
+                    finishedCleared = true
+                },
             )
         }
 
@@ -345,7 +358,7 @@ fun SettingsScreen(
             onClick = onExportBackup,
         )
         Spacer(Modifier.height(12.dp))
-        SettingsActionButton(
+        SettingsOutlinedActionButton(
             text = stringResource(if (state.backupImporting) R.string.settings_backup_importing else R.string.settings_backup_import),
             enabled = !backupBusy,
             onClick = onImportBackup,
@@ -428,8 +441,9 @@ fun SettingsScreen(
                 headline = stringResource(R.string.settings_eink_grayscale_covers_label),
                 supporting = stringResource(R.string.settings_eink_grayscale_covers_description),
                 checked = state.einkGrayscaleCovers,
-                enabled = true,
+                enabled = state.einkEnabled,
                 onCheckedChange = onEinkGrayscaleCoversChange,
+                switchModifier = Modifier.testTag("settings_eink_grayscale_covers_switch"),
             )
         }
         Spacer(Modifier.height(16.dp))
@@ -628,7 +642,6 @@ private fun SettingsUpdateDialog(
                 Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(text = stringResource(R.string.settings_updates_dialog_title, pending.version))
                 Text(text = stringResource(R.string.settings_updates_dialog_size, formatUpdateSize(pending.apkSize)))
                 if (pending.notes.isNotBlank()) {
                     Text(text = pending.notes)
@@ -662,7 +675,7 @@ private fun SettingsUpdateDialog(
                     Text(text = stringResource(R.string.settings_updates_open_install_settings))
                 }
             } else {
-                TextButton(onClick = onDownloadUpdate, enabled = !state.updateDownloading) {
+                LibroraDialogTextButton(onClick = onDownloadUpdate, enabled = !state.updateDownloading) {
                     Text(text = stringResource(R.string.settings_updates_download_install))
                 }
             }
@@ -763,15 +776,45 @@ internal fun TorBoxKeyEntry(
 }
 
 @Composable
-private fun SettingsActionButton(text: String, enabled: Boolean, onClick: () -> Unit) {
+private fun SettingsOutlinedActionButton(text: String, enabled: Boolean, onClick: () -> Unit) {
     if (LocalEinkEnabled.current) {
+        val disabledColor = Color(0xFF767676)
         Surface(
             onClick = onClick,
             enabled = enabled,
             modifier = Modifier.fillMaxWidth().heightIn(min = LibroraDimens.MinTapTarget),
             shape = MaterialTheme.shapes.small,
-            color = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
+            color = MaterialTheme.colorScheme.background,
+            contentColor = if (enabled) MaterialTheme.colorScheme.onBackground else disabledColor,
+            border = BorderStroke(1.dp, if (enabled) MaterialTheme.colorScheme.outline else disabledColor),
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+        ) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), contentAlignment = Alignment.Center) {
+                Text(text = text, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    } else {
+        OutlinedButton(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth().heightIn(min = LibroraDimens.MinTapTarget),
+        ) { Text(text = text) }
+    }
+}
+
+@Composable
+private fun SettingsActionButton(text: String, enabled: Boolean, onClick: () -> Unit) {
+    if (LocalEinkEnabled.current) {
+        val disabledColor = Color(0xFF767676)
+        Surface(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth().heightIn(min = LibroraDimens.MinTapTarget),
+            shape = MaterialTheme.shapes.small,
+            color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.background,
+            contentColor = if (enabled) MaterialTheme.colorScheme.onPrimary else disabledColor,
+            border = if (enabled) null else BorderStroke(1.dp, disabledColor),
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
         ) {
@@ -824,6 +867,18 @@ private fun SettingsChoiceChip(
     onClick: () -> Unit,
 ) {
     if (LocalEinkEnabled.current) {
+        val disabledColor = Color(0xFF767676)
+        val containerColor = when {
+            !enabled -> MaterialTheme.colorScheme.background
+            selected -> MaterialTheme.colorScheme.primary
+            else -> MaterialTheme.colorScheme.background
+        }
+        val contentColor = when {
+            !enabled -> disabledColor
+            selected -> MaterialTheme.colorScheme.onPrimary
+            else -> MaterialTheme.colorScheme.onBackground
+        }
+        val borderColor = if (enabled) MaterialTheme.colorScheme.outline else disabledColor
         Surface(
             onClick = onClick,
             enabled = enabled,
@@ -834,9 +889,9 @@ private fun SettingsChoiceChip(
                     this.selected = selected
                 },
             shape = MaterialTheme.shapes.small,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.background,
-            contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onBackground,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            color = containerColor,
+            contentColor = contentColor,
+            border = BorderStroke(1.dp, borderColor),
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
         ) {

@@ -101,6 +101,7 @@
     <string name="settings_dynamic_color_description">Use colors from your wallpaper. Turn this off to use the default Librora colors.</string>
     <string name="settings_clear_search_cache_label">Clear search cache</string>
     <string name="settings_clear_search_cache_cleared">Search cache cleared.</string>
+    <string name="settings_clear_finished_cleared">Finished downloads cleared.</string>
     <string name="settings_version_label">Version</string>
     <string name="settings_sources_row">Sources and credits</string>
     <string name="settings_sources_body">LibGen, Z-Library, and AudiobookBay are third-party sources. Librora is not affiliated with them. Librora does not host or serve content from any source.</string>
@@ -115,6 +116,10 @@
     <string name="sources_origin_seed">Built in</string>
     <string name="sources_version_api">Version %1$s · API %2$d</string>
     <string name="sources_health">Health: %1$s</string>
+    <string name="sources_health_unknown">Not checked yet</string>
+    <string name="sources_health_healthy">Healthy</string>
+    <string name="sources_health_degraded">Degraded</string>
+    <string name="sources_health_blocked">Blocked</string>
     <string name="sources_enabled">Enabled</string>
     <string name="sources_remotely_disabled">This source was disabled by its repository and cannot be enabled.</string>
     <string name="sources_rollback">Roll back</string>

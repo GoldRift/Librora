@@ -1,5 +1,6 @@
 package com.goldrift.librora.ui.sources
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -10,10 +11,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,9 +36,11 @@ import com.goldrift.librora.core.design.LibroraSectionHeader
 import com.goldrift.librora.core.design.LibroraSegmentedGroup
 import com.goldrift.librora.core.design.LibroraSegmentedRow
 import com.goldrift.librora.core.design.LibroraSwitch
+import com.goldrift.librora.core.design.LocalEinkEnabled
 import com.goldrift.librora.core.model.SourceId
 import com.goldrift.librora.data.extensions.ExtensionOrigin
 import com.goldrift.librora.data.extensions.ExtensionSettingField
+import com.goldrift.librora.data.sources.SourceHealth
 
 data class SourcesActions(
     val onRepoUrlChange: (String) -> Unit = {},
@@ -58,7 +61,12 @@ data class SourcesActions(
 fun SourcesSection(state: SourcesUiState, actions: SourcesActions, modifier: Modifier = Modifier) {
     Column(modifier = modifier.fillMaxWidth()) {
         LibroraSectionHeader(title = stringResource(R.string.sources_section))
-        LibroraSectionHeader(title = stringResource(R.string.sources_repositories))
+        Text(
+            text = stringResource(R.string.sources_repositories),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = state.repoUrlDraft,
             onValueChange = actions.onRepoUrlChange,
@@ -105,7 +113,12 @@ fun SourcesSection(state: SourcesUiState, actions: SourcesActions, modifier: Mod
             Text(messageText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         }
         Spacer(Modifier.height(LibroraDimens.SectionSpacing))
-        LibroraSectionHeader(title = stringResource(R.string.sources_installed))
+        Text(
+            text = stringResource(R.string.sources_installed),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(10.dp))
         if (state.sources.isEmpty()) {
             Text(stringResource(R.string.sources_none_installed), style = MaterialTheme.typography.bodyMedium)
         } else {
@@ -160,27 +173,46 @@ fun SourcesSection(state: SourcesUiState, actions: SourcesActions, modifier: Mod
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SourceRowSection(row: SourceRow, actions: SourcesActions) {
+    val eink = LocalEinkEnabled.current
     val manifest = row.manifest
-    LibroraSegmentedGroup {
+    val healthLabel = when (SourceHealth.fromStorageValue(row.health)) {
+        SourceHealth.HEALTHY -> stringResource(R.string.sources_health_healthy)
+        SourceHealth.DEGRADED -> stringResource(R.string.sources_health_degraded)
+        SourceHealth.BLOCKED -> stringResource(R.string.sources_health_blocked)
+        SourceHealth.UNKNOWN -> stringResource(R.string.sources_health_unknown)
+    }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = if (eink) MaterialTheme.shapes.small else MaterialTheme.shapes.large,
+        color = if (eink) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = if (eink) BorderStroke(1.dp, MaterialTheme.colorScheme.outline) else null,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(manifest.name, style = MaterialTheme.typography.titleMedium)
-            Text(manifest.id.value, style = MaterialTheme.typography.bodyMedium)
             Text(
                 stringResource(
                     R.string.sources_version_api,
                     "${manifest.version.major}.${manifest.version.minor}.${manifest.version.patch}",
                     manifest.apiVersion,
                 ),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
                 when (val origin = row.origin) {
                     ExtensionOrigin.Seed -> stringResource(R.string.sources_origin_seed)
                     is ExtensionOrigin.Repository -> origin.url
                 },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                row.lastError ?: stringResource(R.string.sources_health, healthLabel),
                 style = MaterialTheme.typography.bodyMedium,
             )
-            Text(row.lastError ?: stringResource(R.string.sources_health, row.health), style = MaterialTheme.typography.bodyMedium)
             if (row.remotelyDisabled) {
                 Text(
                     stringResource(R.string.sources_remotely_disabled),
@@ -258,7 +290,9 @@ private fun SourceRowSection(row: SourceRow, actions: SourcesActions) {
             if (row.hasPreviousVersion) {
                 LibroraOutlinedButton(text = stringResource(R.string.sources_rollback), onClick = { actions.onRollback(manifest.id) })
             }
-            LibroraOutlinedButton(text = stringResource(R.string.sources_remove), onClick = { actions.onRequestRemove(manifest.id) })
+            if (row.origin !is ExtensionOrigin.Seed) {
+                LibroraOutlinedButton(text = stringResource(R.string.sources_remove), onClick = { actions.onRequestRemove(manifest.id) })
+            }
         }
     }
 }

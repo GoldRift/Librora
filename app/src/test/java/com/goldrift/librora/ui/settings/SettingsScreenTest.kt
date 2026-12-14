@@ -99,6 +99,13 @@ class SettingsScreenTest : ScreenshotCaptureTestBase() {
         setSettings(SettingsUiState(einkEnabled = false))
         composeRule.onNodeWithText("Dark").assertIsEnabled()
         composeRule.onNodeWithTag("settings_dynamic_color_switch").assertIsEnabled()
+        composeRule.onNodeWithTag("settings_eink_grayscale_covers_switch").assertIsNotEnabled()
+    }
+
+    @Test
+    fun grayscaleCoversEnabledInEink() {
+        setSettings(SettingsUiState(einkEnabled = true))
+        composeRule.onNodeWithTag("settings_eink_grayscale_covers_switch").assertIsEnabled()
     }
 
     @Test
@@ -239,8 +246,9 @@ class SettingsScreenTest : ScreenshotCaptureTestBase() {
     fun clearFinishedInvokesOnce() {
         var calls = 0
         setSettings(SettingsUiState(), onClearCompleted = { calls++ })
-        composeRule.onNodeWithText("Clear finished").performClick()
+        composeRule.onNodeWithText("Clear finished").performScrollTo().performClick()
         assertEquals(1, calls)
+        composeRule.onNodeWithText("Finished downloads cleared.").assertExists()
     }
 
 
