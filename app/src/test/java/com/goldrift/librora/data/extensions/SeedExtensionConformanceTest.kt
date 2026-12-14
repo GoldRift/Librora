@@ -368,6 +368,54 @@ class SeedExtensionConformanceTest {
     }
 
     @Test
+    fun multiFileEditionDetailAndResolveUseTheRequestedRow() = runBlocking {
+        val installed = installAllSeeds(store())[SourceId.LIBGEN]!!
+        val picked = "f5c3c30f2128df426e0608e2f0bfdfd3"
+        val editionUrl = "https://libgen.bz/edition.php?id=6414692"
+        val transport = FakeTransport { request ->
+            val url = request.url.toHttpUrlOrNull()
+            when {
+                url != null && url.host == "libgen.bz" && url.encodedPath == "/edition.php" ->
+                    response(request, body = fixture("libgen/edition_multi.html"))
+
+                url != null && url.host == "libgen.bz" && url.encodedPath == "/ads.php" &&
+                    url.queryParameter("md5") == picked ->
+                    response(
+                        request,
+                        body = "<html><body><a href=\"get.php?md5=$picked&key=TESTKEY\">GET</a></body></html>",
+                    )
+
+                else -> down(request)
+            }
+        }
+        val adapter = harness(installed, transport).adapter
+
+        val detailResult = adapter.detail(
+            SourceItem(
+                sourceId = SourceId.LIBGEN,
+                sourceRef = picked,
+                sourceUrl = editionUrl,
+                title = "Project Hail Mary",
+                mediaType = MediaType.EBOOK,
+                hashType = HashType.MD5,
+                hashValue = picked,
+            ),
+        )
+        assertTrue(detailResult is SourceResult.Success)
+        val detail = (detailResult as SourceResult.Success).items.single()
+        assertEquals(picked, detail.sourceRef)
+        assertEquals(9_585_296L, detail.sizeBytes)
+        assertEquals("EBOOK:MD5:$picked", detail.contentKey.value)
+
+        val resolved = adapter.resolveDownload(SourceResolutionTarget(picked, editionUrl))
+        assertTrue(resolved is SourceResult.Resolved)
+        val download = (resolved as SourceResult.Resolved).resolution as SourceResolution.Download
+        assertEquals("https://libgen.bz/get.php?md5=$picked&key=TESTKEY", download.url)
+        assertEquals(9_585_296L, download.sizeBytes)
+        Unit
+    }
+
+    @Test
     fun searchDetailAndAliasLiterals() = runBlocking {
         val installed = installAllSeeds(store())[SourceId.ABB]!!
 
