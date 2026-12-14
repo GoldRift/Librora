@@ -82,6 +82,7 @@
     <string name="settings_torbox_clear_confirm">Clear API key</string>
     <string name="settings_torbox_clear_cancel">Cancel</string>
     <string name="settings_download_concurrency_label">Simultaneous downloads</string>
+    <string name="settings_download_concurrency_description">Only one download from each source runs at a time. Downloads from different sources can run together, up to this limit. The rest wait in Downloads.</string>
     <string name="settings_download_wifi_only_label">Download only on Wi-Fi</string>
     <string name="settings_download_wifi_only_description">Turn this on to pause downloads on mobile data.</string>
     <string name="settings_download_folder_label">Download folder</string>

@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.goldrift.librora.core.database.Asset
+import com.goldrift.librora.core.database.AssetSource
 import com.goldrift.librora.core.database.DownloadJob
 import com.goldrift.librora.core.database.LibroraDatabase
 import com.goldrift.librora.core.database.Work
@@ -16,6 +17,7 @@ import com.goldrift.librora.core.model.DownloadKind
 import com.goldrift.librora.core.model.DownloadState
 import com.goldrift.librora.core.model.HashType
 import com.goldrift.librora.core.model.MediaType
+import com.goldrift.librora.core.model.SourceId
 import com.goldrift.librora.core.network.HttpRequest
 import com.goldrift.librora.data.settings.LibroraSettings
 import com.goldrift.librora.data.torbox.TorBoxJobManager
@@ -223,6 +225,32 @@ class DownloadServiceRunnerTest {
         drain.join()
 
         assertEquals(2, transport.requests.size)
+    }
+
+    @Test
+    fun twoJobsFromOneSourceOnDifferentHostsDoNotRunTogether() = runBlocking {
+        settings.setDownloadConcurrency(2)
+        seedDeviceJob(jobId = "job-a", hash = hash(1), host = A_HOST, sourceId = SourceId.LIBGEN)
+        seedDeviceJob(jobId = "job-b", hash = hash(2), host = B_HOST, sourceId = SourceId.LIBGEN)
+        val transport = ServiceTransport { streamResponse(status = 200) }
+        listOf(LINK_A, LINK_B).forEach { transport.hold(it) }
+        val runner = runner(transport) { job, _ -> requestFor(job) }
+        runner.attach(foreground)
+
+        val drain = launch { runner.handle(DownloadServiceAction.Start()) }
+        val first = withTimeout(5_000) { transport.arrivals.receive() }
+        assertEquals(LINK_A, first.url)
+        assertNull(withTimeoutOrNull(200) { transport.arrivals.receive() })
+
+        transport.release(LINK_A)
+        val second = withTimeout(5_000) { transport.arrivals.receive() }
+        assertEquals(LINK_B, second.url)
+        transport.release(LINK_B)
+        drain.join()
+
+        assertEquals(2, transport.requests.size)
+        assertEquals(DownloadState.COMPLETE, job("job-a").state)
+        assertEquals(DownloadState.COMPLETE, job("job-b").state)
     }
 
     @Test
@@ -729,6 +757,7 @@ class DownloadServiceRunnerTest {
         bytesDownloaded: Long? = null,
         bytesTotal: Long? = null,
         resumeByte: Long? = null,
+        sourceId: SourceId? = null,
     ): DownloadJob {
         val assetId = "asset-$jobId"
         database.workDao().insert(
@@ -753,6 +782,21 @@ class DownloadServiceRunnerTest {
                 updatedAt = NOW,
             ),
         )
+        if (sourceId != null) {
+            database.assetSourceDao().insert(
+                AssetSource(
+                    id = "source-$assetId",
+                    assetId = assetId,
+                    sourceId = sourceId,
+                    sourceRef = "ref-$jobId",
+                    hashType = HashType.MD5,
+                    firstSeenAt = NOW,
+                    lastSeenAt = NOW,
+                    hashValue = hash,
+                    isPrimary = true,
+                ),
+            )
+        }
         val job = DownloadJob(
             id = jobId,
             assetId = assetId,

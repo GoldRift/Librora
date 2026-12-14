@@ -1,5 +1,6 @@
 package com.goldrift.librora.data.download
 
+import com.goldrift.librora.core.model.SourceId
 import com.goldrift.librora.data.settings.SettingsDefaults
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -90,6 +91,26 @@ class DownloadConcurrencyPolicyTest {
     }
 
     @Test
+    fun oneSourceRunsOneDownloadEvenAcrossMirrorHosts() {
+        val running = slot(jobId = "a", contentKey = "EBOOK:MD5:1", host = "libgen.is", sourceId = SourceId.LIBGEN)
+
+        assertEquals(
+            DownloadRefusal.SOURCE_BUSY,
+            DownloadConcurrencyPolicy.refusalFor(
+                slot(jobId = "b", contentKey = "EBOOK:MD5:2", host = "libgen.bz", sourceId = SourceId.LIBGEN),
+                listOf(running),
+                limit = 3,
+            ),
+        )
+        assertNull(
+            DownloadConcurrencyPolicy.refusalFor(
+                slot(jobId = "b", contentKey = "EBOOK:MD5:2", host = "z-lib.sk", sourceId = SourceId.ZLIBRARY),
+                listOf(running),
+                limit = 3,
+            ),
+        )
+    }
+    @Test
     fun aJobThatAlreadyHoldsASlotIsNotCountedAgainstItself() {
         val running = slot(jobId = "a", contentKey = "EBOOK:MD5:1", host = "libgen.is")
 
@@ -105,6 +126,6 @@ class DownloadConcurrencyPolicyTest {
         assertNull(DownloadConcurrencyPolicy.hostOf("not a url"))
     }
 
-    private fun slot(jobId: String, contentKey: String, host: String?) =
-        DownloadSlot(jobId = jobId, contentKey = contentKey, host = host)
+    private fun slot(jobId: String, contentKey: String, host: String?, sourceId: SourceId? = null) =
+        DownloadSlot(jobId = jobId, contentKey = contentKey, host = host, sourceId = sourceId)
 }

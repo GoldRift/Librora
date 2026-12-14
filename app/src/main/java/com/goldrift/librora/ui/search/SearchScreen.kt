@@ -1397,7 +1397,9 @@ private fun noticeText(notice: SearchNotice): String = when (notice) {
 @Composable
 private fun refusalText(reason: DownloadRefusal): String = when (reason) {
     DownloadRefusal.DUPLICATE_CONTENT_KEY -> stringResource(R.string.search_notice_not_queued_duplicate)
-    DownloadRefusal.HOST_BUSY -> stringResource(R.string.search_notice_not_queued_host_busy)
+    DownloadRefusal.HOST_BUSY,
+    DownloadRefusal.SOURCE_BUSY,
+    -> stringResource(R.string.search_notice_not_queued_host_busy)
     DownloadRefusal.NO_SLOT -> stringResource(R.string.search_notice_not_queued_no_slot)
     DownloadRefusal.ASSET_NOT_FOUND,
     DownloadRefusal.JOB_NOT_FOUND,

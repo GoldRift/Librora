@@ -271,6 +271,7 @@ fun SettingsScreen(
                 index = 0,
                 count = 3,
                 label = stringResource(R.string.settings_download_concurrency_label),
+                supporting = stringResource(R.string.settings_download_concurrency_description),
                 options = listOf(1, 2, 3).map { it.toString() },
                 selectedIndex = listOf(1, 2, 3).indexOf(state.downloadConcurrency).coerceAtLeast(0),
                 enabled = true,
@@ -841,6 +842,7 @@ private fun SettingsChoiceGroupRow(
     index: Int,
     count: Int,
     label: String?,
+    supporting: String? = null,
     options: List<String>,
     selectedIndex: Int,
     enabled: Boolean,
@@ -863,6 +865,13 @@ private fun SettingsChoiceGroupRow(
                         text = label,
                         style = MaterialTheme.typography.titleMedium,
                         color = if (enabled) MaterialTheme.colorScheme.onBackground else Color(0xFF767676),
+                    )
+                }
+                if (supporting != null) {
+                    Text(
+                        text = supporting,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF767676),
                     )
                 }
                 if (wrapInEink) {
@@ -911,6 +920,14 @@ private fun SettingsChoiceGroupRow(
                     Text(
                         text = label,
                         style = MaterialTheme.typography.titleMediumEmphasized,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                }
+                if (supporting != null) {
+                    Text(
+                        text = supporting,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(10.dp))
                 }

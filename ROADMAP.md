@@ -1226,7 +1226,7 @@ HTTP path:
 
 Concurrency and retry:
 
-- Two device downloads at once; one per host.
+- The user's simultaneous-download limit (1 to 3); one per source and one per host.
 - Use the ResponseClassifier from 3.6. Challenge first, then Retry-After, then jittered backoff. A 403 or 404 is permanent only after the ChallengeDetector says it is not a challenge.
 - Signed links expire: Z-Library and WeLib re-resolve from the book page; TorBox requests a fresh link. Two refresh rounds maximum.
 - Single-flight per contentKey; no two jobs for the same asset.

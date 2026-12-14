@@ -44,6 +44,7 @@ class DownloadServiceRunner(
 ) {
     private val jobs = database.downloadJobDao()
     private val assets = database.assetDao()
+    private val sources = database.assetSourceDao()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** One drain at a time, so two start intents cannot both hand out the same slot. */
@@ -262,13 +263,14 @@ class DownloadServiceRunner(
             return
         }
         val snapshot = settings.snapshot.first()
-        // A TorBox link is resolved per run, so its host is only known now: the one-per-host rule
-        // is re-checked under the same lock that publishes the slot, and a job whose host is busy
-        // parks until the next start.
+        // A TorBox link is resolved per run, so its host is only known now: the one-per-source
+        // and one-per-host rules are re-checked under the same lock that publishes the slot, and
+        // a job whose source or host is busy parks until the next start.
         val slot = DownloadSlot(
             jobId = job.id,
             contentKey = contentKey,
             host = DownloadConcurrencyPolicy.hostOf(request.link),
+            sourceId = runs[job.id]?.slot?.sourceId,
         )
         val reserved = slotLock.withLock {
             val busy = DownloadConcurrencyPolicy.refusalFor(
@@ -347,8 +349,11 @@ class DownloadServiceRunner(
     private suspend fun slotOf(job: DownloadJob): DownloadSlot? {
         val asset = assets.getById(job.assetId) ?: return null
         // A signed link is never persisted, so the host comes from a slot the screen or a run holds.
-        val host = controller.activeSlots().firstOrNull { it.jobId == job.id }?.host
-        return DownloadSlot(job.id, asset.contentKey, host)
+        // The source is the asset's primary source row, the same one link resolution serves from.
+        val hint = controller.activeSlots().firstOrNull { it.jobId == job.id }
+        val sourceId = sources.getByAssetId(job.assetId).firstOrNull { it.isPrimary }?.sourceId
+            ?: hint?.sourceId
+        return DownloadSlot(job.id, asset.contentKey, hint?.host, sourceId)
     }
 
     private fun activeSlots(): List<DownloadSlot> = runs.values.map { it.slot }

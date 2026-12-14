@@ -28,6 +28,9 @@ enum class DownloadRefusal {
     /** The library already holds this content key, so a second job would write the same file. */
     DUPLICATE_CONTENT_KEY,
 
+    /** One download per source: the device is already taking a file from it. */
+    SOURCE_BUSY,
+
     /** One download per host: the device is already taking a file from it. */
     HOST_BUSY,
 
