@@ -967,6 +967,40 @@ Decisions from planning this phase:
   - `./gradlew :app:verifyRoborazziDebug`
   - `./gradlew :app:assembleDebug`
 
+- **Results (2026-12-13, recorded on `step-s13-3-device-matrix`):** No code changed in this step. Every device row and scenario below carries an explicit mark; emulator taps are recorded as scoped emulator evidence only and are never a pass for a row naming real hardware. Acceptance sub-boxes stay unticked for the orchestrator after merge.
+  - Device inventory checked on 2026-12-13: `adb devices` shows only `emulator-5554` (state `device`). Props: SDK 37, release 17, model `sdk_gphone64_x86_64`, fingerprint `google/sdk_gphone64_x86_64/emu64xa:17/CE2A.260420.019/15611780:userdebug/dev-keys`. Google Play Services is present on this image (`com.google.android.gms` and `com.android.vending` installed). AVDs present: `Medium_Phone_API_37.0`, `Television_720p`. System images installed: `android-36` (tv), `android-37.0` (`google_apis`, `google_apis_playstore`), `android-37.2` (`google_apis_playstore_ps16k`). No API 26 AVD or system image, and no Boox, Meebook, or physical phone attached.
+  - Device rows:
+
+    | Device row | Mark (2026-12-13) | Reason / prerequisite |
+    | --- | --- | --- |
+    | Boox on Android 11 | not run | No Boox attached; `adb devices` shows only `emulator-5554`. |
+    | Boox on Android 13 or 16 | not run | No Boox attached; the installed `android-36` tv and `android-37.x` images are not a Boox device and are not recorded as one. |
+    | Meebook | not run | No Meebook attached; `adb devices` shows only `emulator-5554`. |
+    | Normal phone | not run | No physical phone attached; `adb devices` shows only `emulator-5554`. |
+    | API 26 emulator | not run | No API 26 AVD or system image installed; none was downloaded or created in this step (creating one is a follow-up if wanted). |
+
+  - Scenarios (applicable per device; none was run on a listed device row, so each is not run, with the exact missing prerequisite):
+
+    | Scenario | Mark (2026-12-13) | Device | Reason / prerequisite |
+    | --- | --- | --- | --- |
+    | Launch with no Google Play Services | not run | none | Wrong image on the only attached device: `emulator-5554` is a `google_apis_playstore` image with `com.google.android.gms` present. No GMS-free device or emulator was available; never recorded as pass. |
+    | Airplane mode search and download failure, then retry | not run | none | No seeded download or live search was set up to fail and retry in airplane mode. |
+    | Slow network partial results arriving before the slowest source | not run | none | No throttled-network plus live-search setup was run. |
+    | Storage full | not run | none | No filled-storage setup (device or emulator storage exhaustion) was prepared. |
+    | Revoked SAF folder | not run | none | No seeded library folder/download was prepared to revoke mid-flow. |
+    | Expired TorBox link re-resolution | not run | none | No TorBox account/API key and no seeded torrent with an expired link. |
+    | Invalid TorBox key refused at save | not run | none | No TorBox account/key test was run against that save path in this step. |
+    | TorBox account at its active limit showing queued counts | not run | none | No TorBox account at its active limit was available. |
+    | AudiobookBay unreachable reporting a typed failure | not run | none | No network manipulation (host blocking / unreachable-host setup) plus live extension run was set up. |
+    | Browser only Z-Library mirror reporting blocked | not run | none | No browser-only Z-Library mirror was selected or exercised live. |
+    | dataSync quota or `onTimeout` path parking progress with Resume offered | not run | none | No long-running download or quota-exhaustion setup was run. |
+    | Notifications denied with Downloads controls working | not run | none | Needs a seeded download with notifications denied and control taps from Downloads; not set up on any device. |
+    | S9.3 e-ink tour (mode switches live, static percent text, grayscale cover, no ripple or animation) | not run | none | Full tour not exercised on any listed device and no e-ink hardware was attached. The API 37 emulator onboarding screenshot below shows the e-ink toggle and copy present; the toggle, percent text, cover, ripple, and animation checks were not run as a tour. |
+
+  - Taps actually run on 2026-12-13 (scoped emulator evidence only, API 37 `emulator-5554`, debug APK `app/build/outputs/apk/debug/app-debug.apk`): `adb uninstall` + `adb install` reported `Success`; `adb shell am start -W -n com.goldrift.librora/.MainActivity` reported `Status: ok`, `LaunchState: COLD`, `TotalTime: 1081`; a `uiautomator dump` and an `adb exec-out screencap` (screenshot inspected visually; both kept outside the repo, not committed) show the fresh-install onboarding screen. The legal notice reads verbatim: "Librora does not host or serve any content. It helps you find files on third-party sources and downloads them at your request. Those sources are not affiliated with Librora. You are responsible for what you download and for following the law where you live." This evidences only that the app installs, cold-launches, and shows that onboarding legal copy on this API 37 Play-store emulator image. It is not a pass for any hardware row above, and it does not evidence launch without Google Play Services (GMS is present on this image).
+  - Earlier owed manual taps, status on 2026-12-13: S12.3 force-stop mid-transfer (row parks to QUEUED with offset, `.part` state agrees, no service self-starts) and folder-revoked repeat (assets read MISSING, not FAILED): still not run; no seeded download was available to interrupt or revoke, and this step adds no new evidence for them beyond the S12.3 emulator Hilt/SUCCESS check already recorded there. S12.4 fresh-install legal read: partially covered, scoped to the emulator tap above (legal copy read on a fresh install on `emulator-5554` only; not a hardware pass). S12.4 notifications-denied downloads with Downloads controls working: still not run (same missing seeded download as the notifications scenario row).
+  - Failures observed: none. No scenario produced an observed failure to record; every unrun row above is not run for the named prerequisite, not passed.
+
 ## Phase 9 and later
 
 Contracts are expanded into the format above just before the phase starts. Until then this is a scope outline.
