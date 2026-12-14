@@ -63,6 +63,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -1108,57 +1109,36 @@ private fun ResultEntry(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.Top,
+            Column(
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                LibroraShapeBadge(
-                    icon = if (isAudiobook) LibroraIcons.Headphones else LibroraIcons.AutoStories,
-                    badgeShape = if (isAudiobook) LibroraBadgeShape.Sunny else LibroraBadgeShape.Clover,
-                    containerColor = if (isAudiobook) {
-                        MaterialTheme.colorScheme.tertiaryContainer
+                Text(
+                    text = primary.title,
+                    style = if (eink) {
+                        MaterialTheme.typography.titleMedium
                     } else {
-                        MaterialTheme.colorScheme.primaryContainer
+                        MaterialTheme.typography.titleMediumEmphasized
                     },
-                    contentColor = if (isAudiobook) {
-                        MaterialTheme.colorScheme.onTertiaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    },
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
+                if (!primary.author.isNullOrBlank()) {
                     Text(
-                        text = primary.title,
-                        style = if (eink) {
-                            MaterialTheme.typography.titleMedium
-                        } else {
-                            MaterialTheme.typography.titleMediumEmphasized
-                        },
-                        maxLines = 2,
+                        text = primary.author,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (!primary.author.isNullOrBlank()) {
-                        Text(
-                            text = primary.author,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (details.isNotEmpty()) {
-                        Text(
-                            text = details,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                }
+                if (details.isNotEmpty()) {
+                    Text(
+                        text = details,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
 
@@ -1174,7 +1154,11 @@ private fun ResultEntry(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ProvenanceBadge(text = sourceLabels.labelFor(primary.sourceId), eink = eink)
+                    ProvenanceBadge(
+                        text = sourceLabels.labelFor(primary.sourceId),
+                        eink = eink,
+                        icon = if (isAudiobook) LibroraIcons.Headphones else LibroraIcons.AutoStories,
+                    )
                     if (alsoOn.isNotEmpty()) {
                         Text(
                             text = stringResource(R.string.search_also_on),
@@ -1252,7 +1236,7 @@ private fun CompactAddButton(
 }
 
 @Composable
-private fun ProvenanceBadge(text: String, eink: Boolean) {
+private fun ProvenanceBadge(text: String, eink: Boolean, icon: ImageVector? = null) {
     Surface(
         shape = LibroraShapes.pill(eink),
         color = if (eink) {
@@ -1269,11 +1253,27 @@ private fun ProvenanceBadge(text: String, eink: Boolean) {
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium,
+        Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-        )
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelMedium,
+            )
+            if (icon != null) {
+                Text(
+                    text = "·",
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
     }
 }
 
