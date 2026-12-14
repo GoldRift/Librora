@@ -25,19 +25,21 @@ import com.goldrift.librora.core.design.LibroraIcons
 import com.goldrift.librora.core.design.LibroraShapeBadge
 import com.goldrift.librora.core.design.LocalEinkEnabled
 import com.goldrift.librora.core.model.MediaType
+import com.goldrift.librora.data.download.EmbeddedCover
 import java.net.URI
 
 sealed interface CoverPresentation {
-    data class Stored(val uri: String) : CoverPresentation
+    data class Embedded(val cover: EmbeddedCover) : CoverPresentation
 
     data class Remote(val url: String) : CoverPresentation
 
     data object Badge : CoverPresentation
 }
 
-fun coverPresentation(coverUrl: String?, storedUri: String?): CoverPresentation {
-    val stored = storedUri?.trim()?.takeIf { it.isNotBlank() }
-    if (stored != null) return CoverPresentation.Stored(stored)
+fun coverPresentation(coverUrl: String?, embeddedCover: EmbeddedCover?): CoverPresentation {
+    if (embeddedCover != null && embeddedCover.bytes.isNotEmpty()) {
+        return CoverPresentation.Embedded(embeddedCover)
+    }
 
     val url = coverUrl?.trim()?.takeIf { it.isNotBlank() } ?: return CoverPresentation.Badge
     val uri = try {
@@ -58,15 +60,15 @@ fun coverGrayscale(einkEnabled: Boolean, einkGrayscaleCovers: Boolean): Boolean 
 @Composable
 fun LibroraCoverImage(
     coverUrl: String?,
-    storedUri: String?,
+    embeddedCover: EmbeddedCover?,
     mediaType: MediaType,
     einkGrayscaleCovers: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val eink = LocalEinkEnabled.current
-    val presentation = coverPresentation(coverUrl, storedUri)
-    val model = when (presentation) {
-        is CoverPresentation.Stored -> presentation.uri
+    val presentation = coverPresentation(coverUrl, embeddedCover)
+    val model: Any? = when (presentation) {
+        is CoverPresentation.Embedded -> presentation.cover.bytes
         is CoverPresentation.Remote -> presentation.url
         CoverPresentation.Badge -> null
     }

@@ -41,6 +41,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -118,6 +119,7 @@ fun LibraryRoute(
         onDismissImportReport = viewModel::dismissImportReport,
         onWorkClick = onWorkClick,
         onOpenSettings = onOpenSettings,
+        onCoverVisible = viewModel::ensureCover,
         modifier = modifier,
     )
 }
@@ -138,6 +140,7 @@ fun LibraryScreen(
     onDismissImportReport: () -> Unit,
     onWorkClick: (String) -> Unit,
     onOpenSettings: (() -> Unit)? = null,
+    onCoverVisible: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val eink = LocalEinkEnabled.current
@@ -156,6 +159,7 @@ fun LibraryScreen(
             onDismissImportReport = onDismissImportReport,
             onWorkClick = onWorkClick,
             onOpenSettings = onOpenSettings,
+            onCoverVisible = onCoverVisible,
             modifier = modifier,
         )
         return
@@ -211,6 +215,7 @@ fun LibraryScreen(
             onImportFromFolder = onImportFromFolder,
             onDismissImportReport = onDismissImportReport,
             onWorkClick = onWorkClick,
+            onCoverVisible = onCoverVisible,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
@@ -237,6 +242,7 @@ private fun EinkLibraryLayout(
     onDismissImportReport: () -> Unit,
     onWorkClick: (String) -> Unit,
     onOpenSettings: (() -> Unit)? = null,
+    onCoverVisible: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -285,6 +291,7 @@ private fun EinkLibraryLayout(
                 onImportFromFolder = onImportFromFolder,
                 onDismissImportReport = onDismissImportReport,
                 onWorkClick = onWorkClick,
+                onCoverVisible = onCoverVisible,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
             )
@@ -308,6 +315,7 @@ private fun LibraryLazyContent(
     onImportFromFolder: () -> Unit,
     onDismissImportReport: () -> Unit,
     onWorkClick: (String) -> Unit,
+    onCoverVisible: (String) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(16.dp),
 ) {
@@ -512,6 +520,7 @@ private fun LibraryLazyContent(
                 eink = eink,
                 einkGrayscaleCovers = state.einkGrayscaleCovers,
                 onClick = { onWorkClick(row.workId) },
+                onCoverVisible = onCoverVisible,
             )
         }
     }
@@ -775,7 +784,9 @@ private fun LibraryRowItem(
     eink: Boolean,
     einkGrayscaleCovers: Boolean,
     onClick: () -> Unit,
+    onCoverVisible: (String) -> Unit,
 ) {
+    LaunchedEffect(row.workId) { onCoverVisible(row.workId) }
     val imported = stringResource(R.string.library_imported)
     val metaLine = listOfNotNull(
         row.year?.toString(),
@@ -806,7 +817,7 @@ private fun LibraryRowItem(
         ) {
             LibroraCoverImage(
                 coverUrl = row.coverUrl,
-                storedUri = null,
+                embeddedCover = row.embeddedCover,
                 mediaType = row.mediaType,
                 einkGrayscaleCovers = einkGrayscaleCovers,
                 modifier = Modifier.size(48.dp),

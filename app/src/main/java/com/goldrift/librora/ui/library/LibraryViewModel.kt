@@ -16,7 +16,8 @@ import com.goldrift.librora.core.model.LocalState
 import com.goldrift.librora.core.model.MagnetUri
 import com.goldrift.librora.core.model.MediaType
 import com.goldrift.librora.data.download.DocumentProbe
-import com.goldrift.librora.data.download.CoverStore
+import com.goldrift.librora.data.download.EmbeddedCover
+import com.goldrift.librora.data.download.EmbeddedCoverExtractor
 import com.goldrift.librora.data.download.DownloadController
 import com.goldrift.librora.data.download.DownloadMimeTypes
 import com.goldrift.librora.data.download.LibraryFileActions
@@ -29,6 +30,7 @@ import com.goldrift.librora.domain.library.LibraryImport
 import com.goldrift.librora.domain.library.LibraryTags
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -93,7 +95,7 @@ class LibraryViewModel @Inject constructor(
     private val delete: DeleteFromLibrary,
     private val fileActions: LibraryFileActions,
     private val documents: DocumentProbe,
-    private val coverStore: CoverStore,
+    private val embeddedCovers: EmbeddedCoverExtractor,
     private val importer: LibraryImport,
     private val folderClaim: FolderClaim,
     private val labelProvider: SourceLabelProvider,
@@ -108,7 +110,8 @@ class LibraryViewModel @Inject constructor(
     private val grayscaleState = MutableStateFlow(true)
     private val importStateFlow = MutableStateFlow<LibraryImportState?>(null)
     private val folderCandidateCountFlow = MutableStateFlow(0)
-    private val coverFetchAttempted = mutableSetOf<String>()
+    private val coverResolved = mutableSetOf<String>()
+    private val embeddedCoverByWork = MutableStateFlow<Map<String, EmbeddedCover>>(emptyMap())
 
     init {
         viewModelScope.launch {
@@ -141,7 +144,8 @@ class LibraryViewModel @Inject constructor(
         },
         grayscaleState,
         folderCandidateCountFlow,
-    ) { (d, f), (folderMessage, message, importState), grayscale, folderCandidateCount ->
+        embeddedCoverByWork,
+    ) { (d, f), (folderMessage, message, importState), grayscale, folderCandidateCount, embeddedCoversByWork ->
         // An unknown or unused tag id filters nothing, per the S8.2 acceptance criteria.
         val usedTagIds = d.workTags.map { it.tagId }.toSet()
         val effectiveTagId = f.tagId?.takeIf { it in usedTagIds }
@@ -157,7 +161,10 @@ class LibraryViewModel @Inject constructor(
             query = f.query,
         )
         LibraryViewModelState(
-            rows = built.rows,
+            rows = built.rows.map { row ->
+                val cover = embeddedCoversByWork[row.workId]
+                if (cover == null) row else row.copy(embeddedCover = cover)
+            },
             availableTags = built.availableTags,
             sort = f.sort,
             mediaType = f.mediaType,
@@ -173,7 +180,7 @@ class LibraryViewModel @Inject constructor(
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryViewModelState())
 
-    val detail: StateFlow<LibraryDetailUiState> = combine(data, selectedWorkId, revision) { d, workId, _ ->
+    val detail: StateFlow<LibraryDetailUiState> = combine(data, selectedWorkId, revision, embeddedCoverByWork) { d, workId, _, embeddedCoversByWork ->
         workId ?: return@combine LibraryDetailUiState.Loading
         val work = d.works.firstOrNull { it.id == workId }
             ?: return@combine LibraryDetailUiState.Unavailable(workId)
@@ -190,14 +197,11 @@ class LibraryViewModel @Inject constructor(
             .map { it.assetId }
             .toSet()
         // DocumentProbe.exists is a sync resolver query; keep it off Main (see AndroidSafeDocumentWriter.delete).
-        val coverUrl = work.coverUrl?.takeIf { it.isNotBlank() }
-        val (canOpenShareByAsset, storedCoverUri) = withContext(Dispatchers.IO) {
-            val canOpenShare = workAssets.associate { asset ->
+        val canOpenShareByAsset = withContext(Dispatchers.IO) {
+            workAssets.associate { asset ->
                 val uri = asset.localUri?.takeIf { it.isNotBlank() }
                 asset.id to (asset.localState == LocalState.READY && uri != null && documents.exists(uri))
             }
-            val stored = coverUrl?.let { runCatching { coverStore.uriFor(it) }.getOrNull() }
-            canOpenShare to stored
         }
         LibraryDetailUiState.Ready(LibraryWorkDetail(
             workId = work.id,
@@ -210,7 +214,7 @@ class LibraryViewModel @Inject constructor(
             year = work.year,
             tags = workTags,
             coverUrl = work.coverUrl,
-            storedCoverUri = storedCoverUri,
+            embeddedCover = embeddedCoversByWork[work.id],
             assets = workAssets.map { asset ->
                 val sources = sourcesByAsset[asset.id].orEmpty()
                     .sortedWith(compareByDescending<AssetSource> { it.isPrimary }.thenBy { it.firstSeenAt }.thenBy { it.id })
@@ -237,14 +241,33 @@ class LibraryViewModel @Inject constructor(
 
     fun setWork(workId: String) {
         selectedWorkId.value = workId
-        viewModelScope.launch {
-            val url = database.workDao().getById(workId)?.coverUrl?.takeIf { it.isNotBlank() } ?: return@launch
-            if (!coverFetchAttempted.add(url)) return@launch
-            if (runCatching { coverStore.uriFor(url) }.getOrNull() == null) {
-                runCatching { coverStore.fetchAndStore(url) }
-                revision.value++
-            }
+        ensureCover(workId)
+    }
+
+    /** Resolves the work's cover once per session by extracting it live from a ready book file.
+     * Nothing is written to the library folder; source cover URLs stay remote. */
+    fun ensureCover(workId: String) {
+        viewModelScope.launch { resolveCover(workId) }
+    }
+
+    private suspend fun resolveCover(workId: String) {
+        if (!coverResolved.add(workId)) return
+        val readyAssets = database.assetDao().getByWorkId(workId)
+            .filter { it.localState == LocalState.READY && !it.localUri.isNullOrBlank() }
+        for (asset in readyAssets) {
+            val uri = asset.localUri ?: continue
+            val cover = coverAttempt { embeddedCovers.extract(uri, asset.format) } ?: continue
+            embeddedCoverByWork.update { it + (workId to cover) }
+            return
         }
+    }
+
+    private suspend fun <T> coverAttempt(block: suspend () -> T): T? = try {
+        block()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        null
     }
 
     fun onSortChange(sort: LibrarySort) {
@@ -354,9 +377,8 @@ class LibraryViewModel @Inject constructor(
 
     fun deleteWork(workId: String) {
         viewModelScope.launch {
-            val coverUrl = database.workDao().getById(workId)?.coverUrl
+            embeddedCoverByWork.update { it - workId }
             delete.deleteWork(workId)
-            coverUrl?.takeIf { it.isNotBlank() }?.let { runCatching { coverStore.deleteFor(it) } }
         }
     }
 

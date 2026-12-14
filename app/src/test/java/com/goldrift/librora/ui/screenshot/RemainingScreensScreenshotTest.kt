@@ -613,7 +613,6 @@ class RemainingScreensScreenshotTest : ScreenshotCaptureTestBase() {
             result = screenshotResult(),
             displayedItem = item,
             detailsUnavailable = false,
-            storedCoverUri = null,
             magnetUri = null,
         )
     }
@@ -690,7 +689,7 @@ class RemainingScreensScreenshotTest : ScreenshotCaptureTestBase() {
                 ),
             ),
             coverUrl = null,
-            storedCoverUri = null,
+            embeddedCover = null,
         ),
     )
 

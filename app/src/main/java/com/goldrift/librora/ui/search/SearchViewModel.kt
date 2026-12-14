@@ -9,7 +9,6 @@ import com.goldrift.librora.core.model.MagnetUri
 import com.goldrift.librora.core.model.MediaType
 import com.goldrift.librora.core.model.SourceId
 import com.goldrift.librora.core.updater.UpdateChecker
-import com.goldrift.librora.data.download.CoverStore
 import com.goldrift.librora.data.download.DownloadServiceStarter
 import com.goldrift.librora.data.download.StorageFolder
 import com.goldrift.librora.data.settings.LibroraSettings
@@ -53,7 +52,6 @@ class SearchViewModel @Inject constructor(
     private val registry: SourceRegistry,
     private val starter: DownloadServiceStarter,
     private val folder: StorageFolder,
-    private val coverStore: CoverStore,
     private val labelProvider: SourceLabelProvider,
     settings: LibroraSettings,
     updateChecker: UpdateChecker,
@@ -242,9 +240,6 @@ class SearchViewModel @Inject constructor(
                 null
             }
             val displayedItem = fetched ?: primary
-            val storedCoverUri = displayedItem.coverUrl?.let {
-                runCatching { coverStore.uriFor(it) }.getOrNull()
-            }
             // The hash comes from the fetched detail (a search card may not carry one yet);
             // the display name stays the title the user picked.
             val magnetUri = if (displayedItem.hashType == HashType.BTIH) {
@@ -258,7 +253,6 @@ class SearchViewModel @Inject constructor(
                         result = result,
                         displayedItem = displayedItem,
                         detailsUnavailable = fetched == null,
-                        storedCoverUri = storedCoverUri,
                         magnetUri = magnetUri,
                     ),
                 ).withLabels(
@@ -281,12 +275,6 @@ class SearchViewModel @Inject constructor(
         val outcome = library.add(result)
         if (outcome is AddOutcome.Queued && folder.isAccessible()) {
             starter.start(outcome.jobId)
-        }
-        if (outcome is AddOutcome.Queued || outcome is AddOutcome.Remote) {
-            val url = result.primary.item.coverUrl
-            if (!url.isNullOrBlank()) {
-                viewModelScope.launch { runCatching { coverStore.fetchAndStore(url) } }
-            }
         }
         _state.update { current ->
             current.copy(

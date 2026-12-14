@@ -62,21 +62,9 @@ object DownloadModule {
 
     @Provides
     @Singleton
-    fun provideCoverFetcher(): CoverFetcher = OkHttpCoverFetcher()
-
-    @Provides
-    @Singleton
-    fun provideCoverDocumentStore(
+    fun provideEmbeddedCoverExtractor(
         @ApplicationContext context: Context,
-        folder: StorageFolder,
-    ): CoverDocumentStore = AndroidCoverDocumentStore(context.contentResolver, folder)
-
-    @Provides
-    @Singleton
-    fun provideCoverStore(
-        fetcher: CoverFetcher,
-        documents: CoverDocumentStore,
-    ): CoverStore = DefaultCoverStore(fetcher, documents)
+    ): EmbeddedCoverExtractor = AndroidEmbeddedCoverExtractor(context)
 
     @Provides
     @Singleton

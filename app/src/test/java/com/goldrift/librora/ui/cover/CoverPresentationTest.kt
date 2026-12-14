@@ -1,41 +1,41 @@
 package com.goldrift.librora.ui.cover
 
+import com.goldrift.librora.data.download.EmbeddedCover
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CoverPresentationTest {
+    private val embedded = EmbeddedCover(byteArrayOf(1, 2, 3), "jpg", "image/jpeg")
+
     @Test
-    fun httpsUrlWithoutStoredUsesRemote() {
+    fun httpsUrlWithoutEmbeddedUsesRemote() {
         assertEquals(
             CoverPresentation.Remote("https://example.com/covers/dune.jpg"),
             coverPresentation(
                 coverUrl = "https://example.com/covers/dune.jpg",
-                storedUri = null,
+                embeddedCover = null,
             ),
         )
     }
 
     @Test
-    fun storedUriWinsOverHttpUrl() {
+    fun embeddedCoverWinsOverHttpUrl() {
         assertEquals(
-            CoverPresentation.Stored("content://com.example/covers/dune.jpg"),
+            CoverPresentation.Embedded(embedded),
             coverPresentation(
                 coverUrl = "http://example.com/covers/dune.jpg",
-                storedUri = "content://com.example/covers/dune.jpg",
+                embeddedCover = embedded,
             ),
         )
     }
 
     @Test
-    fun storedUriWinsOverMissingUrl() {
+    fun embeddedCoverWinsOverMissingUrl() {
         assertEquals(
-            CoverPresentation.Stored("content://com.example/covers/dune.jpg"),
-            coverPresentation(
-                coverUrl = null,
-                storedUri = "content://com.example/covers/dune.jpg",
-            ),
+            CoverPresentation.Embedded(embedded),
+            coverPresentation(coverUrl = null, embeddedCover = embedded),
         )
     }
 
@@ -43,22 +43,22 @@ class CoverPresentationTest {
     fun nonHttpsAndMalformedUrlsFallBackToBadge() {
         assertEquals(
             CoverPresentation.Badge,
-            coverPresentation(coverUrl = "http://example.com/covers/dune.jpg", storedUri = null),
+            coverPresentation(coverUrl = "http://example.com/covers/dune.jpg", embeddedCover = null),
         )
-        assertEquals(CoverPresentation.Badge, coverPresentation(coverUrl = "", storedUri = null))
-        assertEquals(CoverPresentation.Badge, coverPresentation(coverUrl = null, storedUri = null))
-        assertEquals(CoverPresentation.Badge, coverPresentation(coverUrl = "not a url", storedUri = null))
-        assertEquals(CoverPresentation.Badge, coverPresentation(coverUrl = "https://", storedUri = null))
-        assertEquals(CoverPresentation.Badge, coverPresentation(coverUrl = "://x", storedUri = null))
+        assertEquals(CoverPresentation.Badge, coverPresentation(coverUrl = "", embeddedCover = null))
+        assertEquals(CoverPresentation.Badge, coverPresentation(coverUrl = null, embeddedCover = null))
+        assertEquals(CoverPresentation.Badge, coverPresentation(coverUrl = "not a url", embeddedCover = null))
+        assertEquals(CoverPresentation.Badge, coverPresentation(coverUrl = "https://", embeddedCover = null))
+        assertEquals(CoverPresentation.Badge, coverPresentation(coverUrl = "://x", embeddedCover = null))
     }
 
     @Test
-    fun blankStoredUriDoesNotBlockRemoteHttps() {
+    fun emptyEmbeddedBytesDoNotBlockRemoteHttps() {
         assertEquals(
             CoverPresentation.Remote("https://example.com/covers/dune.jpg"),
             coverPresentation(
                 coverUrl = "https://example.com/covers/dune.jpg",
-                storedUri = "  ",
+                embeddedCover = EmbeddedCover(byteArrayOf(), "jpg", "image/jpeg"),
             ),
         )
     }

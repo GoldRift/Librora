@@ -37,7 +37,6 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 import com.goldrift.librora.core.network.ChallengeSignal
-import com.goldrift.librora.data.download.CoverStore
 import com.goldrift.librora.data.settings.LibroraSettings
 import com.goldrift.librora.data.sources.SearchFilters
 import com.goldrift.librora.data.sources.SourceAdapter
@@ -522,8 +521,7 @@ class SearchViewModelTest {
 
     @Test
     fun addFromDetailWithFolderStartsServiceOnceAndMarksAdded() = runTest(dispatcher) {
-        val coverUrl = "https://example.invalid/dune-cover.jpg"
-        val searchItem = md5Item(SourceId.LIBGEN, DUNE_MD5).copy(coverUrl = coverUrl)
+        val searchItem = md5Item(SourceId.LIBGEN, DUNE_MD5)
         val adapter = FakeSearchAdapter(SourceId.LIBGEN) {
             SourceResult.Success(listOf(searchItem), 1)
         }
@@ -546,7 +544,6 @@ class SearchViewModelTest {
         assertEquals(listOf("job-1"), fixture.starterCalls)
         assertNull(fixture.state().notice)
         assertEquals(setOf(original.contentKey), fixture.state().addedContentKeys)
-        assertEquals(listOf(coverUrl), fixture.coverStore.fetchCalls)
     }
 
     @Test
@@ -575,9 +572,8 @@ class SearchViewModelTest {
     }
 
     @Test
-    fun refusedAddFromDetailFetchesNoCoverAndStaysReady() = runTest(dispatcher) {
-        val coverUrl = "https://example.invalid/dune-cover.jpg"
-        val searchItem = md5Item(SourceId.LIBGEN, DUNE_MD5).copy(coverUrl = coverUrl)
+    fun refusedAddFromDetailStaysReady() = runTest(dispatcher) {
+        val searchItem = md5Item(SourceId.LIBGEN, DUNE_MD5)
         val adapter = FakeSearchAdapter(SourceId.LIBGEN) {
             SourceResult.Success(listOf(searchItem), 1)
         }
@@ -602,26 +598,6 @@ class SearchViewModelTest {
         assertEquals(listOf(refusalOutcome), outcomes)
         assertEquals(SearchNotice.Refused, fixture.state().notice)
         assertTrue(fixture.state().detail is SearchDetailUiState.Ready)
-        assertEquals(emptyList<String>(), fixture.coverStore.fetchCalls)
-    }
-
-    @Test
-    fun listAddQueuedFetchesCover() = runTest(dispatcher) {
-        val coverUrl = "https://example.invalid/dune-cover.jpg"
-        val item = md5Item(SourceId.LIBGEN, DUNE_MD5).copy(coverUrl = coverUrl)
-        val result = SearchResult(
-            contentKey = item.contentKey,
-            occurrences = listOf(SearchOccurrence(item, isPrimary = true)),
-        )
-        val fixture = Fixture(
-            FakeSearchAdapter(SourceId.LIBGEN) { SourceResult.Empty },
-            library = FakeLibraryAdd(AddOutcome.Queued(DownloadKind.HTTP, jobId = "job-1")),
-        )
-
-        fixture.viewModel.addResult(result)
-        advanceUntilIdle()
-
-        assertEquals(listOf(coverUrl), fixture.coverStore.fetchCalls)
     }
 
     @Test
@@ -922,7 +898,6 @@ class SearchViewModelTest {
         val library: FakeLibraryAdd = FakeLibraryAdd(),
         folderAccessible: Boolean = false,
         val labelProvider: SourceLabelProvider = SourceLabelProvider { null },
-        val coverStore: FakeCoverStore = FakeCoverStore(),
         val settings: LibroraSettings = LibroraSettings(FakePreferencesDataStore()),
         val registryOverride: SourceRegistry? = null,
     ) {
@@ -946,7 +921,6 @@ class SearchViewModelTest {
             registry = registry,
             starter = starter,
             folder = folder,
-            coverStore = coverStore,
             labelProvider = labelProvider,
             settings = settings,
             updateChecker = UpdateChecker(
@@ -993,23 +967,6 @@ class SearchViewModelTest {
         override fun get(): InstalledVersion = InstalledVersion("1.2.3", 10203, canSelfUpdate = false)
     }
 
-    private class FakeCoverStore(
-        private val uriByUrl: Map<String, String> = emptyMap(),
-    ) : CoverStore {
-        val fetchCalls = mutableListOf<String>()
-        val deleteCalls = mutableListOf<String>()
-
-        override suspend fun fetchAndStore(url: String): String? {
-            fetchCalls += url
-            return uriByUrl[url]
-        }
-
-        override suspend fun uriFor(url: String): String? = uriByUrl[url]
-
-        override suspend fun deleteFor(url: String) {
-            deleteCalls += url
-        }
-    }
 
     private fun installedPackage(sourceId: SourceId, name: String): InstalledPackage {
         val directory = Files.createTempDirectory("ext-" + sourceId.value).toFile()

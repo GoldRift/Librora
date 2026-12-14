@@ -70,7 +70,6 @@ sealed interface SearchDetailUiState {
         val result: SearchResult,
         val displayedItem: SourceItem,
         val detailsUnavailable: Boolean,
-        val storedCoverUri: String?,
         val magnetUri: String?,
     ) : SearchDetailUiState
 

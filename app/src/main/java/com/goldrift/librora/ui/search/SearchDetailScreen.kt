@@ -156,7 +156,7 @@ fun SearchDetailScreen(
 
             LibroraCoverImage(
                 coverUrl = displayedItem.coverUrl,
-                storedUri = ready.storedCoverUri,
+                embeddedCover = null,
                 mediaType = displayedItem.mediaType,
                 einkGrayscaleCovers = einkGrayscaleCovers,
                 modifier = Modifier.size(width = 140.dp, height = 200.dp),

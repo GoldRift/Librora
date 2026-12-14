@@ -11,6 +11,7 @@ import com.goldrift.librora.core.model.LocalState
 import androidx.annotation.StringRes
 import com.goldrift.librora.R
 import com.goldrift.librora.core.model.MediaType
+import com.goldrift.librora.data.download.EmbeddedCover
 import com.goldrift.librora.domain.library.ImportOutcome
 
 enum class LibrarySort { TITLE, AUTHOR, YEAR, RECENT }
@@ -34,6 +35,7 @@ data class LibraryRow(
     val imported: Boolean,
     val assets: List<LibraryAssetSummary>,
     val coverUrl: String? = null,
+    val embeddedCover: EmbeddedCover? = null,
     val mediaType: MediaType = MediaType.EBOOK,
 )
 
@@ -104,7 +106,7 @@ data class LibraryWorkDetail(
     val tags: List<Tag>,
     val assets: List<LibraryAssetDetail>,
     val coverUrl: String? = null,
-    val storedCoverUri: String? = null,
+    val embeddedCover: EmbeddedCover? = null,
 )
 
 internal fun normalizeDisplayAuthor(author: String?): String? =

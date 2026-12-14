@@ -215,7 +215,7 @@ fun LibraryWorkDetailScreen(
 
             LibroraCoverImage(
                 coverUrl = detail.coverUrl,
-                storedUri = detail.storedCoverUri,
+                embeddedCover = detail.embeddedCover,
                 mediaType = detail.assets.firstOrNull()?.mediaType ?: MediaType.EBOOK,
                 einkGrayscaleCovers = einkGrayscaleCovers,
                 modifier = Modifier.size(width = 140.dp, height = 200.dp),
