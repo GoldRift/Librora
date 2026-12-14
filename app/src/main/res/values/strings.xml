@@ -58,6 +58,7 @@
     <string name="search_notice_dismiss">Dismiss</string>
     <string name="search_copy_magnet">Copy this magnet</string>
     <string name="search_copy_magnet_action">Copy</string>
+    <string name="magnet_copied">Magnet link copied.</string>
     <string name="search_detail_unavailable">This result is no longer available</string>
     <string name="search_detail_unavailable_body">It may have been removed from the results. Go back and search again.</string>
     <string name="search_detail_unavailable_note">Details unavailable. Showing the information from the search results.</string>

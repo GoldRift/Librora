@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,6 +48,8 @@ import com.goldrift.librora.core.design.LocalEinkEnabled
 import com.goldrift.librora.core.model.MediaType
 import com.goldrift.librora.ui.cover.LibroraCoverImage
 import com.goldrift.librora.ui.downloads.formatDownloadSize
+import com.goldrift.librora.ui.eink.LibroraLoadingIndicator
+import kotlinx.coroutines.delay
 
 @Composable
 fun LibraryWorkRoute(
@@ -184,17 +187,19 @@ fun LibraryWorkDetailScreen(
                 }
             }
         } else {
-            // Static text, no spinner: valid in e-ink and normal modes alike.
             LibroraScreen(
-                title = stringResource(R.string.loading_label),
+                title = "",
                 modifier = modifier,
                 onBack = onBack,
             ) {
-                Text(
-                    text = stringResource(R.string.loading_label),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 48.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    LibroraLoadingIndicator()
+                }
             }
         }
         return
@@ -425,10 +430,27 @@ private fun LibraryAssetSection(
                 LibroraOutlinedButton(text = stringResource(R.string.library_action_share), onClick = onShare)
             }
             asset.magnetUri?.let { magnet ->
+                var magnetCopied by remember(magnet) { mutableStateOf(false) }
+                LaunchedEffect(magnetCopied) {
+                    if (magnetCopied) {
+                        delay(3_000)
+                        magnetCopied = false
+                    }
+                }
                 LibroraOutlinedButton(
                     text = stringResource(R.string.library_copy_magnet),
-                    onClick = { copyMagnet(context, magnet) },
+                    onClick = {
+                        copyMagnet(context, magnet)
+                        magnetCopied = true
+                    },
                 )
+                if (magnetCopied) {
+                    Text(
+                        text = stringResource(R.string.magnet_copied),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             if (asset.showInDownloads) {
                 LibroraOutlinedButton(

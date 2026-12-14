@@ -4,15 +4,22 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -28,6 +35,8 @@ import com.goldrift.librora.core.design.LibroraSectionHeader
 import com.goldrift.librora.domain.library.AddOutcome
 import com.goldrift.librora.ui.cover.LibroraCoverImage
 import com.goldrift.librora.ui.downloads.rememberNotificationPermissionRequest
+import com.goldrift.librora.ui.eink.LibroraLoadingIndicator
+import kotlinx.coroutines.delay
 
 @Composable
 fun SearchDetailRoute(
@@ -89,17 +98,20 @@ fun SearchDetailScreen(
     }
 
     if (detail == null || detail is SearchDetailUiState.Loading) {
-        // Static text, no spinner: valid in e-ink and normal modes alike.
+        val loadingTitle = (detail as? SearchDetailUiState.Loading)?.result?.primary?.item?.title.orEmpty()
         LibroraScreen(
-            title = stringResource(R.string.loading_label),
+            title = loadingTitle,
             modifier = modifier,
             onBack = onBack,
         ) {
-            Text(
-                text = stringResource(R.string.loading_label),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 48.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                LibroraLoadingIndicator()
+            }
         }
         return
     }
@@ -216,10 +228,27 @@ fun SearchDetailScreen(
             }
 
             ready.magnetUri?.let { magnet ->
+                var magnetCopied by remember(magnet) { mutableStateOf(false) }
+                LaunchedEffect(magnetCopied) {
+                    if (magnetCopied) {
+                        delay(3_000)
+                        magnetCopied = false
+                    }
+                }
                 LibroraOutlinedButton(
                     text = stringResource(R.string.search_copy_magnet_action),
-                    onClick = { copyMagnet(context, magnet) },
+                    onClick = {
+                        copyMagnet(context, magnet)
+                        magnetCopied = true
+                    },
                 )
+                if (magnetCopied) {
+                    Text(
+                        text = stringResource(R.string.magnet_copied),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
 
             LibroraButton(
