@@ -42,9 +42,8 @@ class EinkControlsTest : ScreenshotCaptureTestBase() {
     }
 
     @Test
-    fun einkShapesUseRoundedCornersAndPills() {
-        assertEquals(RoundedCornerShape(10.dp), LibroraShapes.forMode(eink = true).small)
-        assertEquals(RoundedCornerShape(16.dp), LibroraShapes.forMode(eink = true).large)
+    fun einkShapesMatchDefaultMaterialShapes() {
+        assertEquals(LibroraShapes.forMode(eink = false), LibroraShapes.forMode(eink = true))
         assertEquals(RoundedCornerShape(50), LibroraShapes.pill(eink = true))
     }
 }
