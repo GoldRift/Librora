@@ -204,6 +204,7 @@ private fun SourceRowSection(row: SourceRow, actions: SourcesActions) {
             Text(
                 when (val origin = row.origin) {
                     ExtensionOrigin.Seed -> stringResource(R.string.sources_origin_seed)
+                    ExtensionOrigin.Dev -> stringResource(R.string.sources_origin_dev)
                     is ExtensionOrigin.Repository -> origin.url
                 },
                 style = MaterialTheme.typography.bodySmall,

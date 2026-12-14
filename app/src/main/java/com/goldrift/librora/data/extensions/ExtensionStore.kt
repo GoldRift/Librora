@@ -23,13 +23,21 @@ sealed interface ExtensionOrigin {
         override val storageValue: String = "seed"
     }
 
+    /** A package installed from the debug-only dev folder; never persisted in release builds. */
+    data object Dev : ExtensionOrigin {
+        override val storageValue: String = "dev"
+    }
+
     data class Repository(val url: String) : ExtensionOrigin {
         override val storageValue: String get() = url
     }
 
     companion object {
-        fun parse(value: String): ExtensionOrigin =
-            if (value == Seed.storageValue) Seed else Repository(value)
+        fun parse(value: String): ExtensionOrigin = when (value) {
+            Seed.storageValue -> Seed
+            Dev.storageValue -> Dev
+            else -> Repository(value)
+        }
     }
 }
 

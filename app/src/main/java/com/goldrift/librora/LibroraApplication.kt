@@ -8,6 +8,8 @@ import com.goldrift.librora.core.updater.UpdateChecker
 import com.goldrift.librora.data.download.DownloadReconcileSchedule
 import com.goldrift.librora.data.download.DownloadReconciler
 import com.goldrift.librora.data.extensions.ExtensionUpdater
+import com.goldrift.librora.BuildConfig
+import com.goldrift.librora.data.extensions.DevExtensionLoader
 import com.goldrift.librora.data.extensions.SeedExtensionInstaller
 import com.goldrift.librora.data.settings.LibroraSettings
 import dagger.hilt.android.HiltAndroidApp
@@ -36,6 +38,9 @@ class LibroraApplication : Application(), Configuration.Provider {
     lateinit var seedExtensionInstaller: SeedExtensionInstaller
 
     @Inject
+    lateinit var devExtensionLoader: DevExtensionLoader
+
+    @Inject
     lateinit var workerFactory: HiltWorkerFactory
 
     override val workManagerConfiguration: Configuration
@@ -57,6 +62,11 @@ class LibroraApplication : Application(), Configuration.Provider {
         // Throttled to 6h inside ExtensionUpdater; a failure here must not cost the launch.
         scope.launch {
             runCatching { seedExtensionInstaller.installIfNeeded() }
+            // Debug loop: a pushed dev folder wins over the seed on every launch, no signing.
+            if (BuildConfig.DEBUG) {
+                val devRoot = getExternalFilesDir("extensions-dev")
+                if (devRoot != null) runCatching { devExtensionLoader.loadFrom(devRoot) }
+            }
             runCatching { extensionUpdater.checkAll(manual = false) }
         }
     }

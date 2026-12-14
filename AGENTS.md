@@ -25,6 +25,10 @@ From the repo root:
 - UI, manifest, resources, or dependencies changed: also run `assembleDebug`.
 - `app/src/test` is JVM-only. `app/src/androidTest` needs a device. Do not run `connectedDebugAndroidTest` or lint unless asked. If something could not be verified, say so and list what to tap.
 
+## Extension dev loop
+
+Edit `extensions/<id>/main.js`, then `./gradlew :app:pushDevExtensions` pushes it to a connected device and relaunches the debug app, which installs it at startup (`DevExtensionLoader`, debug builds only). No signing, publishing, or version bump needed. Mirror the same change into the Librora-extensions repo before publishing.
+
 ## Build and toolchain
 
 - Gradle 9.6.0, AGP 9.5.3, Kotlin 2.2.10, Compose BOM 2026.02.01. Versions live in `gradle/libs.versions.toml`.

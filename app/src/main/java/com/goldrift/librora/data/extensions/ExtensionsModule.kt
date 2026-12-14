@@ -79,6 +79,11 @@ object ExtensionsModule {
 
     @Provides
     @Singleton
+    fun provideDevExtensionLoader(store: ExtensionStore): DevExtensionLoader =
+        DevExtensionLoader(store)
+
+    @Provides
+    @Singleton
     fun provideSeedAssetLoader(@ApplicationContext context: Context): SeedAssetLoader =
         SeedAssetLoader { path ->
             try {

@@ -114,6 +114,7 @@
     <string name="sources_installed">Installed sources</string>
     <string name="sources_none_installed">No sources installed.</string>
     <string name="sources_origin_seed">Built in</string>
+    <string name="sources_origin_dev">Development build</string>
     <string name="sources_version_api">Version %1$s · API %2$d</string>
     <string name="sources_health">Health: %1$s</string>
     <string name="sources_health_unknown">Not checked yet</string>

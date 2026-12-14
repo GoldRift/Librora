@@ -108,6 +108,52 @@ tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.con
     dependsOn(packageSeedExtensions)
 }
 
+// Debug loop for extension JS: push extensions/ to the device app folder the debug build
+// loads at startup (DevExtensionLoader), then relaunch. No signing or publishing involved.
+abstract class PushDevExtensionsTask : DefaultTask() {
+    @get:org.gradle.api.tasks.Input
+    abstract val extensionsRootPath: org.gradle.api.provider.Property<String>
+
+    @get:org.gradle.api.tasks.Input
+    abstract val applicationId: org.gradle.api.provider.Property<String>
+
+    @TaskAction
+    fun pushExtensions() {
+        val applicationIdValue = applicationId.get()
+        val extensionsRoot = extensionsRootPath.get()
+        val deviceFiles = "/sdcard/Android/data/$applicationIdValue/files"
+        val deviceRoot = "$deviceFiles/extensions-dev"
+        val deviceTmp = "$deviceFiles/extensions-dev-tmp"
+
+        fun adb(vararg args: String): String {
+            val process = ProcessBuilder("adb", *args).redirectErrorStream(true).start()
+            val output = process.inputStream.readBytes().toString(Charsets.UTF_8).trim()
+            val exitCode = process.waitFor()
+            if (exitCode != 0) {
+                throw org.gradle.api.GradleException(
+                    "adb " + args.joinToString(" ") + " failed (exit " + exitCode + "): " + output + "\n" +
+                        "Connect a device or emulator with USB debugging, and install the debug build first.",
+                )
+            }
+            return output
+        }
+
+        adb("shell", "rm", "-rf", deviceRoot, deviceTmp)
+        adb("push", extensionsRoot, deviceTmp)
+        adb("shell", "mv", deviceTmp, deviceRoot)
+        adb("shell", "am", "force-stop", applicationIdValue)
+        adb("shell", "monkey", "-p", applicationIdValue, "-c", "android.intent.category.LAUNCHER", "1")
+        println("Pushed " + extensionsRoot + " to " + deviceRoot + " and relaunched " + applicationIdValue + ".")
+    }
+}
+
+tasks.register<PushDevExtensionsTask>("pushDevExtensions") {
+    description = "Push extensions/ to a connected device's Librora dev folder and relaunch the app (debug loop, no publishing)."
+    group = "development"
+    extensionsRootPath.set(seedExtensionsRoot.absolutePath)
+    applicationId.set("com.goldrift.librora")
+}
+
 tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
     dependsOn(packageSeedExtensions)
     systemProperty("seedExtensions.dir", seedExtensionsDir.get().asFile.absolutePath)
