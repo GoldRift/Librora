@@ -30,6 +30,8 @@
     <string name="search_also_on">Also on</string>
     <string name="search_empty_title">Find books and audiobooks</string>
     <string name="search_empty_body">Search by title or author across your enabled sources.</string>
+    <string name="search_recent_header">Recent searches</string>
+    <string name="search_recent_clear">Clear</string>
     <string name="search_searching_sources">Searching sources…</string>
     <string name="search_no_results">No results</string>
     <string name="search_no_results_hint">Try a different title, author, or source filter.</string>

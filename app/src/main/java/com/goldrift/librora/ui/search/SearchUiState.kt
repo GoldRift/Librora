@@ -31,6 +31,7 @@ data class SearchUiState(
     val detail: SearchDetailUiState? = null,
     val einkGrayscaleCovers: Boolean = true,
     val updateBadgeVisible: Boolean = false,
+    val recentQueries: List<String> = emptyList(),
 )
 
 /** Manifest name when the view model resolved one, else the literal id (uninstalled/removed source). */

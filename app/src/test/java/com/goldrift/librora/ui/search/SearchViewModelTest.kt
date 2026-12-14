@@ -3,6 +3,8 @@ package com.goldrift.librora.ui.search
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
+import com.goldrift.librora.core.database.SearchHistory
+import com.goldrift.librora.core.database.SearchHistoryDao
 import com.goldrift.librora.core.model.DownloadKind
 import com.goldrift.librora.core.model.HashType
 import com.goldrift.librora.core.model.MediaType
@@ -750,6 +752,70 @@ class SearchViewModelTest {
         assertFalse(fixture.state().updateBadgeVisible)
     }
 
+    @Test
+    fun clearingQueryResetsResultsStatusesAndPage() = runTest(dispatcher) {
+        val libgen = FakeSearchAdapter(SourceId.LIBGEN) {
+            SourceResult.Success(listOf(md5Item(SourceId.LIBGEN, DUNE_MD5)), 1)
+        }
+        val fixture = Fixture(libgen)
+
+        fixture.viewModel.onQueryChange("dune")
+        fixture.viewModel.submit()
+        advanceUntilIdle()
+        assertEquals(listOf("Dune"), fixture.titles())
+        assertEquals(1, fixture.state().page)
+
+        fixture.viewModel.onQueryChange("")
+        advanceUntilIdle()
+
+        assertEquals("", fixture.state().query)
+        assertTrue(fixture.state().results.isEmpty())
+        assertTrue(fixture.state().statuses.isEmpty())
+        assertEquals(0, fixture.state().page)
+        assertFalse(fixture.state().searching)
+        assertFalse(fixture.state().canLoadMore)
+    }
+
+    @Test
+    fun submitRecordsRecentQueriesAndClearRemovesThem() = runTest(dispatcher) {
+        val libgen = FakeSearchAdapter(SourceId.LIBGEN) {
+            SourceResult.Success(listOf(md5Item(SourceId.LIBGEN, DUNE_MD5)), 1)
+        }
+        val fixture = Fixture(libgen)
+
+        fixture.viewModel.onQueryChange("dune")
+        fixture.viewModel.submit()
+        advanceUntilIdle()
+        assertEquals(listOf("dune"), fixture.state().recentQueries)
+
+        fixture.viewModel.clearRecentQueries()
+        advanceUntilIdle()
+        assertEquals(emptyList<String>(), fixture.state().recentQueries)
+    }
+
+    @Test
+    fun sourceStatusStripHidesWhenAllSourcesDoneAndNotSearching() {
+        val allDone = SearchUiState(
+            searching = false,
+            statuses = mapOf(
+                SourceId.LIBGEN to SourceSearchStatus.Done,
+                SourceId.ZLIBRARY to SourceSearchStatus.Done,
+            ),
+        )
+        assertFalse(showSourceStatusStrip(allDone))
+        assertTrue(showSourceStatusStrip(allDone.copy(searching = true)))
+        assertTrue(
+            showSourceStatusStrip(
+                allDone.copy(
+                    statuses = mapOf(
+                        SourceId.LIBGEN to SourceSearchStatus.Done,
+                        SourceId.ZLIBRARY to SourceSearchStatus.Failed(SourceFailureReason.Timeout),
+                    ),
+                ),
+            ),
+        )
+    }
+
     private class Fixture(
         vararg adapters: SourceAdapter,
         val library: FakeLibraryAdd = FakeLibraryAdd(),
@@ -787,11 +853,31 @@ class SearchViewModelTest {
                 FakeBadgeInstalledVersionProvider,
                 Clock.fixed(Instant.ofEpochMilli(1760000000000L), ZoneOffset.UTC),
             ),
+            searchHistoryDao = FakeSearchHistoryDao(),
         )
 
         fun state(): SearchUiState = viewModel.state.value
 
         fun titles(): List<String> = state().results.map { it.primary.item.title }
+    }
+
+    private class FakeSearchHistoryDao : SearchHistoryDao {
+        private val entries = mutableListOf<SearchHistory>()
+
+        override suspend fun insert(history: SearchHistory): Long {
+            val id = entries.size + 1L
+            entries += history.copy(id = id)
+            return id
+        }
+
+        override suspend fun getAll(): List<SearchHistory> =
+            entries.sortedWith(compareByDescending<SearchHistory> { it.lastUsedAt }.thenByDescending { it.id })
+
+        override suspend fun getRecent(limit: Int): List<SearchHistory> = getAll().take(limit)
+
+        override suspend fun clear() {
+            entries.clear()
+        }
     }
 
     private object FakeBadgeTransport : UpdaterTransport {

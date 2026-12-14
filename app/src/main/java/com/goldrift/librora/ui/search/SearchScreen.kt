@@ -9,6 +9,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,11 +48,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -125,8 +129,13 @@ fun SearchRoute(
         onDismissNotice = viewModel::dismissNotice,
         onOpenSettings = onOpenSettings,
         onResultClick = onResultClick,
+        onSelectRecentQuery = viewModel::selectRecentQuery,
+        onClearRecentQueries = viewModel::clearRecentQueries,
     )
 }
+
+internal fun showSourceStatusStrip(state: SearchUiState): Boolean =
+    state.statuses.isNotEmpty() && (state.searching || state.statuses.values.any { it != SourceSearchStatus.Done })
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -143,6 +152,8 @@ fun SearchScreen(
     onDismissNotice: () -> Unit,
     onOpenSettings: () -> Unit,
     onResultClick: (String) -> Unit = {},
+    onSelectRecentQuery: (String) -> Unit = {},
+    onClearRecentQueries: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val eink = LocalEinkEnabled.current
@@ -168,6 +179,8 @@ fun SearchScreen(
             onDismissNotice = onDismissNotice,
             onOpenSettings = onOpenSettings,
             onResultClick = onResultClick,
+            onSelectRecentQuery = onSelectRecentQuery,
+            onClearRecentQueries = onClearRecentQueries,
             modifier = modifier,
         )
         return
@@ -227,6 +240,8 @@ fun SearchScreen(
             onAddResult = onAddResult,
             onDismissNotice = onDismissNotice,
             onResultClick = onResultClick,
+            onSelectRecentQuery = onSelectRecentQuery,
+            onClearRecentQueries = onClearRecentQueries,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
@@ -289,6 +304,8 @@ private fun EinkSearchLayout(
     onDismissNotice: () -> Unit,
     onOpenSettings: () -> Unit,
     onResultClick: (String) -> Unit = {},
+    onSelectRecentQuery: (String) -> Unit = {},
+    onClearRecentQueries: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -345,6 +362,8 @@ private fun EinkSearchLayout(
                 onAddResult = onAddResult,
                 onDismissNotice = onDismissNotice,
                 onResultClick = onResultClick,
+                onSelectRecentQuery = onSelectRecentQuery,
+                onClearRecentQueries = onClearRecentQueries,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
             )
@@ -366,6 +385,8 @@ private fun SearchLazyContent(
     onAddResult: (SearchResult) -> Unit,
     onDismissNotice: () -> Unit,
     onResultClick: (String) -> Unit = {},
+    onSelectRecentQuery: (String) -> Unit = {},
+    onClearRecentQueries: () -> Unit = {},
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(16.dp),
 ) {
@@ -405,12 +426,23 @@ private fun SearchLazyContent(
             }
         }
 
-        if (state.statuses.isNotEmpty()) {
+        if (showSourceStatusStrip(state)) {
             item(key = "statuses") {
                 SourceStatusStrip(
                     statuses = state.statuses,
                     sourceLabels = state.sourceLabels,
                     onRetry = onRetrySource,
+                    eink = eink,
+                )
+            }
+        }
+
+        if (state.page == 0 && !state.searching && state.results.isEmpty() && state.recentQueries.isNotEmpty()) {
+            item(key = "recent_queries") {
+                RecentQueriesBlock(
+                    queries = state.recentQueries,
+                    onSelect = onSelectRecentQuery,
+                    onClear = onClearRecentQueries,
                     eink = eink,
                 )
             }
@@ -542,7 +574,7 @@ private fun SearchField(
             trailingIcon = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(end = 6.dp),
+                    modifier = if (eink) Modifier else Modifier.padding(end = 6.dp),
                 ) {
                     if (query.isNotEmpty()) {
                         IconButton(
@@ -556,11 +588,15 @@ private fun SearchField(
                         }
                     }
                     if (eink) {
+                        VerticalDivider(
+                            modifier = Modifier.height(LibroraDimens.MinTapTarget),
+                            thickness = 1.dp,
+                            color = MaterialTheme.colorScheme.outline,
+                        )
                         Surface(
                             onClick = onSearch,
                             enabled = query.isNotBlank(),
                             modifier = Modifier.size(LibroraDimens.MinTapTarget),
-                            shape = MaterialTheme.shapes.small,
                             color = if (query.isNotBlank()) {
                                 MaterialTheme.colorScheme.primary
                             } else {
@@ -571,7 +607,6 @@ private fun SearchField(
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                             tonalElevation = 0.dp,
                             shadowElevation = 0.dp,
                         ) {
@@ -717,6 +752,7 @@ private fun MediaScopeGroup(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SourceChips(
     sources: List<SourceId>,
@@ -725,6 +761,23 @@ private fun SourceChips(
     onToggle: (SourceId) -> Unit,
     eink: Boolean,
 ) {
+    if (eink) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            sources.forEach { sourceId ->
+                SourceChip(
+                    label = sourceLabels.labelFor(sourceId),
+                    selected = sourceId in selected,
+                    onClick = { onToggle(sourceId) },
+                    eink = true,
+                )
+            }
+        }
+        return
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -736,8 +789,67 @@ private fun SourceChips(
                 label = sourceLabels.labelFor(sourceId),
                 selected = sourceId in selected,
                 onClick = { onToggle(sourceId) },
-                eink = eink,
+                eink = false,
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RecentQueriesBlock(
+    queries: List<String>,
+    onSelect: (String) -> Unit,
+    onClear: () -> Unit,
+    eink: Boolean,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = stringResource(R.string.search_recent_header),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(onClick = onClear) {
+                Text(text = stringResource(R.string.search_recent_clear))
+            }
+        }
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            queries.forEach { query ->
+                if (eink) {
+                    Surface(
+                        onClick = { onSelect(query) },
+                        modifier = Modifier.heightIn(min = LibroraDimens.MinTapTarget),
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.background,
+                        contentColor = MaterialTheme.colorScheme.onBackground,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(text = query, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                        }
+                    }
+                } else {
+                    FilterChip(
+                        selected = false,
+                        onClick = { onSelect(query) },
+                        label = { Text(text = query, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    )
+                }
+            }
         }
     }
 }

@@ -2,6 +2,8 @@ package com.goldrift.librora.ui.search
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.goldrift.librora.core.database.SearchHistory
+import com.goldrift.librora.core.database.SearchHistoryDao
 import com.goldrift.librora.core.model.HashType
 import com.goldrift.librora.core.model.MagnetUri
 import com.goldrift.librora.core.model.MediaType
@@ -51,6 +53,7 @@ class SearchViewModel @Inject constructor(
     private val labelProvider: SourceLabelProvider,
     settings: LibroraSettings,
     updateChecker: UpdateChecker,
+    private val searchHistoryDao: SearchHistoryDao,
 ) : ViewModel() {
 
     private val availableSources = registry.all().map { it.sourceId }
@@ -79,16 +82,63 @@ class SearchViewModel @Inject constructor(
                 _state.update { it.copy(updateBadgeVisible = badge) }
             }
         }
+        viewModelScope.launch {
+            refreshRecentQueries()
+        }
     }
 
     fun onQueryChange(query: String) {
-        _state.update { it.copy(query = query) }
+        if (query.isEmpty()) {
+            searchJob?.cancel()
+            _state.update {
+                it.copy(
+                    query = "",
+                    results = emptyList(),
+                    statuses = emptyMap(),
+                    searching = false,
+                    page = 0,
+                    canLoadMore = false,
+                )
+            }
+        } else {
+            _state.update { it.copy(query = query) }
+        }
     }
 
     fun submit() {
         if (refuseEmptySelection()) return
         val request = requestOrNull() ?: return
+        viewModelScope.launch {
+            searchHistoryDao.insert(
+                SearchHistory(
+                    query = request.query,
+                    lastUsedAt = System.currentTimeMillis(),
+                ),
+            )
+            refreshRecentQueries()
+        }
         launchSearch(request = request, page = 1, resetResults = true)
+    }
+
+    fun selectRecentQuery(query: String) {
+        _state.update { it.copy(query = query) }
+        submit()
+    }
+
+    fun clearRecentQueries() {
+        viewModelScope.launch {
+            searchHistoryDao.clear()
+            _state.update { it.copy(recentQueries = emptyList()) }
+        }
+    }
+
+    private suspend fun refreshRecentQueries() {
+        val queries = searchHistoryDao.getRecent(RECENT_FETCH_LIMIT)
+            .map { it.query.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(RECENT_DISPLAY_LIMIT)
+        _state.update { it.copy(recentQueries = queries) }
     }
 
     fun refresh() {
@@ -318,5 +368,10 @@ class SearchViewModel @Inject constructor(
                 else -> SearchNotice.AddedRemote
             }
         }
+    }
+
+    private companion object {
+        const val RECENT_FETCH_LIMIT = 20
+        const val RECENT_DISPLAY_LIMIT = 6
     }
 }
