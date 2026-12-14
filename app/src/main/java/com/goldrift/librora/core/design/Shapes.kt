@@ -10,17 +10,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 
-private val SquareShape = RoundedCornerShape(0.dp)
 private val ExpressiveShapes = Shapes()
 private val EinkShapes = Shapes(
-    extraSmall = SquareShape,
-    small = SquareShape,
-    medium = SquareShape,
-    large = SquareShape,
-    extraLarge = SquareShape,
-    largeIncreased = SquareShape,
-    extraLargeIncreased = SquareShape,
-    extraExtraLarge = SquareShape,
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(20.dp),
+    largeIncreased = RoundedCornerShape(18.dp),
+    extraLargeIncreased = RoundedCornerShape(24.dp),
+    extraExtraLarge = RoundedCornerShape(28.dp),
 )
 
 enum class LibroraBadgeShape {
@@ -38,15 +37,14 @@ object LibroraShapes {
     fun forMode(eink: Boolean): Shapes = if (eink) EinkShapes else ExpressiveShapes
 
     fun heroCard(eink: Boolean): CornerBasedShape =
-        if (eink) SquareShape else RoundedCornerShape(28.dp)
+        if (eink) RoundedCornerShape(16.dp) else RoundedCornerShape(28.dp)
 
-    fun pill(eink: Boolean): CornerBasedShape =
-        if (eink) SquareShape else RoundedCornerShape(50)
+    fun pill(eink: Boolean): CornerBasedShape = RoundedCornerShape(50)
 
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     @Composable
     fun badge(badgeShape: LibroraBadgeShape, eink: Boolean): Shape {
-        if (eink) return SquareShape
+        if (eink) return RoundedCornerShape(12.dp)
         return when (badgeShape) {
             LibroraBadgeShape.Cookie -> MaterialShapes.Cookie9Sided.toShape()
             LibroraBadgeShape.SoftBurst -> MaterialShapes.SoftBurst.toShape()

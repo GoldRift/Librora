@@ -1,7 +1,9 @@
 package com.goldrift.librora.core.design
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import com.goldrift.librora.ui.screenshot.ScreenshotCaptureTestBase
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -37,5 +39,12 @@ class EinkControlsTest : ScreenshotCaptureTestBase() {
         }
         composeRule.onNodeWithText("On").performClick()
         assertEquals(emptyList<Boolean>(), toggled)
+    }
+
+    @Test
+    fun einkShapesUseRoundedCornersAndPills() {
+        assertEquals(RoundedCornerShape(10.dp), LibroraShapes.forMode(eink = true).small)
+        assertEquals(RoundedCornerShape(16.dp), LibroraShapes.forMode(eink = true).large)
+        assertEquals(RoundedCornerShape(50), LibroraShapes.pill(eink = true))
     }
 }
