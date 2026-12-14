@@ -928,7 +928,7 @@ Decisions from planning this phase:
   - `./gradlew :app:testDebugUnitTest`
   - `./gradlew :app:assembleDebug`
 
-### - [ ] Step S13.2: Dark theme and missing state goldens (`step-s13-2-dark-goldens`)
+### - [x] Step S13.2: Dark theme and missing state goldens (`step-s13-2-dark-goldens`)
 
 - **Goal:** Every screen and every distinct UI state the code produces is pixel pinned in light, in dark, and in e-ink where a variant exists.
 - **In Scope:**
