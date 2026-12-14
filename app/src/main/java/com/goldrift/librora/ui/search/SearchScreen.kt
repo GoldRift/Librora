@@ -58,6 +58,7 @@ import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -114,6 +115,9 @@ fun SearchRoute(
     onResultClick: (String) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // The view model outlives a visit to Settings, so re-read the installed extensions on entry:
+    // chips appear for a source installed in the meantime and vanish for one that was removed.
+    LaunchedEffect(Unit) { viewModel.refreshAvailableSources() }
     val requestNotification = rememberNotificationPermissionRequest()
     SearchScreen(
         state = state,

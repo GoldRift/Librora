@@ -41,6 +41,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  *
  * The source chips only narrow this screen's [SearchFilters]: a disabled source stays governed by
  * the settings screen, and no chip writes [com.goldrift.librora.data.sources.SourceStateRepository].
+ * The chips mirror the installed extensions: [refreshAvailableSources] re-reads the registry when
+ * the screen is entered and before a search runs, so a source has a chip only while its extension
+ * is installed, labelled with the manifest name.
  */
 @HiltViewModel
 class SearchViewModel @Inject constructor(
@@ -56,16 +59,17 @@ class SearchViewModel @Inject constructor(
     private val searchHistoryDao: SearchHistoryDao,
 ) : ViewModel() {
 
-    private val availableSources = registry.all().map { it.sourceId }
+    private val _state = MutableStateFlow(initialUiState())
 
-    private val _state = MutableStateFlow(
-        // A full chip row means "all sources", so the selection starts full and a tap removes one.
-        SearchUiState(
-            availableSources = availableSources,
-            selectedSources = availableSources.toSet(),
-            sourceLabels = labelsFor(availableSources),
-        ),
-    )
+    // A full chip row means "all sources", so the selection starts full and a tap removes one.
+    private fun initialUiState(): SearchUiState {
+        val sources = registry.all().map { it.sourceId }
+        return SearchUiState(
+            availableSources = sources,
+            selectedSources = sources.toSet(),
+            sourceLabels = labelsFor(sources),
+        )
+    }
     val state: StateFlow<SearchUiState> = _state.asStateFlow()
 
     private var searchJob: Job? = null
@@ -106,6 +110,7 @@ class SearchViewModel @Inject constructor(
     }
 
     fun submit() {
+        refreshAvailableSources()
         if (refuseEmptySelection()) return
         val request = requestOrNull() ?: return
         viewModelScope.launch {
@@ -151,6 +156,25 @@ class SearchViewModel @Inject constructor(
         if (current.searching || !current.canLoadMore) return
         val request = requestOrNull() ?: return
         launchSearch(request = request, page = current.page + 1, seed = current.results)
+    }
+
+    /**
+     * Re-reads the registry so the chip row mirrors the installed extensions: a newly installed
+     * source starts selected, a removed one drops out of the selection, and labels come from the
+     * extension manifests. Installs can land while this view model lives (it is activity-scoped),
+     * so the initial snapshot alone would keep showing chips for removed extensions and miss new
+     * ones until the process restarts.
+     */
+    fun refreshAvailableSources() {
+        val sources = registry.all().map { it.sourceId }
+        val newlyInstalled = sources.toSet() - _state.value.availableSources.toSet()
+        _state.update { current ->
+            current.copy(
+                availableSources = sources,
+                selectedSources = (current.selectedSources intersect sources.toSet()) + newlyInstalled,
+                sourceLabels = current.sourceLabels + labelsFor(sources),
+            )
+        }
     }
 
     fun toggleSource(sourceId: SourceId) {
@@ -335,6 +359,7 @@ class SearchViewModel @Inject constructor(
     }
 
     private fun requestOrNull(): SearchRequest? {
+        refreshAvailableSources()
         val current = _state.value
         val query = current.query.trim()
         if (query.isEmpty()) return null
@@ -347,7 +372,7 @@ class SearchViewModel @Inject constructor(
                 // The pipeline reads an empty source set as no constraint, so a full row normalises
                 // back to it and still hits the cache entry a plain search wrote. A partially
                 // selected row is never empty, because requestOrNull refuses an empty selection.
-                sourceIds = if (current.selectedSources.containsAll(availableSources)) {
+                sourceIds = if (current.selectedSources.containsAll(current.availableSources)) {
                     emptySet()
                 } else {
                     current.selectedSources

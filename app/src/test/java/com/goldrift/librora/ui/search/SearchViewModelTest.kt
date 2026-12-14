@@ -8,7 +8,25 @@ import com.goldrift.librora.core.database.SearchHistoryDao
 import com.goldrift.librora.core.model.DownloadKind
 import com.goldrift.librora.core.model.HashType
 import com.goldrift.librora.core.model.MediaType
+import com.goldrift.librora.core.database.InstalledExtension
 import com.goldrift.librora.core.model.SourceId
+import com.goldrift.librora.data.extensions.ExtensionCapability
+import com.goldrift.librora.data.extensions.ExtensionInstallRefusal
+import com.goldrift.librora.data.extensions.ExtensionInstallResult
+import com.goldrift.librora.data.extensions.ExtensionManifest
+import com.goldrift.librora.data.extensions.ExtensionOrigin
+import com.goldrift.librora.data.extensions.ExtensionPagination
+import com.goldrift.librora.data.extensions.ExtensionRollbackResult
+import com.goldrift.librora.data.extensions.ExtensionSettingsRepository
+import com.goldrift.librora.data.extensions.ExtensionStore
+import com.goldrift.librora.data.extensions.InstalledPackage
+import com.goldrift.librora.data.extensions.JsExtensionContext
+import com.goldrift.librora.data.extensions.JsRuntime
+import com.goldrift.librora.data.extensions.SemVer
+import com.goldrift.librora.data.sources.RegistrySourceLabelProvider
+import com.goldrift.librora.data.sources.SourceRegistry
+import java.io.File
+import java.nio.file.Files
 import com.goldrift.librora.core.network.ChallengeProvider
 import com.goldrift.librora.core.updater.InstalledVersion
 import com.goldrift.librora.core.updater.InstalledVersionProvider
@@ -720,6 +738,51 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun sourceChipsFollowInstalledExtensionsWithManifestNames() = runTest(dispatcher) {
+        val fixtureId = SourceId("com.example.books")
+        val store = FakeExtensionStore()
+        val registry = SourceRegistry(
+            store,
+            SourceStateRepository(FakeSourceStateDao(emptyList())),
+            object : JsRuntime {
+                override suspend fun call(context: JsExtensionContext, entry: String, request: Map<String, Any?>): Any? = null
+            },
+            ExtensionSettingsRepository(FakePreferencesDataStore()),
+        )
+        val fixture = Fixture(
+            labelProvider = RegistrySourceLabelProvider(registry),
+            registryOverride = registry,
+        )
+
+        // No extension installed: no source chips.
+        assertEquals(emptyList<SourceId>(), fixture.state().availableSources)
+
+        store.packages = listOf(installedPackage(fixtureId, "Fixture Books"))
+        fixture.viewModel.refreshAvailableSources()
+
+        assertEquals(listOf(fixtureId), fixture.state().availableSources)
+        assertEquals(setOf(fixtureId), fixture.state().selectedSources)
+        assertEquals("Fixture Books", fixture.state().sourceLabels[fixtureId])
+
+        fixture.viewModel.toggleSource(fixtureId)
+        store.packages = listOf(
+            installedPackage(fixtureId, "Fixture Books"),
+            installedPackage(SourceId.LIBGEN, "LibGen"),
+        )
+        fixture.viewModel.refreshAvailableSources()
+
+        // The deselection survives a refresh; the newly installed source starts selected.
+        assertEquals(setOf(SourceId.LIBGEN), fixture.state().selectedSources)
+        assertEquals("LibGen", fixture.state().sourceLabels[SourceId.LIBGEN])
+
+        store.packages = emptyList()
+        fixture.viewModel.refreshAvailableSources()
+
+        assertEquals(emptyList<SourceId>(), fixture.state().availableSources)
+        assertEquals(emptySet<SourceId>(), fixture.state().selectedSources)
+    }
+
+    @Test
     fun updateBadgeHiddenWithoutPendingManifest() = runTest(dispatcher) {
         val fixture = Fixture(FakeSearchAdapter(SourceId.LIBGEN) { SourceResult.Empty })
         advanceUntilIdle()
@@ -823,11 +886,12 @@ class SearchViewModelTest {
         val labelProvider: SourceLabelProvider = SourceLabelProvider { null },
         val coverStore: FakeCoverStore = FakeCoverStore(),
         val settings: LibroraSettings = LibroraSettings(FakePreferencesDataStore()),
+        val registryOverride: SourceRegistry? = null,
     ) {
         val starterCalls = mutableListOf<String?>()
         private val starter = DownloadServiceStarter { jobId -> starterCalls += jobId; true }
         private val folder = FakeStorageFolder(accessible = folderAccessible)
-        private val registry = searchRegistry(*adapters)
+        private val registry = registryOverride ?: searchRegistry(*adapters)
 
         val cache = SearchCache(MutableClock())
 
@@ -907,6 +971,67 @@ class SearchViewModelTest {
         override suspend fun deleteFor(url: String) {
             deleteCalls += url
         }
+    }
+
+    private fun installedPackage(sourceId: SourceId, name: String): InstalledPackage {
+        val directory = Files.createTempDirectory("ext-" + sourceId.value).toFile()
+        File(directory, "main.js").writeText("function search() { return []; }")
+        return InstalledPackage(
+            entity = InstalledExtension(
+                sourceId = sourceId,
+                name = name,
+                version = "1.0.0",
+                apiVersion = 1,
+                origin = ExtensionOrigin.Seed.storageValue,
+                signerFingerprint = null,
+                manifestJson = "",
+                installedAt = 0L,
+            ),
+            manifest = ExtensionManifest(
+                id = sourceId,
+                name = name,
+                version = SemVer(1, 0, 0),
+                apiVersion = 1,
+                mediaTypes = listOf(MediaType.EBOOK),
+                hosts = listOf("example.invalid"),
+                capabilities = setOf(ExtensionCapability.SEARCH),
+                pagination = ExtensionPagination.PAGE,
+                filters = emptySet(),
+                settings = emptyList(),
+            ),
+            directory = directory,
+        )
+    }
+
+    private class FakeExtensionStore : ExtensionStore {
+        var packages: List<InstalledPackage> = emptyList()
+
+        override suspend fun install(
+            packageDir: File,
+            origin: ExtensionOrigin,
+            signerFingerprint: String?,
+        ): ExtensionInstallResult =
+            ExtensionInstallResult.Refused(ExtensionInstallRefusal.PackageDirInvalid("test store"))
+
+        override suspend fun installed(sourceId: SourceId): InstalledPackage? =
+            packages.firstOrNull { it.entity.sourceId == sourceId }
+
+        override suspend fun list(): List<InstalledPackage> = packages
+
+        override suspend fun remove(sourceId: SourceId): Boolean {
+            val existed = packages.any { it.entity.sourceId == sourceId }
+            packages = packages.filterNot { it.entity.sourceId == sourceId }
+            return existed
+        }
+
+        override suspend fun rollback(sourceId: SourceId): ExtensionRollbackResult =
+            ExtensionRollbackResult.NotInstalled
+
+        override fun cachedList(): List<InstalledPackage> = packages
+
+        override suspend fun refresh(): List<InstalledPackage> = packages
+
+        override suspend fun setRemotelyDisabled(sourceId: SourceId, disabled: Boolean) = Unit
     }
 
     private class FakePreferencesDataStore : DataStore<Preferences> {
