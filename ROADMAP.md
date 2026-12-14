@@ -15,7 +15,7 @@
 - [x] S10 — Build settings, source health, backup and the in-app APK updater
 - [x] S11 — Extension-based sources: QuickJS runtime, signed repos and JS ports of LibGen, Z-Library and AudiobookBay; delete the Kotlin adapters and SLUM
 - [x] S12 — Harden security, privacy, legal notices and failure handling
-- [ ] S13 — Test the device matrix, fixtures, TorBox contracts and e-ink screens
+- [x] S13 — Test the device matrix, fixtures, TorBox contracts and e-ink screens
 - [ ] S14 — Add the release CI, latest.json and checksums; release on GitHub with Obtainium instructions
 
 Anna's Archive and WeLib are deferred. See §12.
@@ -948,7 +948,7 @@ Decisions from planning this phase:
   - `./gradlew :app:testDebugUnitTest`
   - `./gradlew :app:assembleDebug`
 
-### - [ ] Step S13.3: Manual device matrix (`step-s13-3-device-matrix`)
+### - [x] Step S13.3: Manual device matrix (`step-s13-3-device-matrix`)
 
 - **Goal:** The §5 manual matrix is run where a device exists and honestly marked not run where one does not, with failures recorded instead of claimed away.
 - **In Scope:**
