@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import com.goldrift.librora.core.database.Asset
 import com.goldrift.librora.core.database.LibroraDatabase
 import com.goldrift.librora.core.model.DownloadState
+import com.goldrift.librora.core.model.LocalState
 import com.goldrift.librora.data.download.DownloadController
 import com.goldrift.librora.data.download.SafeDocumentWriter
 import javax.inject.Inject
@@ -33,6 +34,20 @@ class DeleteFromLibrary @Inject constructor(
         database.withTransaction {
             assets.forEach { database.assetDao().deleteById(it.id) }
             database.workDao().deleteById(workId)
+        }
+    }
+
+    /** Empties the Downloaded list. Unlike [deleteAsset] the files stay in the folder. */
+    suspend fun clearDownloaded() {
+        database.withTransaction {
+            database.assetDao().getAll()
+                .filter { it.localState == LocalState.READY || it.localState == LocalState.MISSING }
+                .forEach { asset ->
+                    database.assetDao().deleteById(asset.id)
+                    if (database.assetDao().getByWorkId(asset.workId).isEmpty()) {
+                        database.workDao().deleteById(asset.workId)
+                    }
+                }
         }
     }
 

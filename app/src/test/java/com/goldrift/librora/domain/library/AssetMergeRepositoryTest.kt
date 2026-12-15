@@ -7,9 +7,7 @@ import com.goldrift.librora.core.database.Asset
 import com.goldrift.librora.core.database.AssetSource
 import com.goldrift.librora.core.database.DownloadJob
 import com.goldrift.librora.core.database.LibroraDatabase
-import com.goldrift.librora.core.database.Tag
 import com.goldrift.librora.core.database.Work
-import com.goldrift.librora.core.database.WorkTag
 import com.goldrift.librora.core.model.AssetFormat
 import com.goldrift.librora.core.model.ContentKey
 import com.goldrift.librora.core.model.DownloadKind
@@ -50,11 +48,9 @@ class AssetMergeRepositoryTest {
     }
 
     @Test
-    fun sameMd5FromTwoSourcesLeavesOneAssetWithBothSourcesAndMovedTags() = runBlocking {
+    fun sameMd5FromTwoSourcesLeavesOneAssetWithBothSources() = runBlocking {
         seedWork(CANONICAL_WORK)
         seedWork(PROVISIONAL_WORK)
-        database.tagDao().insert(Tag(id = "tag-favorites", name = "Favorites"))
-        database.tagDao().addToWork(WorkTag(workId = PROVISIONAL_WORK, tagId = "tag-favorites"))
 
         val inserted = repository.insertOrMerge(
             incoming = incoming(workId = CANONICAL_WORK, contentKey = ContentKey.md5(MediaType.EBOOK, MD5)),
@@ -111,11 +107,6 @@ class AssetMergeRepositoryTest {
             2_000L,
             database.assetSourceDao().find(canonicalId, SourceId.WELIB, WELIB_REF)?.lastSeenAt,
         )
-        assertEquals(
-            listOf("Favorites"),
-            database.tagDao().getTagsForWork(CANONICAL_WORK).map { it.name },
-        )
-        assertTrue(database.tagDao().getTagsForWork(PROVISIONAL_WORK).isEmpty())
     }
 
     @Test
@@ -221,8 +212,6 @@ class AssetMergeRepositoryTest {
     fun zLibraryProvisionalFoldsIntoAnExistingMd5Asset() = runBlocking {
         seedWork(CANONICAL_WORK)
         seedWork(PROVISIONAL_WORK)
-        database.tagDao().insert(Tag(id = "tag-read", name = "Read later"))
-        database.tagDao().addToWork(WorkTag(workId = PROVISIONAL_WORK, tagId = "tag-read"))
         database.assetDao().insert(
             asset(
                 id = "asset-canonical",
@@ -278,11 +267,6 @@ class AssetMergeRepositoryTest {
         assertEquals(2, sources.size)
         assertEquals(SourceId.ANNAS, sources.single { it.isPrimary }.sourceId)
         assertTrue(sources.single { it.sourceId == SourceId.ZLIBRARY }.isPrimary.not())
-        assertEquals(
-            listOf("Read later"),
-            database.tagDao().getTagsForWork(CANONICAL_WORK).map { it.name },
-        )
-        assertTrue(database.tagDao().getTagsForWork(PROVISIONAL_WORK).isEmpty())
     }
 
     @Test
@@ -372,8 +356,6 @@ class AssetMergeRepositoryTest {
     fun multiFileBtihSelectionFoldsIntoAnExistingFileKey() = runBlocking {
         seedWork(CANONICAL_WORK)
         seedWork(PROVISIONAL_WORK)
-        database.tagDao().insert(Tag(id = "tag-favorite", name = "Favorite"))
-        database.tagDao().addToWork(WorkTag(workId = PROVISIONAL_WORK, tagId = "tag-favorite"))
 
         val targetKey = ContentKey.btih(MediaType.AUDIOBOOK, INFOHASH, FILE_ID.toString()).value
         database.assetDao().insert(
@@ -451,11 +433,6 @@ class AssetMergeRepositoryTest {
         assertEquals(INFOHASH, sources.single { it.isPrimary }.sourceRef)
         assertTrue(sources.single { it.sourceRef == "$INFOHASH-mirror" }.isPrimary.not())
 
-        assertEquals(
-            listOf("Favorite"),
-            database.tagDao().getTagsForWork(CANONICAL_WORK).map { it.name },
-        )
-        assertTrue(database.tagDao().getTagsForWork(PROVISIONAL_WORK).isEmpty())
 
         val ready = database.downloadJobDao().getById("job-ready")!!
         assertEquals("asset-file", ready.assetId)
@@ -1055,11 +1032,9 @@ class AssetMergeRepositoryTest {
     }
 
     @Test
-    fun insertOrMergePromotesAProvisionalAssetAndMovesTagsFromTheIncomingWork() = runBlocking {
+    fun insertOrMergePromotesAProvisionalAssetFromTheIncomingWork() = runBlocking {
         seedWork(CANONICAL_WORK)
         seedWork(PROVISIONAL_WORK)
-        database.tagDao().insert(Tag(id = "tag-reading", name = "Reading"))
-        database.tagDao().addToWork(WorkTag(workId = CANONICAL_WORK, tagId = "tag-reading"))
 
         val provisionalId = "asset-provisional"
         database.assetDao().insert(
@@ -1091,11 +1066,6 @@ class AssetMergeRepositoryTest {
         )
 
         assertEquals(MergeOutcome.Promoted(provisionalId, canonicalKey()), outcome)
-        assertEquals(
-            listOf("Reading"),
-            database.tagDao().getTagsForWork(PROVISIONAL_WORK).map { it.name },
-        )
-        assertTrue(database.tagDao().getTagsForWork(CANONICAL_WORK).isEmpty())
         assertEquals(PROVISIONAL_WORK, database.assetDao().getById(provisionalId)!!.workId)
     }
 

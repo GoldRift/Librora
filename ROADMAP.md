@@ -10,9 +10,9 @@
 - [x] S5 — Z-Library, the native DiamWall solver and the ebook download path (contracts below)
 - [x] S6 — Unified search: fan-out, merge, provenance, pagination and the Search screen (contracts below)
 - [x] S7 — Build the Downloads screen: progress, controls and resume (contracts below)
-- [x] S8 — Build the library: import, tags, sort/filter, open, export and delete
+- [x] S8 — Build the library (nothing left of it: wrapped into the Downloads tab, see §2 Tabs)
 - [x] S9 — Complete the e-ink profile (manual On/Off, no detection) and add screenshot tests
-- [x] S10 — Build settings, source health, backup and the in-app APK updater
+- [x] S10 — Build settings, source health, backup (since removed) and the in-app APK updater
 - [x] S11 — Extension-based sources: QuickJS runtime, signed repos and JS ports of LibGen, Z-Library and AudiobookBay; delete the Kotlin adapters and SLUM
 - [x] S12 — Harden security, privacy, legal notices and failure handling
 - [x] S13 — Test the device matrix, fixtures, TorBox contracts and e-ink screens
@@ -204,7 +204,7 @@ LibGen already resolves a download link but nothing carries it to the engine (§
 
 The engine already exists: `DownloadController` (start, pause, cancel, retry, resume, `observeJobs`), the `dataSync` service with `onTimeout`, `TorBoxJobManager.poll`/`selectFile`, and startup reconciliation. What is missing is the screen and the service wiring: nothing in `main` calls `DownloadService.start`, so a queued job never runs until this phase. The Downloads screen is the primary control surface (§3.7); notifications stay secondary and unchanged.
 
-Decisions from planning this phase: a bottom bar with Search, Downloads and Library (Library arrives in S8); the SAF folder picker lands here, not in onboarding (S10); periodic WorkManager reconciliation is deferred to S12 and is out of scope below.
+Decisions from planning this phase: a bottom bar with Search, Downloads and Library, later reduced to Search and Downloads (§2 Tabs); the SAF folder picker lands here, not in onboarding (S10); periodic WorkManager reconciliation is deferred to S12 and is out of scope below.
 
 ### - [x] Step S7.1: Downloads state and service wiring (`step-s7-1-downloads-state-wiring`)
 
@@ -239,7 +239,7 @@ Decisions from planning this phase: a bottom bar with Search, Downloads and Libr
 - **In Scope:**
   - `ui/downloads/DownloadsScreen` and its ViewModel state from S7.1: three sections (Active, Failed, Finished), each row showing Work title, format and size, phase text, whole-percent progress when the total is known (downloaded bytes only when it is not), speed in normal mode, and the redacted error message on FAILED rows.
   - Controls per state: Pause on running states, Resume on PAUSED (except SELECTION_REQUIRED), Retry on FAILED, Cancel on every state except COMPLETE and CANCELLED behind a confirm dialog (cancel drops the `.part` bytes), file choice on SELECTION_REQUIRED rows (the tap target is wired in S7.3). Clear finished is a button on the Finished section and calls `clearFinished()` with no confirm, since it deletes job rows only.
-  - Bottom bar in `LibroraNavHost`: NavigationBar with Search, Downloads and Library as top-level destinations (single-top, back stack pops to the start destination, state restored on return). The bar shows on those three routes only, not on Settings. Library is a placeholder empty state under `ui/library` that S8 replaces; it says the library is empty and that added books appear there, nothing more.
+  - Bottom bar in `LibroraNavHost`: NavigationBar with Search, Downloads and Library as top-level destinations (single-top, back stack pops to the start destination, state restored on return). The bar shows on those top-level routes only, not on Settings. The Library destination was a placeholder here and was dropped later (§2 Tabs).
   - Folder picker: when no folder is set or the grant is gone, Downloads shows a Choose library folder action (OpenDocumentTree). A result goes through `StorageFolder.remember`; a refusal shows a message and stores nothing. The banner also appears when access is lost mid-list. Resume/Retry with no accessible folder opens the picker instead of starting, per the S7.1 gate.
   - `POST_NOTIFICATIONS` is requested at the first download start from this screen and from the Search add path. Denial changes nothing on this screen; every control keeps working without notifications.
   - E-ink branch in the same composable, following the SearchScreen pattern: static whole-percent text, no determinate bar, no speed, no ripple, no animated modifiers, simple dialogs only, 56dp targets. Updates are deduplicated per whole percent so a downloading row does not recompose per chunk.
@@ -280,6 +280,8 @@ Decisions from planning this phase: a bottom bar with Search, Downloads and Libr
   - `./gradlew :app:assembleDebug`
 
 ## Phase 4 — S8: Library
+
+> **Superseded.** The Library tab, tags, sort/filter, import (picker and folder scan) and the backup steps S10.4/S10.5 were removed when Downloads became the library surface (§2 Tabs, §2 Downloads is the library). What survives from this phase is the book detail screen, covers on detail, Open/Share/Delete and the file actions seam. Room dropped the `tag` and `work_tag` tables in migration 3 to 4. The text below is history, not the current contract.
 
 The Library tab is a placeholder (`ui/library/LibraryScreen.kt`). Room already holds everything it needs: `Work`/`Asset`/`AssetSource`/`Tag`/`WorkTag` and their DAOs exist, `SafeDocumentWriter.delete` and `DocumentProbe` exist, and `AddToLibrary` already writes rows from Search. What is missing is every library operation: list, tags, open, share, delete, import, and the result detail screen S6.4 leaves out.
 
@@ -395,19 +397,19 @@ Decisions from planning this phase: rows are per Work, with one badge per held a
 
 - **Goal:** Files dropped into the library folder in Librora naming are claimed into the library on demand, and startup reconciliation stops deleting them first.
 - **In Scope:**
-  - `DocumentProbe` gains `listCandidates(): List<FolderCandidate>` (uri, display name, size bytes) with a default empty implementation; `AndroidSafeDocumentWriter` implements it over the tree-root child query it already uses, keeping only names that `LibraryFilename.carriesHashSuffix` accepts. Unreadable or revoked folder lists nothing.
+  - `DocumentProbe` gains `listCandidates(): List<FolderCandidate>` (uri, display name, size bytes) with a default empty implementation; `AndroidSafeDocumentWriter` implements it over the tree-root child query it already uses, keeping every file regardless of name. Unreadable or revoked folder lists nothing.
   - `DownloadReconciler` loses the orphan-document deletion pass and the `removedDocuments` field from `ReconcileReport`: startup deletes no document, suffix-carrying or not. Missing-asset marking, phantom-job failure and interrupted-job resume are unchanged. The reconciler tests that pinned deletion are rewritten to pin that documents survive, and a second pass still reports no changes.
-  - Claiming reuses the S8.4 importer core with two differences: the document is already in the folder, so no copy happens (`SafeDocumentWriter.write` is never called), and the parsed hash fragment must equal the computed MD5's first eight characters or the file is refused as a hash mismatch and left in place. Candidates are the probe list minus documents already referenced by an asset, compared by document id the way the reconciler compared them. Files are claimed in name order. Outcomes are the S8.4 set: Imported inserts Work (`IMPORT`) and READY Asset pointing at the candidate URI with no `AssetSource` row; Linked updates a non-live existing asset to the candidate URI; AlreadyHeld (READY live asset under the same contentKey at a different URI) and hash mismatches leave the file untouched and are reported by name.
-  - The Library shows Import from folder only while the folder is accessible and at least one unreferenced candidate exists. Tapping it claims sequentially with static progress (current file name and done/total counts, the e-ink form included), then shows the same outcome report as the picker. Claimed files are referenced afterwards, so a second scan does not list them; mismatched and already-held files stay listed for the next scan.
+  - Claiming reuses the S8.4 importer core with two differences: the document is already in the folder, so no copy happens (`SafeDocumentWriter.write` is never called), and identity comes from the computed MD5 of the contents, never from the filename: a bracketed number in an external name (for example a source id) is not a hash fragment and never refuses a valid file. Candidates are the probe list minus documents already referenced by an asset, compared by document id the way the reconciler compared them. Files are claimed in name order. Outcomes are the S8.4 set: Imported inserts Work (`IMPORT`) and READY Asset pointing at the candidate URI with no `AssetSource` row; Linked updates a non-live existing asset to the candidate URI; AlreadyHeld (READY live asset under the same contentKey at a different URI) leaves the file untouched and is reported by name.
+  - The Library shows Import from folder only while the folder is accessible and at least one unreferenced candidate exists. Tapping it claims sequentially with static progress (current file name and done/total counts, the e-ink form included), then shows the same outcome report as the picker. Claimed files are referenced afterwards, so a second scan does not list them; already-held files stay listed for the next scan.
 - **Out of Scope:**
-  - Automatic claiming at startup or on tab open, recursive subfolder scans, deleting mismatched files, claiming files without the hash suffix, any other reconciler behavior change.
+  - Automatic claiming at startup or on tab open, recursive subfolder scans, deleting mismatched files, any other reconciler behavior change.
 - **Acceptance Criteria:**
   - [ ] Reconciler tests: an unreferenced suffix-carrying document survives `reconcile()` (the fake writer's `delete` is never called), the report carries no removed count, and the second pass changes nothing; the missing/phantom/resume cases pass unchanged.
-  - [ ] Claim tests on known bytes: a candidate in Librora form whose fragment matches the computed MD5 imports READY with the candidate URI and the literal contentKey; a wrong fragment is a named mismatch refusal with zero rows written and the document delete never called.
+  - [ ] Claim tests on known bytes: a candidate in Librora form imports READY with the candidate URI and the literal contentKey; a candidate whose bracketed fragment is not the content hash (an external numeric id) still imports under the computed MD5, with the document delete never called.
   - [ ] A candidate whose contentKey matches a live READY asset at another URI is AlreadyHeld and left in place; one matching a REMOTE asset is Linked to the candidate URI with no writer call and no new Work.
-  - [ ] A candidate already referenced by an asset is excluded before any hashing; a file without the hash suffix never reaches the claim list.
+  - [ ] A candidate already referenced by an asset is excluded before any hashing; a plain-named book reaches the claim list, and an unsupported extension does not.
   - [ ] ViewModel tests with a fake probe: with zero candidates the action is hidden, with two it claims in name order, progress counts 1 of 2 then 2 of 2, and the report lists both outcomes.
-  - [ ] Manual on device: copy a Librora-named EPUB into the library folder with a file manager, restart the app and confirm the file survives startup, then Library shows Import from folder (1); claim it and open it. Rename one copy's hash fragment wrong and confirm the claim reports the mismatch and leaves the file.
+  - [ ] Manual on device: copy a Librora-named EPUB into the library folder with a file manager, restart the app and confirm the file survives startup, then Library shows Import from folder (1); claim it and open it. Rename one copy's bracketed fragment to a non-hash number and confirm the claim still imports it under its content hash.
 - **Verification:**
   - `./gradlew :app:testDebugUnitTest --tests 'com.goldrift.librora.data.download.*' --tests 'com.goldrift.librora.domain.library.*' --tests 'com.goldrift.librora.ui.library.*'`
   - `./gradlew :app:testDebugUnitTest`
@@ -443,7 +445,7 @@ Decisions from planning this phase: there is no device detection and no Auto mod
 - **Goal:** Every existing screen has a committed golden in normal and e-ink, verified on the JVM with no device.
 - **In Scope:**
   - Roborazzi joins the catalog: a `roborazzi` version and library and plugin entries in `gradle/libs.versions.toml`, the plugin applied in `app/build.gradle.kts`, and the test dependency wired. The chosen version must run against the current Robolectric and Compose setup in `:app:testDebugUnitTest` (native graphics mode); no `androidTest` source set is created.
-  - Capture tests live in the `ui/screenshot` test package (`app/src/test/java/com/goldrift/librora/ui/screenshot/`) and render the state-driven screen composables directly: `SearchScreen`, `SearchDetailScreen`, `DownloadsScreen`, `TorBoxFilePicker`, `LibraryScreen`, `LibraryWorkDetailScreen`, `SettingsScreen`, `OnboardingScreen`. Callbacks are no-ops; no ViewModel, Hilt graph or nav host is constructed.
+  - Capture tests live in the `ui/screenshot` test package (`app/src/test/java/com/goldrift/librora/ui/screenshot/`) and render the state-driven screen composables directly: `SearchScreen`, `SearchDetailScreen`, `DownloadsScreen`, `TorBoxFilePicker`, `LibraryWorkDetailScreen`, `SettingsScreen`, `OnboardingScreen`. Callbacks are no-ops; no ViewModel, Hilt graph or nav host is constructed.
   - Each capture renders under `LibroraTheme(eink = false, dynamicColor = false)` and `LibroraTheme(eink = true)`, at one fixed capture size held in a named constant in the test, so goldens are comparable across runs and machines. Locale-dependent rendering stays the Robolectric default used by the existing UI tests.
   - Fixture states are literal UiState and domain constructions in the test, reusing the construction patterns of the existing ViewModel tests: Search in its empty state and with one result, Search detail with one known result, Downloads with one active row, the TorBox picker with two audio candidates, Library with one Work row, Library Work detail with one READY asset, Settings, and Onboarding. Every fixture carries `coverUrl = null`, so covers render as the shape badge and no capture touches the network.
   - Goldens are committed at the location Roborazzi records them, and refreshing them is the `recordRoborazziDebug` task named in Conventions & Verification.
@@ -558,7 +560,7 @@ New screens and changed screens re-record their affected Roborazzi goldens in th
   - `./gradlew :app:verifyRoborazziDebug`
   - `./gradlew :app:assembleDebug`
 
-### - [x] Step S10.4: Backup container, export and import (`step-s10-4-backup-domain`)
+### - [x] Step S10.4: Backup container, export and import (`step-s10-4-backup-domain`) — superseded, code removed
 
 - **Goal:** A user can export the library metadata, the held files, or both into one plain ZIP, and import any of the three back by merging on `contentKey`, with no data written for a malformed file.
 - **In Scope:**
@@ -584,7 +586,7 @@ New screens and changed screens re-record their affected Roborazzi goldens in th
   - `./gradlew :app:testDebugUnitTest`
   - `./gradlew :app:assembleDebug`
 
-### - [x] Step S10.5: Backup Settings UI (`step-s10-5-backup-ui`)
+### - [x] Step S10.5: Backup Settings UI (`step-s10-5-backup-ui`) — superseded, code removed
 
 - **Goal:** The S10.4 container is reachable from Settings: choose a mode, export to a picked file, import a picked file, and read the literal report.
 - **In Scope:**
@@ -1033,7 +1035,7 @@ The three current sources run as seed JavaScript extensions (§3.3). TorBox is t
 | Distribution | GitHub Releases plus Obtainium plus the in-app updater; no Play Store, no F-Droid |
 | Updates | latest.json manifest; one universal APK; SHA-256 and size checked in-app; PackageInstaller with system signer check |
 | Android floor | minSdk 26, targetSdk 36, no Google Play Services |
-| v1 scope | Download plus library only; no built-in reader or audio player |
+| v1 scope | Download and keep the file; no built-in reader, audio player or collection management |
 | Data model | Work to Asset to AssetSource; mediaType on Asset |
 | Storage | SAF library folder plus app-private staging |
 | TorBox | Port SignalBooks pipeline semantics |
@@ -1047,16 +1049,18 @@ The three current sources run as seed JavaScript extensions (§3.3). TorBox is t
 | Stack | Single module, package-by-feature, Hilt, Room, OkHttp, Jsoup, Coil, DataStore, Navigation Compose, Material3 1.5.0 |
 | Metadata | Source metadata plus optional cached OpenLibrary enrichment |
 | ABB host | Declared in the ABB extension manifest; the baseUrl setting validates against allowedHosts |
-| Backup | Local plain ZIP export and import (formatVersion 1; TorBox key never exported because the exporter takes no key store; modes and merge rules in S10.4); legacy v1 abbBaseUrl imports into the ABB extension baseUrl setting |
+| Backup | None in the app. allowBackup is false on every API level, the TorBox key never leaves the device, and there is no export or import to leak it |
 | Source health | Manifest capabilities, source health, extension conformance tests |
 | Credentials | None for Anna's Archive or Z-Library; TorBox API key only |
 | TorBox auth | Authorization Bearer for API calls; token query parameter for requestdl; API key stored encrypted |
 | TorBox multi-file | Show file list, pick one audio file; zip deferred to v2 |
-| Library | Tags plus sort/filter plus imported state |
+| Tabs | Search and Downloads only |
+| Downloads is the library | The Downloads tab shows active and failed jobs, then the downloaded files, one row per file with Open and Share. Tapping a row opens the book detail (cover, metadata, provenance, Open, Share, Copy magnet, Delete). A Clear action on the Downloaded header drops those rows and keeps the files in the folder, like a browser downloads page. No tags, no filters, no sort control, no import, no covers on rows |
+| Books stored | A book lives in the Work/Asset tables as a consequence of downloading it; the UI never asks the user to manage a collection |
 | Search cache | 10-minute in-memory only |
 | E-ink mode choice | Manual On/Off in onboarding and Settings; default Off; no device detection |
 | Localization | English strings externalized, ready for translation later |
-| Import | SAF import on first run and from Settings |
+| Import | None. Files reach the folder only through a download; the folder is never listed or scanned |
 
 ## 3. Architecture
 
@@ -1069,7 +1073,7 @@ Packages:
 - core/model — Work, Asset, SourceRef, DownloadJob, enums
 - core/database — Room entities, DAOs, migrations
 - core/network — OkHttp client, host rate limiter, retry policy, user agent
-- core/security — Tink/Keystore token store, redaction, backup crypto
+- core/security — Tink/Keystore token store, redaction
 - core/design — Material3 theme, e-ink theme, motion scheme, indication
 - core/updater — GitHub release check, APK verification, installer
 - data/extensions — extension store and registry, signed repositories and updater, per-source settings, QuickJS runtime and host bridges, DiamWallPowSolver
@@ -1077,7 +1081,7 @@ Packages:
 - data/torbox — TorBox client, job manager, file selection
 - data/download — download engine, SAF writer, resume, verification
 - domain/search — SearchOrchestrator, merge, dedupe, filters
-- domain/library — import, tags, sort, filter, export
+- domain/library — add, merge and delete
 - ui/search, ui/library, ui/downloads, ui/settings, ui/sources, ui/onboarding
 - ui/eink — e-ink components (no device detection)
 
@@ -1138,7 +1142,6 @@ One row per source occurrence of an Asset. This is what makes "merged by hash, w
 
 **Other tables**
 
-- Tag and WorkTag for collections
 - SourceState: sourceId, enabled, health, lastError, lastSuccess, parserVersion
 - SearchHistory: query, filters, lastUsedAt
 - Settings in DataStore, not Room
@@ -1147,7 +1150,7 @@ One row per source occurrence of an Asset. This is what makes "merged by hash, w
 
 - contentKey is the Asset identity: mediaType:MD5:<md5>, or mediaType:BTIH:<infohash> for a single-file audiobook, or mediaType:BTIH:<infohash>:<fileId> when one file is selected from a multi-file torrent. A provisional key is mediaType:SOURCE:<source>:<ref> and exists only until a canonical hash is available.
 - One Asset per contentKey. Source occurrences live in AssetSource; the search and library UI merge by contentKey and show every AssetSource row as an "also on" chip.
-- Merge transaction: if a canonical contentKey already exists, insert the new AssetSource row onto that Asset with isPrimary=0, retain the existing primary, move tags, and delete the provisional Asset in one Room transaction. If both sides already have a DownloadJob, keep the more advanced one (READY or COMPLETE beats queued; otherwise the newer) and cancel the other. Never update a UNIQUE contentKey into a value that already exists.
+- Merge transaction: if a canonical contentKey already exists, insert the new AssetSource row onto that Asset with isPrimary=0, retain the existing primary, and delete the provisional Asset in one Room transaction. If both sides already have a DownloadJob, keep the more advanced one (READY or COMPLETE beats queued; otherwise the newer) and cancel the other. Never update a UNIQUE contentKey into a value that already exists.
 - Z-Library has no md5 on search pages, so it starts with a provisional key. After download, compute the file MD5, set fileMd5, and reconcile: if an Asset with the MD5 key exists, fold the AssetSource into it and delete the provisional Asset; otherwise promote the provisional Asset by writing the canonical contentKey.
 - Audiobook promotion: an ABB asset starts as mediaType:BTIH:<infohash> from search/detail. When TorBox lists the files and the user selects one, keep that key for a single-file torrent; for a multi-file torrent promote to mediaType:BTIH:<infohash>:<fileId>, folding into an existing key if present. S3 has no TorBox yet, so the asset stays on the torrent-level key until selection.
 - BTIH is not a file hash: it identifies the torrent metainfo. Audiobooks keep BTIH as the torrent-level canonical identity, with the selected file id when needed, and use the TorBox file size plus a format sniff plus the computed fileMd5 for integrity. Never claim the BTIH verifies the downloaded bytes.
@@ -1321,7 +1324,6 @@ Tests: screenshot tests for both themes; a device pass on Boox (Android 11 and 1
 - E-ink: on/off, grayscale covers. No auto-detection. The stored `einkAlwaysOn` flag is wired or deleted here; it must not stay unread.
 - Appearance: light/dark/system, dynamic color (off in e-ink), accent.
 - Updates: check now, automatic daily check, download and install; latest.json is the stable channel.
-- Backup: plain ZIP export and import (formatVersion 1), modes METADATA_ONLY, FILES_ONLY or BOTH (default METADATA_ONLY; merge rules in S10.4).
 - About: version, licenses, source credits, legal notice.
 - Advanced: timeouts, retry counts, redacted logs, clear search cache.
 
@@ -1375,7 +1377,6 @@ Update UI:
 - SSRF guard: allowlist hosts from the extension manifest; refuse redirects to other hosts; never fetch an arbitrary user URL.
 - Sanitize filenames; when v2 adds zip extraction, guard it against zip-slip.
 - WebView only for challenge pages, never for arbitrary browsing.
-- Backup container: a plain ZIP container (metadata.json formatVersion 1) readable with any ZIP tool. The TorBox API key is never exported because the exporter takes no key store, so the exclusion is structural. Export modes are METADATA_ONLY (default), FILES_ONLY and BOTH; restore merges by contentKey under the S10.4 rules.
 - Legal notice on first run: no content is hosted, sources are third-party, the user is responsible for what they download and for local law.
 
 ### 3.14 Rate limiting
@@ -1440,8 +1441,8 @@ Checksum rules:
 - Onboarding: legal notice, storage folder, TorBox API key (skippable), e-ink choice, source toggles.
 - Home/Search: search field, source chips, media type filter, results with provenance badges and "also on" chips.
 - Result detail: metadata, source links, available assets, size, format, "download" or "add to library".
-- Downloads: active, queued, paused, failed; progress, speed, pause/cancel/retry; TorBox phase text.
-- Library: grid/list, tags, filters, sort, imported state, open/export/delete.
+- Downloads: active, queued, paused, failed; progress, speed, pause/cancel/retry; TorBox phase text; then the downloaded files with Open and Share, each row opening the book detail, with Clear emptying the list and leaving the files.
+- Book detail: cover, metadata, provenance, Open, Share, Copy magnet, View in Downloads while a job is open or failed, Delete file and Delete book.
 - Sources (in Settings): repositories and fingerprint confirmation, installed sources with enable, settings, remove and rollback, seed install, health and test.
 - Settings: as above.
 - E-ink variants of every screen: static, high contrast, no motion.
@@ -1481,7 +1482,7 @@ UI tests:
 
 - E-ink and normal screenshot tests
 - No-animation assertions in e-ink; static progress
-- Library filters, tags, import
+- Downloaded rows, Open and Share, book detail and delete
 - Notification-denied downloads still controllable from the Downloads screen
 - FGS quota exhausted path shows Resume
 
@@ -1525,9 +1526,9 @@ M4: Z-Library adapter and the native DiamWall 503 solver; ebook download request
 
 M5: unified search, merge, provenance, filters, pagination, in-memory cache.
 
-M6: library, import, tags, sort/filter, open/export/delete.
+M6: book detail, open/share/delete and the downloaded list in Downloads.
 
-M7: settings, source health, backup, in-app updater.
+M7: settings, source health, in-app updater.
 
 M8: security hardening, redaction, device matrix, e-ink screenshots, release.
 

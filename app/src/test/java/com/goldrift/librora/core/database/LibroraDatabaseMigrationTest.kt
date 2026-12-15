@@ -32,7 +32,11 @@ class LibroraDatabaseMigrationTest {
         createVersionDatabase(version = 1, schemaFile = SCHEMA_V1_FILE)
 
         val database = Room.databaseBuilder(context, LibroraDatabase::class.java, DATABASE_NAME)
-            .addMigrations(LibroraDatabase.MIGRATION_1_2, LibroraDatabase.MIGRATION_2_3)
+            .addMigrations(
+                LibroraDatabase.MIGRATION_1_2,
+                LibroraDatabase.MIGRATION_2_3,
+                LibroraDatabase.MIGRATION_3_4,
+            )
             .build()
         try {
             assertEquals("Dune", database.workDao().getById(WORK_ID)?.title)
@@ -60,7 +64,11 @@ class LibroraDatabaseMigrationTest {
         createVersionDatabase(version = 2, schemaFile = SCHEMA_V2_FILE)
 
         val database = Room.databaseBuilder(context, LibroraDatabase::class.java, DATABASE_NAME)
-            .addMigrations(LibroraDatabase.MIGRATION_1_2, LibroraDatabase.MIGRATION_2_3)
+            .addMigrations(
+                LibroraDatabase.MIGRATION_1_2,
+                LibroraDatabase.MIGRATION_2_3,
+                LibroraDatabase.MIGRATION_3_4,
+            )
             .build()
         try {
             assertEquals("Dune", database.workDao().getById(WORK_ID)?.title)
@@ -79,6 +87,26 @@ class LibroraDatabaseMigrationTest {
             database.installedExtensionDao().insert(extension)
             assertEquals(extension, database.installedExtensionDao().getById(extension.sourceId))
             assertEquals(listOf(extension), database.installedExtensionDao().getAll())
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun migratingFromThreeToFourDropsTheTagTablesAndKeepsRows() = runBlocking {
+        createVersionDatabase(version = 3, schemaFile = SCHEMA_V3_FILE)
+
+        val database = Room.databaseBuilder(context, LibroraDatabase::class.java, DATABASE_NAME)
+            .addMigrations(
+                LibroraDatabase.MIGRATION_1_2,
+                LibroraDatabase.MIGRATION_2_3,
+                LibroraDatabase.MIGRATION_3_4,
+            )
+            .build()
+        try {
+            assertEquals("Dune", database.workDao().getById(WORK_ID)?.title)
+            assertEquals(ASSET_KEY, database.assetDao().getById(ASSET_ID)?.contentKey)
+            assertEquals(JOB_ID, database.downloadJobDao().getById(JOB_ID)?.id)
         } finally {
             database.close()
         }
@@ -138,5 +166,6 @@ class LibroraDatabaseMigrationTest {
         // Unit tests run with the module directory as the working directory.
         val SCHEMA_V1_FILE = File("schemas/com.goldrift.librora.core.database.LibroraDatabase/1.json")
         val SCHEMA_V2_FILE = File("schemas/com.goldrift.librora.core.database.LibroraDatabase/2.json")
+        val SCHEMA_V3_FILE = File("schemas/com.goldrift.librora.core.database.LibroraDatabase/3.json")
     }
 }

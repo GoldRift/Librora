@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
@@ -27,7 +26,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -82,7 +80,6 @@ import com.goldrift.librora.core.design.LibroraTheme
 import com.goldrift.librora.core.design.LocalEinkEnabled
 import com.goldrift.librora.core.design.libroraSegmentedItemColors
 import com.goldrift.librora.data.settings.AppearanceMode
-import com.goldrift.librora.data.settings.BackupMode
 import com.goldrift.librora.ui.eink.EinkToggle
 import com.goldrift.librora.ui.sources.SourcesActions
 import com.goldrift.librora.ui.sources.SourcesSection
@@ -104,21 +101,7 @@ fun SettingsRoute(
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let { viewModel.rememberFolder(it.toString()) }
     }
-    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
-        if (uri != null) {
-            val stream = runCatching { context.contentResolver.openOutputStream(uri) }.getOrNull()
-            if (stream != null) {
-                viewModel.exportBackup(stream)
-            } else {
-                viewModel.reportBackupFailure(context.getString(R.string.settings_backup_export_failed))
-            }
-        }
-    }
-    var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
     val installSettingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
-    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        pendingImportUri = uri
-    }
     SettingsScreen(
         state = state,
         onEinkChange = viewModel::setEinkEnabled,
@@ -133,24 +116,6 @@ fun SettingsRoute(
         onClearCompleted = viewModel::clearCompleted,
         onClearSearchCache = viewModel::clearSearchCache,
         onDismissFolderMessage = viewModel::dismissFolderMessage,
-        onBackupModeChange = viewModel::setBackupMode,
-        onExportBackup = { exportLauncher.launch(viewModel.suggestedBackupName()) },
-        onImportBackup = { importLauncher.launch(arrayOf("application/zip")) },
-        importConfirmVisible = pendingImportUri != null,
-        onConfirmImport = {
-            val uri = pendingImportUri
-            pendingImportUri = null
-            if (uri != null) {
-                val stream = runCatching { context.contentResolver.openInputStream(uri) }.getOrNull()
-                if (stream != null) {
-                    viewModel.importBackup(stream)
-                } else {
-                    viewModel.reportBackupFailure(context.getString(R.string.settings_backup_import_failed))
-                }
-            }
-        },
-        onCancelImport = { pendingImportUri = null },
-        onDismissBackupReport = viewModel::dismissBackupReport,
         onAutomaticUpdateCheckChange = viewModel::setAutomaticUpdateCheck,
         onCheckForUpdate = viewModel::checkForUpdate,
         onOpenUpdateDialog = viewModel::openUpdateDialog,
@@ -198,13 +163,6 @@ fun SettingsScreen(
     onClearCompleted: () -> Unit,
     onClearSearchCache: () -> Unit,
     onDismissFolderMessage: () -> Unit,
-    onBackupModeChange: (BackupMode) -> Unit,
-    onExportBackup: () -> Unit,
-    onImportBackup: () -> Unit,
-    importConfirmVisible: Boolean,
-    onConfirmImport: () -> Unit,
-    onCancelImport: () -> Unit,
-    onDismissBackupReport: () -> Unit,
     onAutomaticUpdateCheckChange: (Boolean) -> Unit,
     onCheckForUpdate: () -> Unit,
     onOpenUpdateDialog: () -> Unit,
@@ -325,49 +283,6 @@ fun SettingsScreen(
                     onClearCompleted()
                     finishedCleared = true
                 },
-            )
-        }
-
-        Spacer(Modifier.height(LibroraDimens.SectionSpacing))
-
-        // Backup
-        LibroraSectionHeader(title = stringResource(R.string.settings_backup_section))
-        val backupBusy = state.backupExporting || state.backupImporting
-        val backupModes = listOf(BackupMode.METADATA_ONLY, BackupMode.FILES_ONLY, BackupMode.BOTH)
-        LibroraSegmentedGroup {
-            SettingsChoiceGroupRow(
-                index = 0,
-                count = 1,
-                label = null,
-                options = listOf(
-                    stringResource(R.string.settings_backup_mode_metadata_only),
-                    stringResource(R.string.settings_backup_mode_files_only),
-                    stringResource(R.string.settings_backup_mode_both),
-                ),
-                selectedIndex = backupModes.indexOf(state.backupMode).coerceAtLeast(0),
-                enabled = !backupBusy,
-                onSelect = { onBackupModeChange(backupModes[it]) },
-                wrapInEink = true,
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        SettingsActionButton(
-            text = stringResource(if (state.backupExporting) R.string.settings_backup_exporting else R.string.settings_backup_export),
-            enabled = !backupBusy,
-            onClick = onExportBackup,
-        )
-        Spacer(Modifier.height(12.dp))
-        SettingsOutlinedActionButton(
-            text = stringResource(if (state.backupImporting) R.string.settings_backup_importing else R.string.settings_backup_import),
-            enabled = !backupBusy,
-            onClick = onImportBackup,
-        )
-        if (state.backupReportLines.isNotEmpty()) {
-            Spacer(Modifier.height(12.dp))
-            SettingsBackupReportBlock(
-                lines = state.backupReportLines,
-                folderGateVisible = state.backupFolderGateVisible,
-                onDismiss = onDismissBackupReport,
             )
         }
 
@@ -544,24 +459,6 @@ fun SettingsScreen(
         )
     }
 
-    if (importConfirmVisible) {
-        LibroraAlertDialog(
-            onDismissRequest = onCancelImport,
-            title = { Text(text = stringResource(R.string.settings_backup_import_confirm_title)) },
-            text = { Text(text = stringResource(R.string.settings_backup_import_confirm_body)) },
-            confirmButton = {
-                LibroraDialogTextButton(onClick = onConfirmImport) {
-                    Text(text = stringResource(R.string.settings_backup_import_confirm_action))
-                }
-            },
-            dismissButton = {
-                LibroraDialogTextButton(onClick = onCancelImport) {
-                    Text(text = stringResource(R.string.settings_torbox_clear_cancel))
-                }
-            },
-        )
-    }
-
     if (showLicenses) {
         LibroraAlertDialog(
             onDismissRequest = { showLicenses = false },
@@ -664,45 +561,6 @@ internal fun formatUpdateSize(bytes: Long): String =
     } else {
         String.format(Locale.US, "%d KB", bytes / 1024L)
     }
-
-@Composable
-private fun SettingsBackupReportBlock(
-    lines: List<String>,
-    folderGateVisible: Boolean,
-    onDismiss: () -> Unit,
-) {
-    val eink = LocalEinkEnabled.current
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = if (eink) MaterialTheme.shapes.small else MaterialTheme.shapes.large,
-        color = if (eink) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = if (eink) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSecondaryContainer,
-        border = if (eink) BorderStroke(1.dp, MaterialTheme.colorScheme.outline) else null,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            lines.forEach { line ->
-                Text(text = line, style = MaterialTheme.typography.bodyMedium)
-            }
-            if (folderGateVisible) {
-                Text(
-                    text = stringResource(R.string.settings_backup_folder_gate),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.heightIn(min = LibroraDimens.MinTapTarget),
-            ) {
-                Text(text = stringResource(R.string.settings_dismiss))
-            }
-        }
-    }
-}
 
 @Composable
 internal fun TorBoxKeyEntry(
@@ -1045,13 +903,6 @@ private fun SettingsPreviewContent(state: SettingsUiState) {
         onClearCompleted = {},
         onClearSearchCache = {},
         onDismissFolderMessage = {},
-        onBackupModeChange = {},
-        onExportBackup = {},
-        onImportBackup = {},
-        importConfirmVisible = false,
-        onConfirmImport = {},
-        onCancelImport = {},
-        onDismissBackupReport = {},
         onAutomaticUpdateCheckChange = {},
         onCheckForUpdate = {},
         onOpenUpdateDialog = {},

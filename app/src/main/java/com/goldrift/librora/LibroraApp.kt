@@ -17,7 +17,6 @@ import com.goldrift.librora.data.settings.LibroraSettings
 import com.goldrift.librora.data.settings.LibroraSettingsSnapshot
 import com.goldrift.librora.ui.LibroraNavHost
 import com.goldrift.librora.ui.downloads.DownloadsViewModel
-import com.goldrift.librora.ui.library.LibraryViewModel
 import com.goldrift.librora.ui.onboarding.OnboardingRoute
 import com.goldrift.librora.ui.onboarding.OnboardingViewModel
 import com.goldrift.librora.ui.search.SearchViewModel
@@ -33,7 +32,6 @@ fun LibroraApp(settings: LibroraSettings) {
     // The activity is the ViewModel owner, so the Hilt factory it installs resolves the ViewModel.
     val searchViewModel: SearchViewModel = viewModel()
     val downloadsViewModel: DownloadsViewModel = viewModel()
-    val libraryViewModel: LibraryViewModel = viewModel()
     val settingsViewModel: SettingsViewModel = viewModel()
     val sourcesViewModel: SourcesViewModel = viewModel()
     val onboardingViewModel: OnboardingViewModel = viewModel()
@@ -57,7 +55,6 @@ fun LibroraApp(settings: LibroraSettings) {
                     navController = navController,
                     searchViewModel = searchViewModel,
                     downloadsViewModel = downloadsViewModel,
-                    libraryViewModel = libraryViewModel,
                     settingsViewModel = settingsViewModel,
                     sourcesViewModel = sourcesViewModel,
                     einkEnabled = enabled,

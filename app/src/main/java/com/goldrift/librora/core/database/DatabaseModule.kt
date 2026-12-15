@@ -16,7 +16,11 @@ object DatabaseModule {
     @Singleton
     fun provideLibroraDatabase(@ApplicationContext context: Context): LibroraDatabase =
         Room.databaseBuilder(context, LibroraDatabase::class.java, LibroraDatabase.NAME)
-            .addMigrations(LibroraDatabase.MIGRATION_1_2, LibroraDatabase.MIGRATION_2_3)
+            .addMigrations(
+                LibroraDatabase.MIGRATION_1_2,
+                LibroraDatabase.MIGRATION_2_3,
+                LibroraDatabase.MIGRATION_3_4,
+            )
             .build()
 
     @Provides
@@ -30,9 +34,6 @@ object DatabaseModule {
 
     @Provides
     fun provideDownloadJobDao(database: LibroraDatabase): DownloadJobDao = database.downloadJobDao()
-
-    @Provides
-    fun provideTagDao(database: LibroraDatabase): TagDao = database.tagDao()
 
     @Provides
     fun provideSourceStateDao(database: LibroraDatabase): SourceStateDao = database.sourceStateDao()

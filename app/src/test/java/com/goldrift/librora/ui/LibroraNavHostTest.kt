@@ -12,7 +12,6 @@ class LibroraNavHostTest {
     fun bottomBarShowsOnEachTopLevelRoute() {
         assertTrue(showBottomBar(LibroraRoutes.Home))
         assertTrue(showBottomBar(LibroraRoutes.Downloads))
-        assertTrue(showBottomBar(LibroraRoutes.Library))
     }
 
     @Test
@@ -23,28 +22,28 @@ class LibroraNavHostTest {
     }
 
     @Test
-    fun topLevelDestinationsAreSearchDownloadsLibraryInOrder() {
+    fun topLevelDestinationsAreSearchAndDownloadsInOrder() {
         assertEquals(
-            listOf(LibroraRoutes.Home, LibroraRoutes.Downloads, LibroraRoutes.Library),
+            listOf(LibroraRoutes.Home, LibroraRoutes.Downloads),
             TOP_LEVEL_DESTINATIONS.map { it.route },
         )
     }
 
     @Test
-    fun libraryWorkRouteBuildsDestinationWithWorkIdArg() {
-        assertEquals("library/work/{workId}", LibroraRoutes.LibraryWork)
-        assertEquals("library/work/w-1", libraryWorkRoute("w-1"))
+    fun workDetailRouteBuildsDestinationWithWorkIdArg() {
+        assertEquals("work/{workId}", LibroraRoutes.WorkDetail)
+        assertEquals("work/w-1", workDetailRoute("w-1"))
     }
 
     @Test
-    fun bottomBarHidesOnLibraryWorkRoute() {
-        assertFalse(showBottomBar(LibroraRoutes.LibraryWork))
-        assertFalse(showBottomBar(libraryWorkRoute("w-1")))
+    fun bottomBarHidesOnWorkDetailRoute() {
+        assertFalse(showBottomBar(LibroraRoutes.WorkDetail))
+        assertFalse(showBottomBar(workDetailRoute("w-1")))
     }
 
     @Test
     fun topLevelRoutesAreDistinctAndStartWithHome() {
-        assertEquals(3, TOP_LEVEL_ROUTES.size)
+        assertEquals(2, TOP_LEVEL_ROUTES.size)
         assertEquals(TOP_LEVEL_ROUTES.distinct(), TOP_LEVEL_ROUTES)
         assertEquals(LibroraRoutes.Home, TOP_LEVEL_ROUTES.first())
     }

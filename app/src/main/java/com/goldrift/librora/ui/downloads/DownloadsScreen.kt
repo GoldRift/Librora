@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LargeFlexibleTopAppBar
@@ -60,12 +59,16 @@ import com.goldrift.librora.core.design.LibroraSectionHeader
 import com.goldrift.librora.core.design.LibroraTopBarIconButton
 import com.goldrift.librora.core.design.LocalEinkEnabled
 import com.goldrift.librora.core.model.DownloadState
+import com.goldrift.librora.core.model.LocalState
 import com.goldrift.librora.ui.eink.LibroraProgress
+import com.goldrift.librora.ui.library.LibraryMessage
+import com.goldrift.librora.ui.library.libraryMessageRes
 
 @Composable
 fun DownloadsRoute(
     viewModel: DownloadsViewModel,
     onOpenSettings: (() -> Unit)? = null,
+    onWorkClick: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -94,11 +97,15 @@ fun DownloadsRoute(
             }
         },
         onCancelRequest = { pendingCancel = it },
-        onClearFinished = viewModel::clearFinished,
         onChooseFile = { row -> viewModel.openPicker(row.jobId, row.title) },
         onPickFolder = pickFolder,
         onDismissFolderMessage = viewModel::dismissFolderMessage,
         onOpenSettings = onOpenSettings,
+        onOpenWork = onWorkClick,
+        onClearDownloaded = viewModel::clearDownloaded,
+        onOpenAsset = viewModel::openAsset,
+        onShareAsset = viewModel::shareAsset,
+        onDismissMessage = viewModel::dismissMessage,
         modifier = modifier,
     )
 
@@ -176,11 +183,15 @@ fun DownloadsScreen(
     onResume: (String) -> Unit,
     onRetry: (String) -> Unit,
     onCancelRequest: (DownloadRow) -> Unit,
-    onClearFinished: () -> Unit,
     onChooseFile: (DownloadRow) -> Unit,
     onPickFolder: () -> Unit,
     onDismissFolderMessage: () -> Unit,
     onOpenSettings: (() -> Unit)? = null,
+    onOpenWork: (String) -> Unit = {},
+    onOpenAsset: (String) -> Unit = {},
+    onShareAsset: (String) -> Unit = {},
+    onDismissMessage: () -> Unit = {},
+    onClearDownloaded: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val eink = LocalEinkEnabled.current
@@ -191,11 +202,15 @@ fun DownloadsScreen(
             onResume = onResume,
             onRetry = onRetry,
             onCancelRequest = onCancelRequest,
-            onClearFinished = onClearFinished,
             onChooseFile = onChooseFile,
             onPickFolder = onPickFolder,
             onDismissFolderMessage = onDismissFolderMessage,
             onOpenSettings = onOpenSettings,
+            onOpenWork = onOpenWork,
+            onOpenAsset = onOpenAsset,
+            onShareAsset = onShareAsset,
+            onDismissMessage = onDismissMessage,
+            onClearDownloaded = onClearDownloaded,
             modifier = modifier,
         )
         return
@@ -244,10 +259,14 @@ fun DownloadsScreen(
             onResume = onResume,
             onRetry = onRetry,
             onCancelRequest = onCancelRequest,
-            onClearFinished = onClearFinished,
             onChooseFile = onChooseFile,
             onPickFolder = onPickFolder,
             onDismissFolderMessage = onDismissFolderMessage,
+            onOpenWork = onOpenWork,
+            onOpenAsset = onOpenAsset,
+            onShareAsset = onShareAsset,
+            onDismissMessage = onDismissMessage,
+            onClearDownloaded = onClearDownloaded,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
@@ -266,11 +285,15 @@ private fun EinkDownloadsLayout(
     onResume: (String) -> Unit,
     onRetry: (String) -> Unit,
     onCancelRequest: (DownloadRow) -> Unit,
-    onClearFinished: () -> Unit,
     onChooseFile: (DownloadRow) -> Unit,
     onPickFolder: () -> Unit,
     onDismissFolderMessage: () -> Unit,
     onOpenSettings: (() -> Unit)? = null,
+    onOpenWork: (String) -> Unit = {},
+    onOpenAsset: (String) -> Unit = {},
+    onShareAsset: (String) -> Unit = {},
+    onDismissMessage: () -> Unit = {},
+    onClearDownloaded: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -312,10 +335,14 @@ private fun EinkDownloadsLayout(
                 onResume = onResume,
                 onRetry = onRetry,
                 onCancelRequest = onCancelRequest,
-                onClearFinished = onClearFinished,
                 onChooseFile = onChooseFile,
                 onPickFolder = onPickFolder,
                 onDismissFolderMessage = onDismissFolderMessage,
+                onOpenWork = onOpenWork,
+                onOpenAsset = onOpenAsset,
+                onShareAsset = onShareAsset,
+                onDismissMessage = onDismissMessage,
+                onClearDownloaded = onClearDownloaded,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
             )
@@ -331,10 +358,14 @@ private fun DownloadsLazyContent(
     onResume: (String) -> Unit,
     onRetry: (String) -> Unit,
     onCancelRequest: (DownloadRow) -> Unit,
-    onClearFinished: () -> Unit,
     onChooseFile: (DownloadRow) -> Unit,
     onPickFolder: () -> Unit,
     onDismissFolderMessage: () -> Unit,
+    onOpenWork: (String) -> Unit,
+    onOpenAsset: (String) -> Unit,
+    onShareAsset: (String) -> Unit,
+    onDismissMessage: () -> Unit,
+    onClearDownloaded: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(16.dp),
 ) {
@@ -354,7 +385,17 @@ private fun DownloadsLazyContent(
             }
         }
 
-        val allEmpty = state.active.isEmpty() && state.failed.isEmpty() && state.finished.isEmpty()
+        state.message?.let { message ->
+            item(key = "message") {
+                RowMessageBanner(
+                    message = message,
+                    eink = eink,
+                    onDismiss = onDismissMessage,
+                )
+            }
+        }
+
+        val allEmpty = state.active.isEmpty() && state.failed.isEmpty() && state.downloaded.isEmpty()
         if (allEmpty) {
             item(key = "empty") {
                 Column(
@@ -413,32 +454,148 @@ private fun DownloadsLazyContent(
             }
         }
 
-        if (state.finished.isNotEmpty()) {
-            item(key = "header_finished") {
+        if (state.downloaded.isNotEmpty()) {
+            item(key = "header_downloaded") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    LibroraSectionHeader(title = stringResource(R.string.downloads_finished))
+                    LibroraSectionHeader(title = stringResource(R.string.downloads_downloaded))
+                    // LibroraSectionHeader pads 10dp under its text; match it so the two centres line up.
+                    Box(modifier = Modifier.padding(bottom = 10.dp)) {
+                        DownloadTextButton(
+                            text = stringResource(R.string.downloads_clear_downloaded),
+                            onClick = onClearDownloaded,
+                            eink = eink,
+                        )
+                    }
+                }
+            }
+            items(items = state.downloaded, key = { "downloaded-${it.assetId}" }) { row ->
+                DownloadedRowItem(
+                    row = row,
+                    eink = eink,
+                    onOpenWork = { onOpenWork(row.workId) },
+                    onOpen = { onOpenAsset(row.assetId) },
+                    onShare = { onShareAsset(row.assetId) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DownloadedRowItem(
+    row: DownloadedRow,
+    eink: Boolean,
+    onOpenWork: () -> Unit,
+    onOpen: () -> Unit,
+    onShare: () -> Unit,
+) {
+    val formatSize = listOfNotNull(
+        row.format.name,
+        row.sizeBytes?.let { formatDownloadSize(it) },
+    ).joinToString(separator = " · ")
+    Surface(
+        onClick = onOpenWork,
+        modifier = Modifier.fillMaxWidth(),
+        shape = if (eink) MaterialTheme.shapes.small else MaterialTheme.shapes.large,
+        color = if (eink) {
+            MaterialTheme.colorScheme.background
+        } else {
+            MaterialTheme.colorScheme.surfaceContainer
+        },
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = if (eink) BorderStroke(1.dp, MaterialTheme.colorScheme.outline) else null,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (row.title.isNotBlank()) {
+                Text(
+                    text = row.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (formatSize.isNotEmpty()) {
+                Text(
+                    text = formatSize,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (row.localState != LocalState.READY) {
+                Text(
+                    text = row.statusText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (row.localState == LocalState.READY) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     DownloadTextButton(
-                        text = stringResource(R.string.downloads_clear_finished),
-                        onClick = onClearFinished,
+                        text = stringResource(R.string.library_action_open),
+                        onClick = onOpen,
+                        eink = eink,
+                    )
+                    DownloadTextButton(
+                        text = stringResource(R.string.library_action_share),
+                        onClick = onShare,
                         eink = eink,
                     )
                 }
             }
-            items(items = state.finished, key = { "finished-${it.jobId}" }) { row ->
-                DownloadRowItem(
-                    row = row,
-                    eink = eink,
-                    onPause = onPause,
-                    onResume = onResume,
-                    onRetry = onRetry,
-                    onCancelRequest = onCancelRequest,
-                    onChooseFile = onChooseFile,
-                )
-            }
+        }
+    }
+}
+
+@Composable
+private fun RowMessageBanner(
+    message: LibraryMessage,
+    eink: Boolean,
+    onDismiss: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = if (eink) {
+            MaterialTheme.colorScheme.background
+        } else {
+            MaterialTheme.colorScheme.secondaryContainer
+        },
+        contentColor = if (eink) {
+            MaterialTheme.colorScheme.onBackground
+        } else {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        },
+        border = if (eink) BorderStroke(1.dp, MaterialTheme.colorScheme.outline) else null,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(text = stringResource(libraryMessageRes(message)), style = MaterialTheme.typography.bodyMedium)
+            DownloadTextButton(
+                text = stringResource(R.string.downloads_dismiss),
+                onClick = onDismiss,
+                eink = eink,
+            )
         }
     }
 }

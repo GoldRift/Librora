@@ -57,11 +57,6 @@ object DownloadModule {
 
     @Provides
     @Singleton
-    fun providePickedDocuments(@ApplicationContext context: Context): PickedDocuments =
-        AndroidPickedDocuments(context.contentResolver)
-
-    @Provides
-    @Singleton
     fun provideEmbeddedCoverExtractor(
         @ApplicationContext context: Context,
     ): EmbeddedCoverExtractor = AndroidEmbeddedCoverExtractor(context)

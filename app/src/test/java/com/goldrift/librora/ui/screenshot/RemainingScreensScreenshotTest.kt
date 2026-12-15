@@ -14,6 +14,7 @@ import com.goldrift.librora.domain.search.SearchOccurrence
 import com.goldrift.librora.domain.search.SourceFailureReason
 import com.goldrift.librora.domain.search.SourceSearchStatus
 import com.goldrift.librora.domain.search.SearchResult
+import com.goldrift.librora.ui.downloads.DownloadedRow
 import com.goldrift.librora.ui.downloads.DownloadRow
 import com.goldrift.librora.ui.downloads.DownloadsCancelDialog
 import com.goldrift.librora.ui.downloads.DownloadsScreen
@@ -138,7 +139,6 @@ class RemainingScreensScreenshotTest : ScreenshotCaptureTestBase() {
             onResume = {},
             onRetry = {},
             onCancelRequest = {},
-            onClearFinished = {},
             onChooseFile = {},
             onPickFolder = {},
             onDismissFolderMessage = {},
@@ -153,7 +153,6 @@ class RemainingScreensScreenshotTest : ScreenshotCaptureTestBase() {
             onResume = {},
             onRetry = {},
             onCancelRequest = {},
-            onClearFinished = {},
             onChooseFile = {},
             onPickFolder = {},
             onDismissFolderMessage = {},
@@ -168,7 +167,6 @@ class RemainingScreensScreenshotTest : ScreenshotCaptureTestBase() {
             onResume = {},
             onRetry = {},
             onCancelRequest = {},
-            onClearFinished = {},
             onChooseFile = {},
             onPickFolder = {},
             onDismissFolderMessage = {},
@@ -183,7 +181,34 @@ class RemainingScreensScreenshotTest : ScreenshotCaptureTestBase() {
             onResume = {},
             onRetry = {},
             onCancelRequest = {},
-            onClearFinished = {},
+            onChooseFile = {},
+            onPickFolder = {},
+            onDismissFolderMessage = {},
+        )
+    }
+
+    @Test
+    fun downloadsDownloadedNormal() = captureScreenshot("downloads_downloaded_normal", eink = false) {
+        DownloadsScreen(
+            state = downloadsDownloadedState(),
+            onPause = {},
+            onResume = {},
+            onRetry = {},
+            onCancelRequest = {},
+            onChooseFile = {},
+            onPickFolder = {},
+            onDismissFolderMessage = {},
+        )
+    }
+
+    @Test
+    fun downloadsDownloadedEink() = captureScreenshot("downloads_downloaded_eink", eink = true) {
+        DownloadsScreen(
+            state = downloadsDownloadedState(),
+            onPause = {},
+            onResume = {},
+            onRetry = {},
+            onCancelRequest = {},
             onChooseFile = {},
             onPickFolder = {},
             onDismissFolderMessage = {},
@@ -199,8 +224,6 @@ class RemainingScreensScreenshotTest : ScreenshotCaptureTestBase() {
             einkGrayscaleCovers = false,
             onDismissMessage = {},
             onBack = {},
-            onAddTag = {},
-            onRemoveTag = {},
             onOpenAsset = {},
             onShareAsset = {},
             onViewInDownloads = {},
@@ -218,8 +241,6 @@ class RemainingScreensScreenshotTest : ScreenshotCaptureTestBase() {
             einkGrayscaleCovers = true,
             onDismissMessage = {},
             onBack = {},
-            onAddTag = {},
-            onRemoveTag = {},
             onOpenAsset = {},
             onShareAsset = {},
             onViewInDownloads = {},
@@ -383,7 +404,6 @@ class RemainingScreensScreenshotTest : ScreenshotCaptureTestBase() {
             onResume = {},
             onRetry = {},
             onCancelRequest = {},
-            onClearFinished = {},
             onChooseFile = {},
             onPickFolder = {},
             onDismissFolderMessage = {},
@@ -398,7 +418,6 @@ class RemainingScreensScreenshotTest : ScreenshotCaptureTestBase() {
             onResume = {},
             onRetry = {},
             onCancelRequest = {},
-            onClearFinished = {},
             onChooseFile = {},
             onPickFolder = {},
             onDismissFolderMessage = {},
@@ -413,7 +432,6 @@ class RemainingScreensScreenshotTest : ScreenshotCaptureTestBase() {
             onResume = {},
             onRetry = {},
             onCancelRequest = {},
-            onClearFinished = {},
             onChooseFile = {},
             onPickFolder = {},
             onDismissFolderMessage = {},
@@ -444,8 +462,6 @@ class RemainingScreensScreenshotTest : ScreenshotCaptureTestBase() {
             einkGrayscaleCovers = false,
             onDismissMessage = {},
             onBack = {},
-            onAddTag = {},
-            onRemoveTag = {},
             onOpenAsset = {},
             onShareAsset = {},
             onViewInDownloads = {},
@@ -463,8 +479,6 @@ class RemainingScreensScreenshotTest : ScreenshotCaptureTestBase() {
             einkGrayscaleCovers = false,
             onDismissMessage = {},
             onBack = {},
-            onAddTag = {},
-            onRemoveTag = {},
             onOpenAsset = {},
             onShareAsset = {},
             onViewInDownloads = {},
@@ -482,8 +496,6 @@ class RemainingScreensScreenshotTest : ScreenshotCaptureTestBase() {
             einkGrayscaleCovers = true,
             onDismissMessage = {},
             onBack = {},
-            onAddTag = {},
-            onRemoveTag = {},
             onOpenAsset = {},
             onShareAsset = {},
             onViewInDownloads = {},
@@ -565,10 +577,27 @@ class RemainingScreensScreenshotTest : ScreenshotCaptureTestBase() {
         ),
     )
 
+    private fun downloadsDownloadedState() = DownloadsUiState(
+        active = emptyList(),
+        failed = emptyList(),
+        downloaded = listOf(
+            DownloadedRow(
+                assetId = "screenshot-downloaded-asset",
+                workId = "screenshot-downloaded-work",
+                title = "The Screenshot Downloaded Book",
+                format = AssetFormat.EPUB,
+                localState = LocalState.READY,
+                statusText = "Downloaded",
+                sizeBytes = 1_234_567L,
+            ),
+        ),
+        folderAccessible = true,
+    )
+
     private fun downloadsEmptyState() = DownloadsUiState(
         active = emptyList(),
         failed = emptyList(),
-        finished = emptyList(),
+        downloaded = emptyList(),
         folderAccessible = true,
     )
 
@@ -673,7 +702,6 @@ class RemainingScreensScreenshotTest : ScreenshotCaptureTestBase() {
             language = "English",
             publisher = null,
             year = 2026,
-            tags = emptyList(),
             assets = listOf(
                 LibraryAssetDetail(
                     assetId = "screenshot-asset-detail",

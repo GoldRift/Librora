@@ -9,9 +9,7 @@ import com.goldrift.librora.core.database.Asset
 import com.goldrift.librora.core.database.AssetSource
 import com.goldrift.librora.core.database.DownloadJob
 import com.goldrift.librora.core.database.LibroraDatabase
-import com.goldrift.librora.core.database.Tag
 import com.goldrift.librora.core.database.Work
-import com.goldrift.librora.core.database.WorkTag
 import com.goldrift.librora.core.model.AssetFormat
 import com.goldrift.librora.core.model.DownloadKind
 import com.goldrift.librora.core.model.DownloadState
@@ -57,7 +55,6 @@ private const val DEL_ASSET_ONE = "asset-del-1"
 private const val DEL_ASSET_TWO = "asset-del-2"
 private const val DEL_JOB_ONE = "job-del-1"
 private const val DEL_JOB_TWO = "job-del-2"
-private const val DEL_TAG_ID = "tag-del-1"
 private const val DEL_URI_ONE = "content://library/book-one.epub"
 private const val DEL_URI_TWO = "content://library/book-two.epub"
 private const val DEL_MD5_ONE = "8982350c2a76a8a617d745b98200a544"
@@ -136,28 +133,21 @@ class DeleteFromLibraryTest {
     }
 
     @Test
-    fun deletingTheLastAssetRemovesTheWorkAndItsTagsButKeepsTheTagRow() = runBlocking {
+    fun deletingTheLastAssetRemovesTheWork() = runBlocking {
         seedWorkWithOneAsset(DEL_ASSET_ONE, DEL_MD5_ONE, DEL_URI_ONE)
-        database.tagDao().insert(Tag(id = DEL_TAG_ID, name = "Fiction"))
-        database.tagDao().addToWork(WorkTag(workId = DEL_WORK_ID, tagId = DEL_TAG_ID))
 
         deleteFromLibrary.deleteAsset(DEL_ASSET_ONE)
 
         assertNull(database.workDao().getById(DEL_WORK_ID))
-        assertTrue(database.tagDao().getAllWorkTags().isEmpty())
-        assertNotNull(database.tagDao().getById(DEL_TAG_ID))
     }
 
     @Test
-    fun deleteWorkDeletesBothAssetsJobsSourcesAndWorkTagsButKeepsTheTagRow() = runBlocking {
+    fun deleteWorkDeletesBothAssetsJobsAndSources() = runBlocking {
         seedWorkWithTwoAssets()
         seedJob(DEL_JOB_ONE, DEL_ASSET_ONE, DownloadState.DEVICE_DOWNLOADING)
         seedJob(DEL_JOB_TWO, DEL_ASSET_TWO, DownloadState.DEVICE_DOWNLOADING)
         val partOne = files.partFile(DEL_JOB_ONE).also { it.writeBytes(byteArrayOf(1)) }
         val partTwo = files.partFile(DEL_JOB_TWO).also { it.writeBytes(byteArrayOf(2)) }
-        database.tagDao().insert(Tag(id = DEL_TAG_ID, name = "Fiction"))
-        database.tagDao().addToWork(WorkTag(workId = DEL_WORK_ID, tagId = DEL_TAG_ID))
-
         deleteFromLibrary.deleteWork(DEL_WORK_ID)
 
         assertEquals(listOf(DEL_URI_ONE, DEL_URI_TWO), writer.deleted)
@@ -168,8 +158,6 @@ class DeleteFromLibraryTest {
         assertTrue(database.downloadJobDao().getAll().isEmpty())
         assertTrue(database.assetSourceDao().getByAssetId(DEL_ASSET_ONE).isEmpty())
         assertTrue(database.assetSourceDao().getByAssetId(DEL_ASSET_TWO).isEmpty())
-        assertTrue(database.tagDao().getAllWorkTags().isEmpty())
-        assertNotNull(database.tagDao().getById(DEL_TAG_ID))
     }
 
     @Test
@@ -181,6 +169,47 @@ class DeleteFromLibraryTest {
         assertTrue(writer.deleted.isEmpty())
         assertNotNull(database.assetDao().getById(DEL_ASSET_ONE))
         assertNotNull(database.workDao().getById(DEL_WORK_ID))
+    }
+
+    @Test
+    fun clearDownloadedRemovesBlocksAndJobsButLeavesTheFilesInTheFolder() = runBlocking {
+        seedWorkWithTwoAssets()
+        seedJob(DEL_JOB_ONE, DEL_ASSET_ONE, DownloadState.COMPLETE)
+
+        deleteFromLibrary.clearDownloaded()
+
+        assertTrue(database.assetDao().getAll().isEmpty())
+        assertNull(database.workDao().getById(DEL_WORK_ID))
+        assertTrue(database.downloadJobDao().getAll().isEmpty())
+        assertTrue(database.assetSourceDao().getByAssetId(DEL_ASSET_ONE).isEmpty())
+        assertTrue(writer.deleted.isEmpty())
+    }
+
+    @Test
+    fun clearDownloadedLeavesAssetsWithoutAFileAlone() = runBlocking {
+        database.workDao().insert(
+            Work(id = DEL_WORK_ID, title = "Dune", author = "Frank Herbert", createdAt = DEL_NOW, updatedAt = DEL_NOW),
+        )
+        database.assetDao().insert(
+            Asset(
+                id = DEL_ASSET_ONE,
+                workId = DEL_WORK_ID,
+                mediaType = MediaType.AUDIOBOOK,
+                format = AssetFormat.M4B,
+                canonicalHashType = HashType.BTIH,
+                canonicalHashValue = DEL_MD5_ONE,
+                contentKey = "AUDIOBOOK:BTIH:$DEL_MD5_ONE",
+                createdAt = DEL_NOW,
+                updatedAt = DEL_NOW,
+                localState = LocalState.REMOTE,
+            ),
+        )
+
+        deleteFromLibrary.clearDownloaded()
+
+        assertNotNull(database.assetDao().getById(DEL_ASSET_ONE))
+        assertNotNull(database.workDao().getById(DEL_WORK_ID))
+        assertTrue(writer.deleted.isEmpty())
     }
 
     private fun controller(settings: LibroraSettings, notifications: DownloadNotifications): DownloadController =

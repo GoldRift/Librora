@@ -29,8 +29,6 @@ import com.goldrift.librora.core.design.LibroraIcons
 import com.goldrift.librora.core.design.libroraNavTransitions
 import com.goldrift.librora.ui.downloads.DownloadsRoute
 import com.goldrift.librora.ui.downloads.DownloadsViewModel
-import com.goldrift.librora.ui.library.LibraryRoute
-import com.goldrift.librora.ui.library.LibraryViewModel
 import com.goldrift.librora.ui.library.LibraryWorkRoute
 import com.goldrift.librora.ui.search.SearchDetailRoute
 import com.goldrift.librora.ui.search.SearchRoute
@@ -42,8 +40,7 @@ import com.goldrift.librora.ui.sources.SourcesViewModel
 internal object LibroraRoutes {
     const val Home = "home"
     const val Downloads = "downloads"
-    const val Library = "library"
-    const val LibraryWork = "library/work/{workId}"
+    const val WorkDetail = "work/{workId}"
     const val SearchDetail = "search/detail/{contentKey}"
     const val Settings = "settings"
 }
@@ -57,14 +54,13 @@ internal data class TopLevelDestination(
 internal val TOP_LEVEL_DESTINATIONS = listOf(
     TopLevelDestination(LibroraRoutes.Home, R.string.nav_search, LibroraIcons.Search),
     TopLevelDestination(LibroraRoutes.Downloads, R.string.downloads_title, LibroraIcons.Download),
-    TopLevelDestination(LibroraRoutes.Library, R.string.nav_library, LibroraIcons.LibraryBooks),
 )
 
 internal val TOP_LEVEL_ROUTES: List<String> = TOP_LEVEL_DESTINATIONS.map { it.route }
 
 internal fun showBottomBar(route: String?): Boolean = route in TOP_LEVEL_ROUTES
 
-internal fun libraryWorkRoute(workId: String): String = "library/work/$workId"
+internal fun workDetailRoute(workId: String): String = "work/$workId"
 
 internal fun searchDetailRoute(contentKey: String): String =
     "search/detail/" + android.net.Uri.encode(contentKey)
@@ -74,7 +70,6 @@ fun LibroraNavHost(
     navController: NavHostController,
     searchViewModel: SearchViewModel,
     downloadsViewModel: DownloadsViewModel,
-    libraryViewModel: LibraryViewModel,
     settingsViewModel: SettingsViewModel,
     sourcesViewModel: SourcesViewModel,
     einkEnabled: Boolean,
@@ -169,24 +164,16 @@ fun LibroraNavHost(
                     onOpenSettings = {
                         navController.navigate(LibroraRoutes.Settings) { launchSingleTop = true }
                     },
-                )
-            }
-            composable(LibroraRoutes.Library) {
-                LibraryRoute(
-                    viewModel = libraryViewModel,
-                    onWorkClick = { navController.navigate(libraryWorkRoute(it)) },
-                    onOpenSettings = {
-                        navController.navigate(LibroraRoutes.Settings) { launchSingleTop = true }
-                    },
+                    onWorkClick = { navController.navigate(workDetailRoute(it)) },
                 )
             }
             composable(
-                route = LibroraRoutes.LibraryWork,
+                route = LibroraRoutes.WorkDetail,
                 arguments = listOf(navArgument("workId") { type = NavType.StringType }),
             ) { backStackEntry ->
                 val workId = backStackEntry.arguments?.getString("workId").orEmpty()
                 LibraryWorkRoute(
-                    viewModel = libraryViewModel,
+                    viewModel = downloadsViewModel,
                     workId = workId,
                     onBack = { navController.popBackStack() },
                     onViewInDownloads = {

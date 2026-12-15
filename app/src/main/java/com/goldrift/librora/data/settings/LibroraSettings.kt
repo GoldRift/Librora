@@ -30,8 +30,6 @@ class LibroraSettings(private val dataStore: DataStore<Preferences>) {
     val lastUpdateCheckAtMillis: Flow<Long?> = snapshot.map { it.lastUpdateCheckAtMillis }
     val updateSeenVersionCode: Flow<Int?> = snapshot.map { it.updateSeenVersionCode }
 
-    val backupMode: Flow<BackupMode> = snapshot.map { it.backupMode }
-
     val legalNoticeAccepted: Flow<Boolean> = snapshot.map { it.legalNoticeAccepted }
 
     suspend fun setDownloadConcurrency(value: Int) {
@@ -113,10 +111,6 @@ class LibroraSettings(private val dataStore: DataStore<Preferences>) {
         }
     }
 
-    suspend fun setBackupMode(mode: BackupMode) {
-        dataStore.edit { it[BACKUP_MODE_KEY] = mode.storageValue }
-    }
-
     suspend fun acceptLegalNotice() {
         dataStore.edit { it[LEGAL_NOTICE_ACCEPTED_KEY] = true }
     }
@@ -140,7 +134,6 @@ private fun Preferences.toSnapshot(): LibroraSettingsSnapshot {
         pendingUpdateManifestJson = stringOrNull(PENDING_UPDATE_MANIFEST_JSON_KEY),
         lastUpdateCheckAtMillis = longOrNull(LAST_UPDATE_CHECK_AT_MILLIS_KEY),
         updateSeenVersionCode = intOrNull(UPDATE_SEEN_VERSION_CODE_KEY),
-        backupMode = BackupMode.fromStorageValue(stringOrNull(BACKUP_MODE_KEY)),
         legalNoticeAccepted = booleanOr(LEGAL_NOTICE_ACCEPTED_KEY, false),
     )
 }
@@ -174,7 +167,5 @@ private val AUTOMATIC_UPDATE_CHECK_KEY = booleanPreferencesKey("updates.automati
 private val PENDING_UPDATE_MANIFEST_JSON_KEY = stringPreferencesKey("updates.pending_manifest_json")
 private val LAST_UPDATE_CHECK_AT_MILLIS_KEY = longPreferencesKey("updates.last_check_at_millis")
 private val UPDATE_SEEN_VERSION_CODE_KEY = intPreferencesKey("updates.seen_version_code")
-
-private val BACKUP_MODE_KEY = stringPreferencesKey("backup.mode")
 
 private val LEGAL_NOTICE_ACCEPTED_KEY = booleanPreferencesKey("legal_notice_accepted")

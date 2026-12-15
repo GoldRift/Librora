@@ -13,8 +13,6 @@ import androidx.sqlite.execSQL
         Asset::class,
         AssetSource::class,
         DownloadJob::class,
-        Tag::class,
-        WorkTag::class,
         SourceState::class,
         SearchHistory::class,
         TorBoxTorrentCache::class,
@@ -33,8 +31,6 @@ abstract class LibroraDatabase : RoomDatabase() {
 
     abstract fun downloadJobDao(): DownloadJobDao
 
-    abstract fun tagDao(): TagDao
-
     abstract fun sourceStateDao(): SourceStateDao
 
     abstract fun searchHistoryDao(): SearchHistoryDao
@@ -44,7 +40,7 @@ abstract class LibroraDatabase : RoomDatabase() {
     abstract fun installedExtensionDao(): InstalledExtensionDao
 
     companion object {
-        const val VERSION = 3
+        const val VERSION = 4
         const val NAME = "librora.db"
 
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
@@ -76,6 +72,14 @@ abstract class LibroraDatabase : RoomDatabase() {
                         "`installedAt` INTEGER NOT NULL, `remotelyDisabled` INTEGER NOT NULL, " +
                         "PRIMARY KEY(`sourceId`))",
                 )
+            }
+        }
+
+        // Tags are gone from the product; the tables go so no dead schema stays in backups or scans.
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+            override fun migrate(connection: SQLiteConnection) {
+                connection.execSQL("DROP TABLE IF EXISTS `work_tag`")
+                connection.execSQL("DROP TABLE IF EXISTS `tag`")
             }
         }
     }

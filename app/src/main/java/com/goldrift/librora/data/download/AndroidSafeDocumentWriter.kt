@@ -4,7 +4,6 @@ import android.content.ContentResolver
 import android.net.Uri
 import android.provider.DocumentsContract
 import com.goldrift.librora.core.model.AssetFormat
-import com.goldrift.librora.core.model.LibraryFilename
 import com.goldrift.librora.core.security.Redactor
 import java.io.File
 import java.io.IOException
@@ -125,63 +124,7 @@ class AndroidSafeDocumentWriter(
         )?.use { it.moveToFirst() } ?: false
     }.getOrDefault(false)
 
-    /**
-     * Child query of the tree root. The display name is the safety gate: a document whose name does
-     * not carry the library suffix is not this app's, so it is never listed and never deleted. A
-     * revoked or unreadable folder lists nothing, so no cleanup runs against it.
-     */
-    override suspend fun list(): List<String> = listCandidates().map { it.uri }
-
-    override suspend fun listCandidates(): List<FolderCandidate> = withContext(Dispatchers.IO) {
-        val tree = folder.treeUri() ?: return@withContext emptyList()
-        if (!folder.isAccessible()) return@withContext emptyList()
-        val treeUri = Uri.parse(tree)
-        val children = DocumentsContract.buildChildDocumentsUriUsingTree(
-            treeUri,
-            DocumentsContract.getTreeDocumentId(treeUri),
-        )
-        runCatching {
-            val candidates = mutableListOf<FolderCandidate>()
-            resolver.query(children, LIST_COLUMNS, null, null, null)?.use { cursor ->
-                while (cursor.moveToNext()) {
-                    // Root only: this is the tree root's child query, so a subfolder such as
-                    // covers/ stays invisible and directories are never candidates.
-                    if (cursor.getString(MIME_TYPE_COLUMN) ==
-                        DocumentsContract.Document.MIME_TYPE_DIR
-                    ) {
-                        continue
-                    }
-                    val name = cursor.getString(NAME_COLUMN) ?: continue
-                    if (!LibraryFilename.carriesHashSuffix(name)) continue
-                    val id = cursor.getString(ID_COLUMN) ?: continue
-                    val sizeBytes = if (cursor.isNull(SIZE_COLUMN)) {
-                        0L
-                    } else {
-                        cursor.getLong(SIZE_COLUMN).coerceAtLeast(0L)
-                    }
-                    candidates += FolderCandidate(
-                        uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, id).toString(),
-                        displayName = name,
-                        sizeBytes = sizeBytes,
-                    )
-                }
-            }
-            candidates
-        }.getOrElse { emptyList() }
-    }
-
     private companion object {
-        val LIST_COLUMNS = arrayOf(
-            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-            DocumentsContract.Document.COLUMN_MIME_TYPE,
-            DocumentsContract.Document.COLUMN_SIZE,
-        )
-        const val ID_COLUMN = 0
-        const val NAME_COLUMN = 1
-        const val MIME_TYPE_COLUMN = 2
-        const val SIZE_COLUMN = 3
-
         const val FOLDER_UNAVAILABLE =
             "The library folder is not available. Choose it again in Settings."
         const val UNSAFE_NAME = "The library file name is not safe to save."

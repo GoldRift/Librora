@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.goldrift.librora.core.database.Asset
+import com.goldrift.librora.core.database.AssetSource
 import com.goldrift.librora.core.database.DownloadJob
 import com.goldrift.librora.core.database.LibroraDatabase
 import com.goldrift.librora.core.database.Work
@@ -13,6 +14,8 @@ import com.goldrift.librora.core.model.AssetFormat
 import com.goldrift.librora.core.model.DownloadKind
 import com.goldrift.librora.core.model.DownloadState
 import com.goldrift.librora.core.model.HashType
+import com.goldrift.librora.core.model.LocalState
+import com.goldrift.librora.core.model.SourceId
 import com.goldrift.librora.core.model.MediaType
 import com.goldrift.librora.data.download.DownloadActionIntents
 import com.goldrift.librora.data.download.DownloadController
@@ -20,6 +23,10 @@ import com.goldrift.librora.data.download.DownloadEngine
 import com.goldrift.librora.data.download.DownloadLinkRefresher
 import com.goldrift.librora.data.download.DownloadNotifications
 import com.goldrift.librora.data.download.DownloadServiceStarter
+import com.goldrift.librora.data.download.EmbeddedCover
+import com.goldrift.librora.data.download.EmbeddedCoverExtractor
+import com.goldrift.librora.data.download.FakeDocuments
+import com.goldrift.librora.data.download.LibraryFileActions
 import com.goldrift.librora.data.download.FakeDocumentWriter
 import com.goldrift.librora.data.download.FakeDownloadTransport
 import com.goldrift.librora.data.download.FakeStorageFolder
@@ -36,7 +43,14 @@ import com.goldrift.librora.data.torbox.filesJson
 import com.goldrift.librora.data.torbox.torBoxClient
 import com.goldrift.librora.data.torbox.torrentArray
 import com.goldrift.librora.data.torbox.torrentJson
+import com.goldrift.librora.data.sources.SourceLabelProvider
 import com.goldrift.librora.domain.library.AssetMergeRepository
+import com.goldrift.librora.domain.library.DeleteFromLibrary
+import com.goldrift.librora.ui.library.LibraryDetailUiState
+import com.goldrift.librora.ui.library.LibraryMessage
+import com.goldrift.librora.ui.library.LibraryWorkDetail
+import com.goldrift.librora.ui.library.detailForWork
+import com.goldrift.librora.ui.library.isUnavailableForWork
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -64,6 +78,8 @@ import org.robolectric.annotation.Config
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 
+private const val OTHER_HASH = "1111111111111111111111111111111111111111"
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = Application::class)
@@ -79,6 +95,11 @@ class DownloadsViewModelTest {
 
     private var fakeNow = 10_000L
     private val starter = RecordingStarter()
+    private lateinit var documents: FakeDocuments
+    private lateinit var deleteWriter: FakeDocumentWriter
+    private lateinit var actions: RecordingFileActions
+    private var embeddedCovers: EmbeddedCoverExtractor = FakeEmbeddedCoverExtractor()
+    private var labelProvider: SourceLabelProvider = SourceLabelProvider { null }
     private var folder: FakeStorageFolder = FakeStorageFolder()
     private var torboxServer: TorBoxServer = TorBoxServer()
 
@@ -101,6 +122,11 @@ class DownloadsViewModelTest {
         folder = FakeStorageFolder()
         torboxServer = TorBoxServer()
         fakeNow = 10_000L
+        documents = FakeDocuments()
+        deleteWriter = FakeDocumentWriter()
+        actions = RecordingFileActions()
+        embeddedCovers = FakeEmbeddedCoverExtractor()
+        labelProvider = SourceLabelProvider { null }
     }
 
     @After
@@ -145,7 +171,7 @@ class DownloadsViewModelTest {
 
         val vm = viewModel()
         val state = withTimeout(5_000) {
-            vm.state.first { it.active.size == 3 && it.failed.size == 2 && it.finished.size == 2 }
+            vm.state.first { it.active.size == 3 && it.failed.size == 2 }
         }
 
         assertEquals(
@@ -154,7 +180,7 @@ class DownloadsViewModelTest {
         )
         assertEquals(listOf("Failed Newer", "Failed Older"), state.failed.map { it.title })
         assertEquals(listOf("newer failure", "older failure"), state.failed.map { it.errorMessage })
-        assertEquals(listOf("Cancelled Book", "Complete Book"), state.finished.map { it.title })
+        assertEquals(emptyList<String>(), state.downloaded.map { it.title })
 
         val selectionRow = state.active.single { it.jobId == "job-sel" }
         assertEquals("Choose a file to download", selectionRow.phaseText)
@@ -219,7 +245,9 @@ class DownloadsViewModelTest {
         assertEquals(listOf("job-p1", "job-r1"), starter.calls)
 
         vm.cancel("job-c1")
-        awaitDbState("job-c1", DownloadState.CANCELLED)
+        // Cancelled rows have no section, so cancel drops the job row outright.
+        withTimeout(5_000) { while (database.downloadJobDao().getById("job-c1") != null) delay(10) }
+        withTimeout(5_000) { vm.state.first { it.active.none { row -> row.jobId == "job-c1" } } }
         assertEquals(listOf("job-p1", "job-r1"), starter.calls)
     }
 
@@ -368,7 +396,7 @@ class DownloadsViewModelTest {
         seed(suffix = "c1", title = "Complete Book", state = DownloadState.COMPLETE, createdAt = 100L, updatedAt = 100L)
         seed(suffix = "q1", title = "Queued Book", state = DownloadState.QUEUED, createdAt = 200L, updatedAt = 200L)
         val vm = viewModel()
-        withTimeout(5_000) { vm.state.first { it.active.isNotEmpty() || it.finished.isNotEmpty() } }
+        withTimeout(5_000) { vm.state.first { it.active.isNotEmpty() } }
 
         vm.retry("job-c1")
         vm.retry("job-q1")
@@ -564,6 +592,12 @@ class DownloadsViewModelTest {
         starter = starter,
         folder = folder,
         torbox = TorBoxJobManager(torBoxClient(torboxServer), database, AssetMergeRepository(database)),
+        delete = DeleteFromLibrary(database = database, downloads = controller(), documents = deleteWriter),
+        fileActions = actions,
+        documents = documents,
+        embeddedCovers = embeddedCovers,
+        labelProvider = labelProvider,
+        settings = settings,
         now = { fakeNow },
     )
 
@@ -658,6 +692,351 @@ class DownloadsViewModelTest {
         updatedAt = 0L,
         state = state,
     )
+
+
+    @Test
+    fun downloadedListShowsReadyAssetsNewestFirstAndKeepsMissingOnesVisible() = runBlocking {
+        seedWork("w-old", "Old Book")
+        seedAsset("a-old", "w-old", localState = LocalState.READY, localUri = "content://library/old.epub", updatedAt = 100L)
+        seedWork("w-new", "New Book")
+        seedAsset("a-new", "w-new", localState = LocalState.READY, localUri = "content://library/new.epub", updatedAt = 300L)
+        seedWork("w-gone", "Gone Book")
+        seedAsset("a-gone", "w-gone", localState = LocalState.MISSING, localUri = "content://library/gone.epub", updatedAt = 200L)
+        seedWork("w-remote", "Remote Book")
+        seedAsset("a-remote-only", "w-remote", localState = LocalState.REMOTE, updatedAt = 400L)
+
+        val vm = viewModel()
+        val state = withTimeout(5_000) { vm.state.first { it.downloaded.size == 3 } }
+
+        assertEquals(listOf("New Book", "Gone Book", "Old Book"), state.downloaded.map { it.title })
+        assertEquals("EPUB", state.downloaded.first().format.name)
+        assertEquals("File not found", state.downloaded[1].statusText)
+    }
+
+    @Test
+    fun clearDownloadedEmptiesTheListAndLeavesTheFilesInTheFolder() = runBlocking {
+        seedWork("w-dune", "Dune")
+        seedAsset(
+            "a-dune", "w-dune",
+            localState = LocalState.READY, localUri = "content://library/dune.epub",
+        )
+
+        val vm = viewModel()
+        withTimeout(5_000) { vm.state.first { it.downloaded.size == 1 } }
+
+        vm.clearDownloaded()
+
+        withTimeout(5_000) { vm.state.first { it.downloaded.isEmpty() } }
+        assertTrue(deleteWriter.deleted.isEmpty())
+        assertNull(database.assetDao().getById("a-dune"))
+        assertNull(database.workDao().getById("w-dune"))
+    }
+
+    @Test
+    fun openOnMissingDocumentReportsFileNotFoundAndNeverCallsFileActions() = runBlocking {
+        seedWork("w-dune", "Dune")
+        seedAsset(
+            "a-dune", "w-dune",
+            localState = LocalState.READY, localUri = "content://library/dune.epub",
+        )
+
+        val vm = viewModel()
+        withTimeout(5_000) { vm.state.first { it.downloaded.size == 1 } }
+
+        vm.openAsset("a-dune")
+
+        assertEquals(
+            LibraryMessage.FILE_NOT_FOUND,
+            withTimeout(5_000) { vm.state.first { it.message == LibraryMessage.FILE_NOT_FOUND } }.message,
+        )
+        assertEquals(0, actions.openCalls)
+        assertEquals(0, actions.shareCalls)
+    }
+
+    @Test
+    fun fileActionReturningFalseReportsNoAppAndShareCarriesWorkTitle() = runBlocking {
+        seedWork("w-dune", "Dune")
+        seedAsset(
+            "a-dune", "w-dune",
+            localState = LocalState.READY, localUri = "content://library/dune.epub",
+        )
+        documents.keep("content://library/dune.epub")
+        actions.openResult = false
+
+        val vm = viewModel()
+        withTimeout(5_000) { vm.state.first { it.downloaded.size == 1 } }
+
+        vm.openAsset("a-dune")
+        assertEquals(
+            LibraryMessage.NO_APP_CAN_OPEN,
+            withTimeout(5_000) { vm.state.first { it.message == LibraryMessage.NO_APP_CAN_OPEN } }.message,
+        )
+        assertEquals(1, actions.openCalls)
+
+        vm.dismissMessage()
+        vm.shareAsset("a-dune")
+        withTimeout(5_000) { while (actions.shareCalls == 0) delay(10) }
+        assertEquals("content://library/dune.epub", actions.sharedUri)
+        assertEquals("Dune", actions.sharedTitle)
+        assertEquals("application/epub+zip", actions.sharedMimeType)
+    }
+
+    @Test
+    fun remoteBtihDetailOffersExactCopyMagnetAndReadyAssetOffersNone() = runBlocking {
+        seedWork("w-dune", "Dune Messiah")
+        seedAsset(
+            "a-remote", "w-dune", mediaType = MediaType.AUDIOBOOK, format = AssetFormat.M4B,
+            hashType = HashType.BTIH, hashValue = BOOK_HASH,
+            localState = LocalState.REMOTE,
+        )
+        seedAsset(
+            "a-ready", "w-dune",
+            hashType = HashType.BTIH, hashValue = OTHER_HASH,
+            localState = LocalState.READY, localUri = "content://library/dune.epub",
+        )
+        database.assetSourceDao().insert(
+            AssetSource(
+                id = "src-remote", assetId = "a-remote", sourceId = SourceId.ABB,
+                sourceRef = "abb-ref", hashType = HashType.BTIH,
+                firstSeenAt = 1_000L, lastSeenAt = 1_000L, isPrimary = true,
+            ),
+        )
+        database.downloadJobDao().insert(
+            DownloadJob(
+                id = "job-remote", assetId = "a-remote", kind = DownloadKind.TORBOX,
+                createdAt = 1_000L, updatedAt = 1_000L, state = DownloadState.FAILED,
+            ),
+        )
+
+        val vm = viewModel()
+        vm.setWork("w-dune")
+        val detail = withTimeout(5_000) { vm.detail.first { it.readyDetail()?.workId == "w-dune" } }.readyDetail()!!
+
+        val remote = detail.assets.single { it.assetId == "a-remote" }
+        assertEquals(
+            "magnet:?xt=urn:btih:$BOOK_HASH&dn=Dune%20Messiah",
+            remote.magnetUri,
+        )
+        assertEquals(listOf("ABB"), remote.sourceLabels)
+        assertTrue(remote.showInDownloads)
+        assertFalse(remote.canOpenShare)
+
+        val ready = detail.assets.single { it.assetId == "a-ready" }
+        assertNull(ready.magnetUri)
+        assertFalse(ready.showInDownloads)
+    }
+
+    @Test
+    fun detailSourceLabelsUseManifestNameAndFallBackToIdValue() = runBlocking {
+        seedWork("w-labels", "Dune")
+        seedAsset("a-labels", "w-labels", hashValue = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+        database.assetSourceDao().insert(
+            AssetSource(
+                id = "src-abb", assetId = "a-labels", sourceId = SourceId.ABB,
+                sourceRef = "abb-ref", hashType = HashType.MD5, hashValue = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                firstSeenAt = 1_000L, lastSeenAt = 1_000L, isPrimary = true,
+            ),
+        )
+        database.assetSourceDao().insert(
+            AssetSource(
+                id = "src-libgen", assetId = "a-labels", sourceId = SourceId.LIBGEN,
+                sourceRef = "libgen-ref", hashType = HashType.MD5, hashValue = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                firstSeenAt = 1_001L, lastSeenAt = 1_001L, isPrimary = false,
+            ),
+        )
+        labelProvider = SourceLabelProvider { id -> if (id == SourceId.ABB) "AudiobookBay" else null }
+
+        val vm = viewModel()
+        vm.setWork("w-labels")
+        val detail = withTimeout(5_000) { vm.detail.first { it.readyDetail()?.workId == "w-labels" } }.readyDetail()!!
+
+        assertEquals(listOf("AudiobookBay", "LIBGEN"), detail.assets.single().sourceLabels)
+    }
+
+    @Test
+    fun deleteAssetLeavesOtherAssetAndDeletingLastOrWorkLandsDetailUnavailable() = runBlocking {
+        seedWork("w-dune", "Dune")
+        seedAsset("a-one", "w-dune", hashValue = "aaaa", localState = LocalState.READY, localUri = "content://library/one.epub")
+        seedAsset("a-two", "w-dune", mediaType = MediaType.AUDIOBOOK, format = AssetFormat.M4B, hashValue = "bbbb", localState = LocalState.READY, localUri = "content://library/two.m4b")
+
+        val vm = viewModel()
+        vm.setWork("w-dune")
+        withTimeout(5_000) { vm.detail.first { it.readyDetail()?.assets?.size == 2 } }
+
+        vm.deleteAsset("a-one")
+        val remaining = withTimeout(5_000) {
+            vm.detail.first { it.readyDetail()?.assets?.map { a -> a.assetId } == listOf("a-two") }
+        }.readyDetail()!!
+        assertEquals(listOf("a-two"), remaining.assets.map { it.assetId })
+
+        vm.deleteAsset("a-two")
+        assertEquals(
+            LibraryDetailUiState.Unavailable("w-dune"),
+            withTimeout(5_000) { vm.detail.first { it is LibraryDetailUiState.Unavailable } },
+        )
+        assertEquals(emptyList<String>(), withTimeout(5_000) { vm.state.first { it.downloaded.isEmpty() } }.downloaded.map { it.title })
+
+        seedWork("w-neuro", "Neuromancer")
+        seedAsset("a-neuro", "w-neuro", hashValue = "cccc")
+        vm.setWork("w-neuro")
+        withTimeout(5_000) { vm.detail.first { it.readyDetail()?.workId == "w-neuro" } }
+        vm.deleteWork("w-neuro")
+        assertEquals(
+            LibraryDetailUiState.Unavailable("w-neuro"),
+            withTimeout(5_000) { vm.detail.first { it is LibraryDetailUiState.Unavailable } },
+        )
+    }
+
+    @Test
+    fun detailStartsLoadingSwitchingWorkNeverExposesPreviousAndUnknownIsUnavailableForThatId() = runBlocking {
+        seedWork("w-a", "Alpha")
+        seedAsset("a-a", "w-a")
+        seedWork("w-b", "Beta")
+        seedAsset("a-b", "w-b")
+
+        val vm = viewModel()
+        assertEquals(LibraryDetailUiState.Loading, vm.detail.value)
+        assertNull(LibraryDetailUiState.Loading.detailForWork("w-a"))
+        assertFalse(LibraryDetailUiState.Loading.isUnavailableForWork("w-a"))
+
+        vm.setWork("w-a")
+        val detailA = (withTimeout(5_000) { vm.detail.first { it.readyDetail()?.workId == "w-a" } }
+            as LibraryDetailUiState.Ready).detail
+        assertEquals(detailA, detailA.let { LibraryDetailUiState.Ready(it).detailForWork("w-a") })
+        assertNull(LibraryDetailUiState.Ready(detailA).detailForWork("w-b"))
+        assertFalse(LibraryDetailUiState.Unavailable("w-a").isUnavailableForWork("w-b"))
+
+        vm.setWork("w-missing")
+        assertEquals(
+            LibraryDetailUiState.Unavailable("w-missing"),
+            withTimeout(5_000) { vm.detail.first { it is LibraryDetailUiState.Unavailable } },
+        )
+    }
+
+    @Test
+    fun grayscaleSettingReachesDetailState() = runBlocking {
+        val vm = viewModel()
+        assertTrue(withTimeout(5_000) { vm.detailState.first { it.einkGrayscaleCovers } }.einkGrayscaleCovers)
+
+        settings.setEinkGrayscaleCovers(false)
+        assertFalse(withTimeout(5_000) { vm.detailState.first { !it.einkGrayscaleCovers } }.einkGrayscaleCovers)
+    }
+
+    @Test
+    fun detailExtractsEmbeddedCoverFromReadyAudiobookOncePerWork() = runBlocking {
+        seedWork("w-dune", "Dune")
+        seedAsset(
+            "a-dune", "w-dune", mediaType = MediaType.AUDIOBOOK, format = AssetFormat.M4B,
+            localState = LocalState.READY, localUri = "content://library/dune.m4b",
+        )
+        val cover = EmbeddedCover(byteArrayOf(0x89.toByte(), 0x50), "png", "image/png")
+        val extractor = FakeEmbeddedCoverExtractor(mapOf("content://library/dune.m4b" to cover))
+        embeddedCovers = extractor
+
+        val vm = viewModel()
+        vm.setWork("w-dune")
+
+        val detail = withTimeout(5_000) {
+            vm.detail.first { it.readyDetail()?.embeddedCover == cover }
+        }.readyDetail()!!
+        assertEquals(cover, detail.embeddedCover)
+        assertEquals(listOf("content://library/dune.m4b" to AssetFormat.M4B), extractor.calls)
+
+        vm.ensureCover("w-dune")
+        delay(200)
+        assertEquals(1, extractor.calls.size)
+    }
+
+    @Test
+    fun noCoverAnywhereLeavesDetailWithoutEmbeddedCoverAfterOneExtractionAttempt() = runBlocking {
+        seedWork("w-dune", "Dune")
+        seedAsset(
+            "a-dune", "w-dune",
+            localState = LocalState.READY, localUri = "content://library/dune.epub",
+        )
+        val extractor = FakeEmbeddedCoverExtractor()
+        embeddedCovers = extractor
+
+        val vm = viewModel()
+        vm.setWork("w-dune")
+        withTimeout(5_000) { while (extractor.calls.isEmpty()) delay(10) }
+        val detail = withTimeout(5_000) { vm.detail.first { it.readyDetail()?.workId == "w-dune" } }.readyDetail()!!
+        assertNull(detail.embeddedCover)
+    }
+
+    private fun LibraryDetailUiState.readyDetail(): LibraryWorkDetail? =
+        (this as? LibraryDetailUiState.Ready)?.detail
+
+    private suspend fun seedWork(id: String, title: String, coverUrl: String? = null) {
+        database.workDao().insert(
+            Work(
+                id = id, title = title, coverUrl = coverUrl,
+                createdAt = 1_000L, updatedAt = 1_000L,
+            ),
+        )
+    }
+
+    private suspend fun seedAsset(
+        id: String,
+        workId: String,
+        mediaType: MediaType = MediaType.EBOOK,
+        format: AssetFormat = AssetFormat.EPUB,
+        hashType: HashType = HashType.MD5,
+        hashValue: String = "hash-$id",
+        localState: LocalState = LocalState.REMOTE,
+        localUri: String? = null,
+        updatedAt: Long = 1_000L,
+    ) {
+        database.assetDao().insert(
+            Asset(
+                id = id,
+                workId = workId,
+                mediaType = mediaType,
+                format = format,
+                canonicalHashType = hashType,
+                canonicalHashValue = hashValue,
+                contentKey = "${mediaType.name}:${hashType.name}:$hashValue",
+                createdAt = 1_000L,
+                updatedAt = updatedAt,
+                localUri = localUri,
+                localState = localState,
+            ),
+        )
+    }
+
+    private class FakeEmbeddedCoverExtractor(
+        private val coversByUri: Map<String, EmbeddedCover> = emptyMap(),
+    ) : EmbeddedCoverExtractor {
+        val calls = mutableListOf<Pair<String, AssetFormat>>()
+
+        override suspend fun extract(uri: String, format: AssetFormat): EmbeddedCover? {
+            calls += uri to format
+            return coversByUri[uri]
+        }
+    }
+
+    private class RecordingFileActions : LibraryFileActions {
+        var openResult = true
+        var shareResult = true
+        var openCalls = 0
+        var shareCalls = 0
+        var sharedUri: String? = null
+        var sharedMimeType: String? = null
+        var sharedTitle: String? = null
+
+        override fun open(uri: String, mimeType: String): Boolean {
+            openCalls++
+            return openResult
+        }
+
+        override fun share(uri: String, mimeType: String, title: String): Boolean {
+            shareCalls++
+            sharedUri = uri
+            sharedMimeType = mimeType
+            sharedTitle = title
+            return shareResult
+        }
+    }
 
     private class RecordingStarter(var result: Boolean = true) : DownloadServiceStarter {
         val calls: MutableList<String?> = mutableListOf()

@@ -3,21 +3,16 @@ package com.goldrift.librora.ui.library
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,11 +25,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.goldrift.librora.R
-import com.goldrift.librora.core.database.Tag
 import com.goldrift.librora.core.design.LibroraAlertDialog
 import com.goldrift.librora.core.design.LibroraButton
 import com.goldrift.librora.core.design.LibroraDialogTextButton
@@ -43,24 +36,24 @@ import com.goldrift.librora.core.design.LibroraIcons
 import com.goldrift.librora.core.design.LibroraOutlinedButton
 import com.goldrift.librora.core.design.LibroraScreen
 import com.goldrift.librora.core.design.LibroraSectionHeader
-import com.goldrift.librora.core.design.LibroraShapes
 import com.goldrift.librora.core.design.LocalEinkEnabled
 import com.goldrift.librora.core.model.MediaType
 import com.goldrift.librora.ui.cover.LibroraCoverImage
+import com.goldrift.librora.ui.downloads.DownloadsViewModel
 import com.goldrift.librora.ui.downloads.formatDownloadSize
 import com.goldrift.librora.ui.eink.LibroraLoadingIndicator
 import kotlinx.coroutines.delay
 
 @Composable
 fun LibraryWorkRoute(
-    viewModel: LibraryViewModel,
+    viewModel: DownloadsViewModel,
     workId: String,
     onBack: () -> Unit,
     onViewInDownloads: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val detail by viewModel.detail.collectAsStateWithLifecycle()
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val state by viewModel.detailState.collectAsStateWithLifecycle()
     var pendingDeleteAsset by remember { mutableStateOf<LibraryAssetDetail?>(null) }
     var pendingDeleteWork by remember { mutableStateOf(false) }
 
@@ -73,8 +66,6 @@ fun LibraryWorkRoute(
         einkGrayscaleCovers = state.einkGrayscaleCovers,
         onDismissMessage = viewModel::dismissMessage,
         onBack = onBack,
-        onAddTag = { viewModel.addTagByName(workId, it) },
-        onRemoveTag = { viewModel.removeTag(workId, it) },
         onOpenAsset = viewModel::openAsset,
         onShareAsset = viewModel::shareAsset,
         onViewInDownloads = onViewInDownloads,
@@ -156,8 +147,6 @@ fun LibraryWorkDetailScreen(
     einkGrayscaleCovers: Boolean = true,
     onDismissMessage: () -> Unit,
     onBack: () -> Unit,
-    onAddTag: (String) -> Unit,
-    onRemoveTag: (tagId: String) -> Unit,
     onOpenAsset: (assetId: String) -> Unit,
     onShareAsset: (assetId: String) -> Unit,
     onViewInDownloads: () -> Unit,
@@ -248,14 +237,6 @@ fun LibraryWorkDetailScreen(
                 detail.year?.let { DetailMetaLine(stringResource(R.string.library_year, it.toString())) }
             }
 
-            LibraryTagsEditor(
-                workId = detail.workId,
-                tags = detail.tags,
-                onAddTag = onAddTag,
-                onRemoveTag = onRemoveTag,
-                eink = eink,
-            )
-
             LibroraSectionHeader(title = stringResource(R.string.library_assets_label))
             detail.assets.forEach { asset ->
                 LibraryAssetSection(
@@ -283,99 +264,6 @@ private fun DetailMetaLine(text: String) {
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-}
-
-@Composable
-private fun LibraryTagsEditor(
-    workId: String,
-    tags: List<Tag>,
-    onAddTag: (String) -> Unit,
-    onRemoveTag: (tagId: String) -> Unit,
-    eink: Boolean,
-) {
-    var tagText by remember(workId) { mutableStateOf("") }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        LibroraSectionHeader(title = stringResource(R.string.library_tags_label))
-        if (tags.isNotEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                tags.forEach { tag ->
-                    LibraryTagChip(tag = tag, eink = eink, onRemove = { onRemoveTag(tag.id) })
-                }
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OutlinedTextField(
-                value = tagText,
-                onValueChange = { tagText = it },
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = LibroraDimens.MinTapTarget),
-                singleLine = true,
-                placeholder = { Text(text = stringResource(R.string.library_tag_hint)) },
-            )
-            LibroraOutlinedButton(
-                text = stringResource(R.string.library_tag_add),
-                onClick = {
-                    onAddTag(tagText)
-                    tagText = ""
-                },
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun LibraryTagChip(tag: Tag, eink: Boolean, onRemove: () -> Unit) {
-    Surface(
-        shape = LibroraShapes.pill(eink),
-        color = if (eink) {
-            MaterialTheme.colorScheme.background
-        } else {
-            MaterialTheme.colorScheme.secondaryContainer
-        },
-        contentColor = if (eink) {
-            MaterialTheme.colorScheme.onBackground
-        } else {
-            MaterialTheme.colorScheme.onSecondaryContainer
-        },
-        border = if (eink) BorderStroke(1.dp, MaterialTheme.colorScheme.outline) else null,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-    ) {
-        Row(
-            modifier = Modifier.heightIn(min = LibroraDimens.MinTapTarget),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = tag.name,
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 12.dp),
-            )
-            IconButton(
-                onClick = onRemove,
-                modifier = if (eink) Modifier.size(LibroraDimens.MinTapTarget) else Modifier,
-            ) {
-                Icon(
-                    imageVector = LibroraIcons.Close,
-                    contentDescription = stringResource(R.string.library_tag_remove, tag.name),
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-    }
 }
 
 @Composable

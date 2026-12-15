@@ -210,44 +210,6 @@ object LibroraIcons {
         }
     }
 
-    val LibraryBooks: ImageVector by lazy {
-        icon("LibraryBooks") {
-            moveTo(4f, 6f)
-            horizontalLineTo(2f)
-            verticalLineTo(20f)
-            curveTo(2f, 21.1f, 2.9f, 22f, 4f, 22f)
-            horizontalLineTo(18f)
-            verticalLineTo(20f)
-            horizontalLineTo(4f)
-            close()
-            moveTo(20f, 2f)
-            horizontalLineTo(8f)
-            curveTo(6.9f, 2f, 6f, 2.9f, 6f, 4f)
-            verticalLineTo(16f)
-            curveTo(6f, 17.1f, 6.9f, 18f, 8f, 18f)
-            horizontalLineTo(20f)
-            curveTo(21.1f, 18f, 22f, 17.1f, 22f, 16f)
-            verticalLineTo(4f)
-            curveTo(22f, 2.9f, 21.1f, 2f, 20f, 2f)
-            close()
-            moveTo(19f, 11f)
-            horizontalLineTo(9f)
-            verticalLineTo(9f)
-            horizontalLineTo(19f)
-            close()
-            moveTo(15f, 15f)
-            horizontalLineTo(9f)
-            verticalLineTo(13f)
-            horizontalLineTo(15f)
-            close()
-            moveTo(19f, 7f)
-            horizontalLineTo(9f)
-            verticalLineTo(5f)
-            horizontalLineTo(19f)
-            close()
-        }
-    }
-
     val Contrast: ImageVector by lazy {
         icon("Contrast") {
             moveTo(12f, 2f)

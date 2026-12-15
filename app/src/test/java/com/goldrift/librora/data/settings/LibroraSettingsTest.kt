@@ -25,7 +25,6 @@ import java.io.File
 private val EINK_MODE_KEY = stringPreferencesKey("eink_mode")
 private val APPEARANCE_MODE_KEY = stringPreferencesKey("appearance.mode")
 private val DOWNLOAD_CONCURRENCY_KEY = intPreferencesKey("downloads.concurrency")
-private val BACKUP_MODE_KEY = stringPreferencesKey("backup.mode")
 
 class LibroraSettingsTest {
     @get:Rule
@@ -46,9 +45,6 @@ class LibroraSettingsTest {
             assertTrue(settings.dynamicColor.first())
 
             assertTrue(settings.automaticUpdateCheck.first())
-
-            assertEquals(BackupMode.METADATA_ONLY, settings.backupMode.first())
-
 
             assertFalse(settings.legalNoticeAccepted.first())
         }
@@ -116,14 +112,6 @@ class LibroraSettingsTest {
             dataStore.edit { it.remove(EINK_MODE_KEY) }
             assertEquals(EinkMode.OFF, settings.einkMode.first())
             assertFalse(settings.einkEnabled.first())
-        }
-    }
-
-    @Test
-    fun unknownBackupModeFallsBackToMetadataOnly() = runTest {
-        withSettings { settings, dataStore ->
-            dataStore.edit { it[BACKUP_MODE_KEY] = "everything" }
-            assertEquals(BackupMode.METADATA_ONLY, settings.backupMode.first())
         }
     }
 

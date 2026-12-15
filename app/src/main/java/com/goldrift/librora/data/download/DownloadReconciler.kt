@@ -23,7 +23,7 @@ data class ReconcileReport(
  * Startup reconciliation, as ROADMAP 3.7 requires. The process can die between the SAF document and
  * the Room commit, and the user can revoke the folder, so this pass makes the rows and the `.part`
  * files agree again. It never deletes a document: one the rows do not reference may be a file the
- * import scan (step S8.5) is about to adopt.
+ * user put in the folder themselves.
  *
  * It never starts a download: it hands interrupted jobs back to the queue and lets the service run
  * them. It is idempotent, so a second pass at startup changes nothing.

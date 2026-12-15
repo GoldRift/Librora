@@ -5,7 +5,6 @@ import com.goldrift.librora.core.database.Asset
 import com.goldrift.librora.core.database.AssetSource
 import com.goldrift.librora.core.database.DownloadJob
 import com.goldrift.librora.core.database.LibroraDatabase
-import com.goldrift.librora.core.database.WorkTag
 import com.goldrift.librora.core.model.AssetFormat
 import com.goldrift.librora.core.model.ContentKey
 import com.goldrift.librora.core.model.DownloadState
@@ -80,7 +79,6 @@ class AssetMergeRepository @Inject constructor(
     private val assetDao = database.assetDao()
     private val assetSourceDao = database.assetSourceDao()
     private val downloadJobDao = database.downloadJobDao()
-    private val tagDao = database.tagDao()
 
     suspend fun insertOrMerge(
         incoming: IncomingAsset,
@@ -115,7 +113,6 @@ class AssetMergeRepository @Inject constructor(
                             updatedAt = now,
                         ),
                     )
-                    moveTags(incoming.workId, provisional.workId)
                     attachOccurrence(provisional.id, occurrence, now)
                     ensurePrimary(provisional.id)
                     return@withTransaction MergeOutcome.Promoted(provisional.id, incoming.contentKey.value)
@@ -160,7 +157,6 @@ class AssetMergeRepository @Inject constructor(
             }
 
             attachOccurrence(canonical.id, occurrence, now)
-            moveTags(incoming.workId, canonical.workId)
 
             if (provisional != null && provisional.id != canonical.id) {
                 val keptJobId = foldInto(canonical.id, provisional, now)
@@ -299,7 +295,6 @@ class AssetMergeRepository @Inject constructor(
             }
         }
 
-        moveTags(provisional.workId, canonical.workId)
         val keptJobId = resolveJobs(canonical.id, provisional.id, now)
         assetDao.deleteById(provisional.id)
         ensurePrimary(canonical.id)
@@ -365,14 +360,6 @@ class AssetMergeRepository @Inject constructor(
         if (sources.isEmpty() || sources.any { it.isPrimary }) return
         val primary = sources.minWith(compareBy({ it.firstSeenAt }, { it.id }))
         assetSourceDao.update(primary.copy(isPrimary = true))
-    }
-
-    private suspend fun moveTags(fromWorkId: String, toWorkId: String) {
-        if (fromWorkId == toWorkId) return
-        for (tag in tagDao.getTagsForWork(fromWorkId)) {
-            tagDao.addToWork(WorkTag(workId = toWorkId, tagId = tag.id))
-            tagDao.removeFromWork(fromWorkId, tag.id)
-        }
     }
 
     private suspend fun resolveJobs(

@@ -6,7 +6,10 @@ import com.goldrift.librora.core.database.Work
 import com.goldrift.librora.core.model.AssetFormat
 import com.goldrift.librora.core.model.DownloadKind
 import com.goldrift.librora.core.model.DownloadState
+import com.goldrift.librora.core.model.LocalState
 import com.goldrift.librora.data.torbox.TorBoxFileSelection
+import com.goldrift.librora.ui.library.LibraryMessage
+import com.goldrift.librora.ui.library.libraryAssetStatusText
 
 internal const val TORBOX_SELECTION_REQUIRED = "TORBOX_SELECTION_REQUIRED"
 
@@ -33,6 +36,16 @@ data class DownloadRow(
     val assetSizeBytes: Long? = null,
 )
 
+data class DownloadedRow(
+    val assetId: String,
+    val workId: String,
+    val title: String,
+    val format: AssetFormat,
+    val localState: LocalState,
+    val statusText: String,
+    val sizeBytes: Long?,
+)
+
 enum class DownloadControl { PAUSE, RESUME, RETRY, CANCEL, CHOOSE_FILE }
 
 enum class DownloadsFolderMessage { REFUSED }
@@ -49,10 +62,11 @@ data class TorBoxPickerUiState(
 data class DownloadsUiState(
     val active: List<DownloadRow> = emptyList(),
     val failed: List<DownloadRow> = emptyList(),
-    val finished: List<DownloadRow> = emptyList(),
+    val downloaded: List<DownloadedRow> = emptyList(),
     val folderAccessible: Boolean = false,
     val folderMessage: DownloadsFolderMessage? = null,
     val picker: TorBoxPickerUiState? = null,
+    val message: LibraryMessage? = null,
 )
 
 internal fun torBoxPickerState(
@@ -163,6 +177,7 @@ internal fun buildDownloadsUiState(
     speedFor: (DownloadJob) -> Long?,
     folderMessage: DownloadsFolderMessage? = null,
     picker: TorBoxPickerUiState? = null,
+    message: LibraryMessage? = null,
 ): DownloadsUiState {
     val assetsById = assets.associateBy { it.id }
     val worksById = works.associateBy { it.id }
@@ -196,13 +211,29 @@ internal fun buildDownloadsUiState(
     }
 
     val rows = jobs.map(::row)
+    // The owned list is asset-driven, so clearing finished job rows never hides a book.
+    val downloaded = assets
+        .filter { it.localState == LocalState.READY || it.localState == LocalState.MISSING }
+        .sortedByDescending { it.updatedAt }
+        .map { asset ->
+            DownloadedRow(
+                assetId = asset.id,
+                workId = asset.workId,
+                title = worksById[asset.workId]?.title ?: "",
+                format = asset.format,
+                localState = asset.localState,
+                statusText = libraryAssetStatusText(asset.localState),
+                sizeBytes = asset.sizeBytes,
+            )
+        }
     return DownloadsUiState(
         active = rows.filter { it.state in ACTIVE_STATES }.sortedBy { it.createdAt },
         failed = rows.filter { it.state == DownloadState.FAILED }.sortedByDescending { it.updatedAt },
-        finished = rows.filter { it.state in FINISHED_STATES }.sortedByDescending { it.updatedAt },
+        downloaded = downloaded,
         folderAccessible = folderAccessible,
         folderMessage = folderMessage,
         picker = picker,
+        message = message,
     )
 }
 
@@ -216,5 +247,3 @@ private val ACTIVE_STATES = setOf(
     DownloadState.VERIFYING,
     DownloadState.PAUSED,
 )
-
-private val FINISHED_STATES = setOf(DownloadState.COMPLETE, DownloadState.CANCELLED)
