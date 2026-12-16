@@ -38,6 +38,60 @@ class LibraryFilenameTest {
     }
 
     @Test
+    fun keepsTheSourceNameForADownloadAndForcesTheFormatExtension() {
+        val name = LibraryFilename.forDownload(
+            sourceName = "Dune (1965) retail.epub",
+            author = "Frank Herbert",
+            title = "Dune",
+            year = 1965,
+            extension = "m4b",
+        )
+
+        assertEquals("Dune (1965) retail.m4b", name)
+    }
+
+    @Test
+    fun aDownloadSourceNameLosesItsFolderAndIllegalCharacters() {
+        val name = LibraryFilename.forDownload(
+            sourceName = "Frank Herbert/Dune: Part..One.epub",
+            author = null,
+            title = "",
+            year = null,
+            extension = "epub",
+        )
+
+        assertEquals("Dune_ Part.One.epub", name)
+    }
+
+    @Test
+    fun aDownloadWithNoUsableSourceNameFallsBackToAuthorTitleYear() {
+        val name = LibraryFilename.forDownload(
+            sourceName = "  ",
+            author = "Ursula K Le Guin",
+            title = "The Left Hand of Darkness",
+            year = 1969,
+            extension = "epub",
+        )
+
+        assertEquals("Ursula K Le Guin - The Left Hand of Darkness (1969).epub", name)
+    }
+
+    @Test
+    fun aDownloadNameCollisionGetsANumericSuffixBeforeTheExtension() {
+        val taken = setOf("Dune.m4b", "Dune (2).m4b")
+
+        val name = LibraryFilename.forDownload(
+            sourceName = "Dune.m4b",
+            author = "Frank Herbert",
+            title = "Dune",
+            year = 1965,
+            extension = "m4b",
+        ) { it in taken }
+
+        assertEquals("Dune (3).m4b", name)
+    }
+
+    @Test
     fun sanitizesIllegalCharactersInEveryComponent() {
         val name = LibraryFilename.create(
             author = "AC/DC",
@@ -104,36 +158,6 @@ class LibraryFilenameTest {
         )
 
         assertEquals("Ursula K. Le Guin - A Wizard of Earthsea (1968) [zlib-123].epub", name)
-    }
-
-    @Test
-    fun recognisesTheHashSuffixItAlwaysAppends() {
-        val name = LibraryFilename.create(
-            author = "Frank Herbert",
-            title = "Dune",
-            year = 1965,
-            extension = "epub",
-            hash = md5,
-        )
-        val provisional = LibraryFilename.create(
-            author = null,
-            title = "Dune",
-            year = null,
-            extension = "m4b",
-            hash = "zlib-123456",
-        )
-
-        assertTrue(LibraryFilename.carriesHashSuffix(name))
-        assertTrue(LibraryFilename.carriesHashSuffix(provisional))
-        assertTrue(
-            LibraryFilename.carriesHashSuffix("Frank Herbert - Dune (1965) [01234567] (2).epub"),
-        )
-        assertFalse(LibraryFilename.carriesHashSuffix("Frank Herbert - Dune (1965).epub"))
-        assertFalse(
-            LibraryFilename.carriesHashSuffix("Dune [01234567] the novel.epub"),
-        )
-        assertFalse(LibraryFilename.carriesHashSuffix("Frank Herbert - Dune (1965) [012345678].epub"))
-        assertFalse(LibraryFilename.carriesHashSuffix("Dune"))
     }
 
     @Test

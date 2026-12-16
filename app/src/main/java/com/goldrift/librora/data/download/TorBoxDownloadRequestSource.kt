@@ -8,6 +8,7 @@ import com.goldrift.librora.core.model.LibraryFilename
 import com.goldrift.librora.core.security.Redactor
 import com.goldrift.librora.data.torbox.TorBoxApiResult
 import com.goldrift.librora.data.torbox.TorBoxClient
+import com.goldrift.librora.data.torbox.TorBoxFileCandidate
 import com.goldrift.librora.data.torbox.TorBoxFileSelection
 
 /**
@@ -44,32 +45,34 @@ class TorBoxDownloadRequestSource(
         }
         val asset = database.assetDao().getById(job.assetId) ?: return null
         val work = database.workDao().getById(asset.workId) ?: return null
-        val fileName = LibraryFilename.create(
+        // The selected file's name is only in the torrent listing: the job row never stores it.
+        val torrentFile = selectedFile(job)
+        val fileName = LibraryFilename.forDownload(
+            sourceName = torrentFile?.name,
             author = work.author,
             title = work.title,
             year = work.year,
             extension = asset.format.storageValue,
-            hash = asset.canonicalHashValue ?: job.id,
         )
         return DownloadRequest(
             jobId = job.id,
             link = link,
             fileName = fileName,
-            expectedSize = size ?: selectedFileSize(job),
+            expectedSize = size ?: torrentFile?.size,
         )
     }
 
     /**
-     * A job that is already READY starts without a poll, so the file-list size that verification
-     * needs is not in hand: read it from the torrent again. A walk that fails leaves it null, and
-     * the format sniff alone then checks the bytes.
+     * A job that is already READY starts without a poll, so the file-list entry that names the file
+     * and gives verification its size is not in hand: read it from the torrent again. A walk that
+     * fails leaves it null, and the format sniff alone then checks the bytes.
      */
-    private suspend fun selectedFileSize(job: DownloadJob): Long? {
+    private suspend fun selectedFile(job: DownloadJob): TorBoxFileCandidate? {
         val torrentId = job.torboxTorrentId ?: return null
         val fileId = job.torboxFileId ?: return null
         val torrent = (client.findByTorrentId(torrentId, files = true) as? TorBoxApiResult.Ok)?.value
             ?: return null
-        return TorBoxFileSelection.of(torrent.files).candidate(fileId)?.size
+        return TorBoxFileSelection.of(torrent.files).candidate(fileId)
     }
 
     /** A link that cannot be had is a job the user can retry, so it is recorded, not swallowed. */

@@ -193,13 +193,12 @@ class SourceDownloadRequestSource internal constructor(
             is SourceDownloadResolution.Resolved -> DownloadRequest(
                 jobId = job.id,
                 link = resolution.download.url,
-                fileName = LibraryFilename.create(
+                fileName = LibraryFilename.forDownload(
+                    sourceName = resolution.download.fileName,
                     author = resolution.work.author,
                     title = resolution.work.title,
                     year = resolution.work.year,
                     extension = resolution.asset.format.storageValue,
-                    // A provisional asset is named by its source reference, not a job id.
-                    hash = resolution.asset.canonicalHashValue ?: resolution.sourceRef,
                 ),
                 // Only an exact figure the page published is a promise the verifier can hold; a
                 // display size such as "1.85 MB" would fail a good file as a size mismatch.

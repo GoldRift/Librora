@@ -68,7 +68,7 @@ class DispatchDownloadRequestSourceTest {
         assertNotNull(request)
         assertEquals(TORBOX_JOB_ID, request!!.jobId)
         assertEquals(TORBOX_LINK, request.link)
-        assertEquals(TORBOX_FILE_NAME, request.fileName)
+        assertEquals("Frank Herbert - Dune (1965).m4b", request.fileName)
         assertEquals(AUDIO_SIZE, request.expectedSize)
         assertTrue(adapter.targets.isEmpty())
     }
@@ -89,7 +89,7 @@ class DispatchDownloadRequestSourceTest {
             "https://libgen.li/get.php?md5=e0d1e178d828288622b7ee6b8dc4dfbe",
             request.link,
         )
-        assertEquals("Frank Herbert - Dune (1965) [e0d1e178].epub", request.fileName)
+        assertEquals("Frank Herbert - Dune (1965).epub", request.fileName)
         assertTrue(server.requests.isEmpty())
     }
 

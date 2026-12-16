@@ -97,7 +97,7 @@ LibGen already resolves a download link but nothing carries it to the engine (§
 
 - **Goal:** A scraped ebook's resolved link reaches the existing download engine, and an expired link is re-resolved at most twice.
 - **In Scope:**
-  - `SourceDownloadRequestSource` for HTTP jobs: read the job's asset, its primary `AssetSource`, find the adapter in `SourceRegistry`, call `resolveDownload`, and map `Resolved(Download)` to a `DownloadRequest` whose name comes from `LibraryFilename.create` (hash suffix mandatory).
+  - `SourceDownloadRequestSource` for HTTP jobs: read the job's asset, its primary `AssetSource`, find the adapter in `SourceRegistry`, call `resolveDownload`, and map `Resolved(Download)` to a `DownloadRequest` whose name comes from `LibraryFilename.forDownload`: the source file name when the extension supplies one, else `Author - Title (Year).ext`.
   - One `DownloadRequestSource` that dispatches on `job.kind`: TORBOX to `TorBoxDownloadRequestSource`, HTTP to the source-backed one.
   - `SourceDownloadLinkRefresher`: re-runs `resolveDownload` for an HTTP job, at most twice per run per §3.7. TorBox keeps `TorBoxDownloadLinkRefresher`.
   - `expectedSize` from the asset when it is known.
@@ -107,7 +107,7 @@ LibGen already resolves a download link but nothing carries it to the engine (§
 - **Out of Scope:**
   - The Downloads screen (S7), starting a download from UI (S6.4), verification and merge changes.
 - **Acceptance Criteria:**
-  - [ ] An HTTP job for a LibGen item and an HTTP job for a Z-Library item both produce a request with a resolved link and a hash-suffixed filename.
+  - [ ] An HTTP job for a LibGen item and an HTTP job for a Z-Library item both produce a request with a resolved link and a filename from the source name or the Author - Title fallback, never a hash suffix.
   - [ ] A refused link fails the job with a redacted message, and no link or query string lands in `DownloadJob.errorMessage`.
   - [ ] An expired link triggers exactly one refresh; a second failure fails the job; a TorBox job never calls the source refresher.
   - [ ] A job whose asset has no primary `AssetSource` fails cleanly instead of retrying forever.
@@ -565,7 +565,7 @@ New screens and changed screens re-record their affected Roborazzi goldens in th
 - **Goal:** A user can export the library metadata, the held files, or both into one plain ZIP, and import any of the three back by merging on `contentKey`, with no data written for a malformed file.
 - **In Scope:**
   - `BackupMode` (METADATA_ONLY, FILES_ONLY, BOTH) is persisted in `LibroraSettings` as a stored string defaulting to METADATA_ONLY, replacing `backupIncludeFiles`, which is deleted with its tests; a legacy stored boolean is never read. The mode is the export dialog's radio choice in S10.5, not an import setting: import always does what the container actually holds.
-  - Container: a streaming ZIP written entry by entry. `metadata.json` (present in METADATA_ONLY and BOTH) carries `formatVersion` 1, `exportedAt`, `mode`, and arrays for works, assets, asset sources, tags, work tags and source states, a settings object holding every surviving snapshot field except `downloadFolderUri` and the backup mode itself, and a files array mapping each included asset's `contentKey` to its opaque entry name (`files/0001.<ext>`, numbered in export order) and the `LibraryFilename.create` name the file carries. File entries hold the bytes of READY assets that have a stored document. Excluded always: download jobs, the TorBox torrent cache, search history (an unused table), cover documents, `.part` files, the folder URI, and the TorBox key (the exporter takes no key store, so exclusion is structural). Every exported string field (titles, source URLs, last errors) passes through `Redactor` at write time. `AssetSourceDao` gains `getAll()` so export can read asset sources without a Flow.
+  - Container: a streaming ZIP written entry by entry. `metadata.json` (present in METADATA_ONLY and BOTH) carries `formatVersion` 1, `exportedAt`, `mode`, and arrays for works, assets, asset sources, tags, work tags and source states, a settings object holding every surviving snapshot field except `downloadFolderUri` and the backup mode itself, and a files array mapping each included asset's `contentKey` to its opaque entry name (`files/0001.<ext>`, numbered in export order) and the file name the document carries. File entries hold the bytes of READY assets that have a stored document. Excluded always: download jobs, the TorBox torrent cache, search history (an unused table), cover documents, `.part` files, the folder URI, and the TorBox key (the exporter takes no key store, so exclusion is structural). Every exported string field (titles, source URLs, last errors) passes through `Redactor` at write time. `AssetSourceDao` gains `getAll()` so export can read asset sources without a Flow.
   - Export (`domain/library`): streams the ZIP to a caller-supplied `OutputStream`. A READY asset whose document cannot be opened is skipped and named in the export report; the export still succeeds for metadata modes, and FILES_ONLY with zero files written is refused. The report carries the mode, row counts and skipped file names.
   - Import: the incoming stream is copied to an app-private temp file first (the importer temp-file pattern), then the manifest is validated (supported `formatVersion`, decodable shape) before anything is written; a malformed or unsupported container is refused with zero Room writes and zero folder writes, and the temp file is deleted on every outcome. With files present (FILES_ONLY or BOTH), an inaccessible library folder refuses the whole import before any write; metadata-only import never needs the folder.
   - Files-only import reuses the S8.4 importer core: it gains an `InputStream`-plus-name entry point (the picker path keeps its behaviour and tests) and each file entry is claimed through it, so hashing, dedupe and Linked/AlreadyHeld outcomes are the importer's, reported per file name.
@@ -1156,7 +1156,7 @@ One row per source occurrence of an Asset. This is what makes "merged by hash, w
 - BTIH is not a file hash: it identifies the torrent metainfo. Audiobooks keep BTIH as the torrent-level canonical identity, with the selected file id when needed, and use the TorBox file size plus a format sniff plus the computed fileMd5 for integrity. Never claim the BTIH verifies the downloaded bytes.
 - Never merge an ebook and an audiobook. If title and author strongly match, show an explicit "also available as audiobook" link, never a silent merge.
 - Fuzzy matching only suggests; it never writes a merge.
-- Filename: Author - Title (Year) [hash8].ext. Sanitize, cap at 180 characters, add a numeric suffix on collision. The hash suffix is mandatory; this is the fix for OpenlibExtended's Title.format collision.
+- Filename: a downloaded file keeps the source's own name (path stripped, sanitized) with the format's extension, cap at 180 characters, numeric suffix on collision. When the source gives no usable name, fall back to Author - Title (Year).ext. No hash suffix: the filename is for the user, identity is the contentKey. Names the library invents for imports still carry the hash suffix.
 
 ### 3.3 Extension contract
 
@@ -1542,7 +1542,7 @@ M8: security hardening, redaction, device matrix, e-ink screenshots, release.
 - An AudiobookBay result on a fresh install with no TorBox API key offers copy magnet or open external client.
 - With a valid TorBox API key, the same result is created on TorBox with a form-encoded magnet, polled, linked, one selected audio file downloaded to the SAF folder, verified by size/format/fileMd5, and added to the library.
 - The same audiobook is not created twice on TorBox; a failed torrent is deleted and a cached one is reused; a cold BTIH cache falls back to find_by_hash.
-- The library merges by contentKey, folds the Z-Library provisional asset into an existing md5 asset when the hash is known, never merges ebook and audiobook, and files carry a hash suffix.
+- The library merges by contentKey, folds the Z-Library provisional asset into an existing md5 asset when the hash is known, and never merges ebook and audiobook. Downloaded files keep their source name; content identity lives in contentKey, never in the filename.
 - E-ink mode has no animation, no ripple, no elevation, grayscale covers, static progress and a high-contrast WebView.
 - The TorBox API key never appears in logs, backups or a stored URL.
 - The in-app updater reads latest.json, checks size and SHA-256 while streaming into PackageInstaller, and lets the system reject a wrong signer or package id.

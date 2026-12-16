@@ -6,8 +6,8 @@ import com.goldrift.librora.core.database.DownloadJob
  * One device download. [link] is a signed URL and stays a secret: the engine never logs or
  * persists it and replaces it through a [DownloadLinkRefresher] when it expires.
  *
- * [fileName] comes from [com.goldrift.librora.core.model.LibraryFilename.create]. The engine only
- * validates it, so a library name is never invented at the download layer.
+ * [fileName] comes from [com.goldrift.librora.core.model.LibraryFilename.forDownload]. The engine
+ * only validates it, so a file name is never invented at the download layer.
  */
 data class DownloadRequest(
     val jobId: String,

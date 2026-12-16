@@ -50,19 +50,42 @@ class TorBoxDownloadRequestSourceTest {
     }
 
     @Test
-    fun aReadyTorrentBecomesADeviceRequestWithTheFileListSize() = runBlocking {
+    fun aReadyTorrentBecomesADeviceRequestWithTheSourceFileNameAndTheFileListSize() = runBlocking {
         val job = seedTorBoxJob(database)
-        val server = TorBoxServer(linkReply = successEnvelope("\"$TORBOX_LINK\""))
+        val server = TorBoxServer(
+            torrents = torrentArray(
+                torrentJson(
+                    id = TORBOX_TORRENT_ID,
+                    hash = BOOK_HASH,
+                    state = "completed",
+                    downloadFinished = true,
+                    progress = "1",
+                    files = filesJson(fileJson(TORBOX_FILE_ID, "Dune.m4b", 999L)),
+                ),
+            ),
+            linkReply = successEnvelope("\"$TORBOX_LINK\""),
+        )
 
         val request = source(server).request(job, size = 1_234L)
 
         assertNotNull(request)
         assertEquals(TORBOX_JOB_ID, request!!.jobId)
         assertEquals(TORBOX_LINK, request.link)
-        assertEquals(TORBOX_FILE_NAME, request.fileName)
+        assertEquals("Dune.m4b", request.fileName)
         assertEquals(1_234L, request.expectedSize)
         assertEquals(TORBOX_TORRENT_ID.toString(), server.call("requestdl").query("torrent_id"))
         assertEquals(TORBOX_FILE_ID.toString(), server.call("requestdl").query("file_id"))
+    }
+
+    @Test
+    fun aTorrentWithNoFileListNameFallsBackToTheAuthorTitleName() = runBlocking {
+        val job = seedTorBoxJob(database)
+        val server = TorBoxServer(linkReply = successEnvelope("\"$TORBOX_LINK\""))
+
+        val request = source(server).request(job, size = 1_234L)
+
+        assertNotNull(request)
+        assertEquals("Frank Herbert - Dune (1965).m4b", request!!.fileName)
     }
 
     @Test
@@ -85,6 +108,7 @@ class TorBoxDownloadRequestSourceTest {
 
         assertNotNull(request)
         assertEquals(1_234L, request!!.expectedSize)
+        assertEquals("Dune.m4b", request.fileName)
         assertEquals("true", server.call("mylist").query("files"))
     }
 

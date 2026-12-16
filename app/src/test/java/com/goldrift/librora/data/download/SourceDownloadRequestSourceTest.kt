@@ -60,7 +60,7 @@ class SourceDownloadRequestSourceTest {
     }
 
     @Test
-    fun aLibGenJobBecomesARequestWithTheMirrorLinkAndTheLibraryName() = runBlocking {
+    fun aLibGenJobBecomesARequestWithTheMirrorLinkAndTheFallbackName() = runBlocking {
         val seeded = seedSourceJob(database)
         val transport = FakeSeedTransport { request ->
             HttpResponse(request.url, 200, emptyMap(), seedFixtureText("libgen/detail_li.html"))
@@ -75,7 +75,7 @@ class SourceDownloadRequestSourceTest {
             "https://libgen.li/get.php?md5=e0d1e178d828288622b7ee6b8dc4dfbe",
             request.link,
         )
-        assertEquals("Frank Herbert - Dune (1965) [e0d1e178].epub", request.fileName)
+        assertEquals("Frank Herbert - Dune (1965).epub", request.fileName)
         assertEquals(27_585_735L, request.expectedSize)
         assertEquals(listOf(LIBGEN_EDITION_URL), transport.urls())
         assertEquals(seeded.job, database.downloadJobDao().getById(seeded.job.id))
@@ -100,7 +100,7 @@ class SourceDownloadRequestSourceTest {
     }
 
     @Test
-    fun aProvisionalZLibraryJobIsNamedByItsSourceReferenceAndKeepsNoExactSize() = runBlocking {
+    fun aProvisionalZLibraryJobKeepsTheSourceFileNameAndNoExactSize() = runBlocking {
         val seeded = seedSourceJob(
             database,
             assetId = "asset-zlib-1",
@@ -128,10 +128,7 @@ class SourceDownloadRequestSourceTest {
 
         assertNotNull(request)
         assertEquals("https://z-library.sk/dl/7788108/epub", request!!.link)
-        assertEquals(
-            "Ursula K Le Guin - The Left Hand of Darkness (1969) [7788108].epub",
-            request.fileName,
-        )
+        assertEquals("The Left Hand of Darkness.epub", request.fileName)
         assertNull(request.expectedSize)
         assertEquals(
             listOf(

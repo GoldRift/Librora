@@ -24,38 +24,42 @@ object LibraryFilename {
         val hashFragment = sanitize(hash).take(8)
         require(hashFragment.isNotEmpty()) { "A canonical hash or provisional reference is required" }
 
-        val normalizedExtension = extension.trim().removePrefix(".").lowercase(Locale.ROOT)
-        require(EXTENSION_PATTERN.matches(normalizedExtension)) {
-            "Unsupported file extension: $extension"
-        }
-
-        val authorPart = sanitize(author).ifBlank { "Unknown" }
-        val titlePart = sanitize(title).ifBlank { "Untitled" }
-        val yearPart = year?.takeIf { it > 0 }?.let { " ($it)" }.orEmpty()
-        val stem = "$authorPart - $titlePart$yearPart"
+        val normalizedExtension = normalizeExtension(extension)
         val hashSuffix = " [$hashFragment]"
         val extensionSuffix = ".$normalizedExtension"
 
         var counter = 1
         while (true) {
             val collisionSuffix = if (counter == 1) "" else " ($counter)"
-            val name = assemble(stem, hashSuffix + collisionSuffix + extensionSuffix)
+            val name = assemble(friendlyStem(author, title, year), hashSuffix + collisionSuffix + extensionSuffix)
             if (!isTaken(name)) return name
             counter++
         }
     }
 
     /**
-     * Whether [name] is a name [create] produced: the stem ends with the `" [hash]"` fragment it
-     * always appends, plus an optional collision counter, and the extension is the lowercase one
-     * the library stores. Reconciliation keeps to documents that pass this check, so a file the
-     * user keeps in the same folder is never mistaken for an orphan this app wrote.
+     * The name a download is saved under: the source's own file name (path stripped, sanitized)
+     * with the format's extension, or `Author - Title (Year).ext` when the source gives none.
      */
-    fun carriesHashSuffix(name: String): Boolean {
-        val extension = name.substringAfterLast('.', missingDelimiterValue = "")
-        if (!EXTENSION_PATTERN.matches(extension)) return false
-        val stem = name.substringBeforeLast('.', missingDelimiterValue = "")
-        return HASH_SUFFIX.containsMatchIn(stem)
+    fun forDownload(
+        sourceName: String?,
+        author: String?,
+        title: String,
+        year: Int?,
+        extension: String,
+        isTaken: (String) -> Boolean = { false },
+    ): String {
+        val normalizedExtension = normalizeExtension(extension)
+        val stem = sourceStem(sourceName) ?: friendlyStem(author, title, year)
+        val extensionSuffix = ".$normalizedExtension"
+
+        var counter = 1
+        while (true) {
+            val collisionSuffix = if (counter == 1) "" else " ($counter)"
+            val name = assemble(stem + collisionSuffix, extensionSuffix)
+            if (!isTaken(name)) return name
+            counter++
+        }
     }
 
     /**
@@ -104,6 +108,30 @@ object LibraryFilename {
         )
     }
 
+    private fun normalizeExtension(extension: String): String {
+        val normalizedExtension = extension.trim().removePrefix(".").lowercase(Locale.ROOT)
+        require(EXTENSION_PATTERN.matches(normalizedExtension)) {
+            "Unsupported file extension: $extension"
+        }
+        return normalizedExtension
+    }
+
+    private fun friendlyStem(author: String?, title: String, year: Int?): String {
+        val authorPart = sanitize(author).ifBlank { "Unknown" }
+        val titlePart = sanitize(title).ifBlank { "Untitled" }
+        val yearPart = year?.takeIf { it > 0 }?.let { " ($it)" }.orEmpty()
+        return "$authorPart - $titlePart$yearPart"
+    }
+
+    /** The stem of a source's file name, or null when the source gives no usable name. */
+    private fun sourceStem(sourceName: String?): String? {
+        val fileName = sourceName.orEmpty().substringAfterLast('/').substringAfterLast('\\')
+        val sanitized = sanitize(fileName)
+        val stem = sanitized.substringBeforeLast('.', sanitized).replace(MULTIPLE_DOTS, ".")
+        if (stem.isBlank() || stem.startsWith('.')) return null
+        return stem
+    }
+
     private fun assemble(stem: String, tail: String): String {
         val available = MAX_LENGTH - tail.length
         require(available >= 1) { "The extension is too long for the filename limit" }
@@ -120,10 +148,8 @@ object LibraryFilename {
 
 private val ILLEGAL_CHARACTERS = Regex("""[\\/:*?"<>|\u0000-\u001F\u007F]""")
 private val WHITESPACE = Regex("\\s+")
+private val MULTIPLE_DOTS = Regex("""\.{2,}""")
 private val EXTENSION_PATTERN = Regex("^[a-z0-9]+$")
-
-/** `" [01234567]"` or `" [zlib-123] (2)"`: the fragment is the sanitized hash, at most eight. */
-private val HASH_SUFFIX = Regex(""" \[[\w.-]{1,8}]( \(\d+\))?$""")
 
 private val HASH_FRAGMENT_SUFFIX = Regex(""" \[([\w.-]{1,8})]( \(\d+\))?$""")
 
