@@ -689,7 +689,10 @@ class SeedExtensionConformanceTest {
         )
         assertEquals(
             SourceResult.Resolved(
-                SourceResolution.Download("https://z-lib.gd/dl/11735659/6ed06d"),
+                SourceResolution.Download(
+                url = "https://z-lib.gd/dl/11735659/6ed06d",
+                fileName = "Frank Herbert - Dune (2003).epub",
+            ),
             ),
             resolved,
         )
